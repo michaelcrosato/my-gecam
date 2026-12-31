@@ -86,7 +86,8 @@ hear and answer. Who adds something that takes long should know:
   right behind (`core/aside.ts`): what comes after an `await` may stand in somebody else's world.
 - Shaders are built before the first picture for all there is, seen or not, hidden people included (`Engine.warmUp`). Whatever comes into a world that runs already is met right after the next
   picture (`Engine.welcome`): behind the lens, in the next room or hidden, it is made ready beside the game, and nobody waits when it is seen. What is new and has to be seen at once is the one
-  case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
+  case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done. A creature has none, and it costs more than its shaders: all that the page sends to the
+  card meanwhile waits for them, a third of a second for the four of the ape. A show that cuts to one lets a hidden double go ahead (`Director.doubles` in BACKLOT, with `people.apart`).
   The stand-in itself has to be there: every kind of car in a world has its simple model from the start, and the full models of those a game has placed itself are made beside the first seconds. What is closer
   than 120 m and has neither is built on the spot. Tools that step by hand wait for `engine.idle()` after a picture, or theirs would show what a player never sees.
 - A card without room refuses single things and goes on. While the first world is made every such refusal counts, for nobody can tell what would be missing: the card gets everything back and the
@@ -100,9 +101,16 @@ hear and answer. Who adds something that takes long should know:
 - A house or a country has to be handed over at once and takes half a second. `inPieces` (`place/pieces.ts`, `engine.later`) gives a stand-in for it, which is the house as soon as that is
   made: in slices, where the `*build` stops next, or on the spot if somebody asks it anything before. So a game says `yield` right after `g.place.house(...)`, not three lines further down.
 - A long search whose answer depends on nothing but its question asks `known(question, search)` (`core/known.ts`): the packer puts the answers of the first world into the file.
-- The packer also writes down what the first world needs of each thing, and when (`Assets.seen`): colour pictures go to the card while the world is still being built, trees of shapes that bodies
-  meet are made while everything else is unpacked, and people whom the build does not ask for before its first `yield` may come later than that (`Session.gather`). If a game asks for somebody
-  who is not there yet, its world is begun once more when he is.
+- The packer also writes down what the first world needs of each thing (`Assets.seen`): colour pictures go to the card while the world is still being built, and trees of shapes that bodies meet
+  are made while everything else is unpacked.
+- **And when it is needed** (`when` of a library thing): at which `yield` of the build, in the first step, so many seconds into the title's scene, or never in it. A title waits only for what its scene begins with.
+  Everything else is unpacked while it runs (`Assets.trickle`); its time stands still if something is late, and if a game asks for something sooner than it did while it was packed, its world is
+  begun once more when all of it is there. The files lie in the page in that order, so on a slow line the title comes before the page has. `play` is the same for the world in which a player begins, as far as
+  its build goes: before the first step of his own run everything is there, and the last of the page has arrived (`AssetSource.whole`), for the sounds lie at its end. So a game gets its title sooner by asking for a thing where it
+  needs it, and not at the beginning of its build. The packer watches the scene for fifteen seconds longer than it lasts, since it runs behind the card first. Where it has stopped (`Take.watched`) the scene waits until everything is here;
+  so does the next one, and what the title makes of the card's speed. Whoever begins a world after such a wait looks first whether somebody has begun another one meanwhile: a title has taken his run away from whoever had pressed Play.
+- **Sounds are not unpacked before somebody hears them.** The game itself only asks how long a recording is and how loud from moment to moment. The packer has listened to all of them, those over a radio as well, and writes that into
+  the page (`ears.bin`, `sound/clip.ts`); the studio waits for one that is still being unpacked: 10 to 30 thousandths of a second, on a slow computer a tenth. A click is over by then for the game, so the studio keeps what was last said of it. In the tools everything is there from the beginning, as `listen` needs it.
 - three.js tells shaders apart by the nodes they are made of. Materials that differ only in pictures and numbers should share one set of nodes and ask the material for the rest
   (`people/look.ts`): putting one shader together takes 3 to 10 ms, and nothing else here is so easily done a hundred times for nothing.
 - **Nothing of this may change a world.** The same seed gives the same tape, whoever did the work and in whatever order it came back. `tests/start.test.ts` holds trees, people and woods made by
@@ -213,6 +221,16 @@ shader of the place once more, in its first picture.
 - What the card has built for a world stays for the next one (`Kept` in `gpu/gpu.ts`). A browser knows a pipeline again only as long as somebody still has it: when the page had cleared up in between, the same forty shaders were
   translated anew. And it goes by their text: values that all things share stand in the same order in every world (`ORDER` in `tools/lib/bundle.mjs`), or the land was built twice, a third of a second after the click on Play.
 - Lists, closures and small objects made for each thing in each picture add up to 50 MB a second, and the page stops to clear them up. A number kept outside of a function is an object as well: keep such in a `Float64Array`.
+- In a large place much of the time goes into coming by its things at all: a film lot has six thousand, and a walk through them takes 0.4 ms right after another one and more than 1 ms otherwise, for most of it is fetching them from memory.
+  A picture used to take seven such walks. Now `SceneSync.update` hands what it has found to whoever needs it: to three.js for each of its three passes (`render/listed.ts`), and to the memory of where everything was. That is
+  0.7 of 9.7 ms on the lot. Who needs all things for a picture asks there and does not walk again.
+  Only on a divided screen three.js still looks for itself: what lies on the ground, rain and heads come and go there for each lens (`through`), when that list has long been made. What belongs to a thing is written down at the thing (`gcEntry`, `_gcRow`, `gcState`, `gcBeen`) and not in a `Map` beside it; at a material with a line before its name, or three.js takes it for another material and puts its shader together anew.
+
+What is worked out once for each of thousands of dots or corners, as people are unpacked (`people/levels.ts`, `stretch.ts`, `husk.ts`, `shell.ts`), has no lists, closures or `[a, b] = ...` in its inner loops, but numbers with names and
+flat arrays: the loops for which that was all became three times as fast, and unpacking somebody takes two thirds of the time it did. Every helper has to learn such code first, which costs the browser as much as the work.
+
+Tried and of no use: comparing where each thing stands with where it stood, so that three.js need not work it out again (the comparing reads more memory than the working out); letting go of unpacked pictures once the card has them (a
+third of the memory, but games paint with them); laying all matrices side by side in the order in which they are visited (0.1 ms of 9, and whoever holds on to one has an old one).
 
 ### In somebody's hand
 
@@ -239,7 +257,8 @@ distortion are as large in every window, and the light meter looks at the same 4
 
 - **The light** has a budget of pixels, 432,000, and spreads it over the shape. Where the picture is under some 500 pixels high on the screen it works as little as on a slow machine (`detailOf`).
 - **A resize** (`Engine.fit`, `View.resize`) waits until the window is at rest and is done at the start of the next picture. Only textures are made anew, through `gpu.renewable()`, which
-  frees the last ones; shaders, exposure, focus, the light known of the world and the run stay. Until then the page stretches the last picture.
+  frees the last ones; shaders, exposure, focus, the light known of the world and the run stay. Until then the page stretches the last picture. More or less light (`Engine.lighten`) may come between two pictures, while
+  something is being compiled for the card: so the targets of three.js have their new textures at once (`GBuffer.resize`). Without a depth texture there is no format to go by, the pipeline fails, and the thing is never seen.
 - **What is written** asks the picture for its measure, a `Space` (`ui/space.ts`): square units, one line high. There is no width or height to import, because two pictures can be up at once.
   Goal, tips and prompts are written by the machine that records, in its own letters (`ui/told.ts`): a crisp box over a worn tape gave every picture away. Only on phones they lie on the page, within reach of
   the thumbs (`ui/over.ts`). Both ask the same `Room` for a place, and go round whoever is filmed. Then they stay there: nobody reads what hops about. A hint gives way once, to what has no

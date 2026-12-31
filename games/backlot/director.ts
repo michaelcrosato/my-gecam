@@ -128,13 +128,15 @@ export class Live {
 
 /** What is done at the wheel of a car, and so best seen through the window beside it. */
 const AT_WHEEL = /^(drum_on_wheel|road_rage|sing_in_car)$/;
+/** In this step of its scene the title meets its creatures: the first of them comes on two seconds later. */
+const DOUBLES = 480;
 /** Beside the car, by the driver's window, where there is room to stand. */
 function atWheel(g: Game, s: Spot, parked?: { at: THREE.Vector3; facing: number }): { view: THREE.Vector3; look: THREE.Vector3 } | null {
   const own = s.with.car as { position: THREE.Vector3; heading: number } | undefined; if (own?.heading === undefined) return null; const car = parked ? { position: parked.at, heading: parked.facing } : own; /* the scene before may have driven it away: it stands there again as this one begins */ const h = (car.heading * Math.PI) / 180, on = (ahead: number, left: number, up: number): THREE.Vector3 => new THREE.Vector3(car.position.x + Math.sin(h) * ahead - Math.cos(h) * left, s.at.y + up, car.position.z - Math.cos(h) * ahead - Math.sin(h) * left);
   for (const left of [1, -1]) for (const ahead of [0.95, 0.5, 1.4]) { const view = on(ahead, left * 1.85, 0), e = g.world.ground(view.x, view.z, s.at.y + 0.6); if (!e.none && Math.abs(e.y - s.at.y) < 0.3 && ((g.world as any).roomy?.(view.setY(e.y)) ?? true)) return { view, look: on(0.1, 0.35, 1.12) }; } return null;
 }
 /** The ape was made for lamplight and is nearly black in the shade of a building: here his pelt is dyed a lighter brown. */
-const PELT = new THREE.Vector4(3.4, 2.5, 1.75, 0.8);
+const PELT = new THREE.Vector4(3.4, 2.5, 1.75, 0.8), pelt = (p: Person, id: string): void => { if (id === 'creature_ape') (p as any).object.traverse((o: THREE.Object3D) => { o.userData.hair = PELT; }); };
 /**
  * Runs the lot: puts people onto their marks where nobody sees it, lets the spots near the visitor play, take after take and scene after scene, sends everybody back to one, and does what he asks for: once more, slower, the next one, somebody else, another mood.
  * No more than a dozen real people are there at a time; spots he cannot see are empty.
@@ -143,7 +145,7 @@ export class Director {
   readonly g: Game; readonly lot: Lot; readonly programmes: Record<string, Programme>; readonly live = new Map<string, Live>(); /** What the visitor stands before. */ current: Live | null = null; only: string | null; private lookIn = 0; private readonly casts = new Map<string, string[]>(); private readonly moods = new Map<string, Mood>(); private readonly wish = new Map<string, number>();
   /** Movements the visitor has on tape: seen from beginning to end. */ readonly filmed = new Set<string>(); on: ((what: 'action' | 'cut' | 'taken', l: Live, moves: readonly string[]) => void) | null = null; most = 12; /** A film crew's tempo: seconds of rest between two takes. */ rest = 3.2;
   constructor(g: Game, lot: Lot, programmes: Record<string, Programme>, only: string | null = null) {
-    this.g = g; this.lot = lot; this.programmes = programmes; this.only = only; for (const s of Object.values(lot.spots)) { const car = s.with.car as any; if (car?.place) this.parked.set(car, { at: car.position.clone(), facing: car.heading }); for (const o of Object.values(s.with) as THREE.Object3D[]) if (o?.isObject3D && !this.belongs.has(o)) this.belongs.set(o, { in: o.parent, at: o.position.clone(), turned: o.quaternion.clone(), seen: o.visible }); } const all = Object.keys(programmes).map((k) => lot.spots[k]!).filter(Boolean), keep = (a: string, b: string): void => { for (const [x, y] of [[a, b], [b, a]] as const) { let l = this.before.get(x); if (!l) this.before.set(x, (l = new Set())); l.add(y); } };
+    this.g = g; this.lot = lot; this.programmes = programmes; this.only = only; for (const s of Object.values(lot.spots)) { for (const car of [s.with.car, s.with.police] as any[]) if (car?.place) this.parked.set(car, { at: car.position.clone(), facing: car.heading }); for (const o of Object.values(s.with) as THREE.Object3D[]) if (o?.isObject3D && !this.belongs.has(o)) this.belongs.set(o, { in: o.parent, at: o.position.clone(), turned: o.quaternion.clone(), seen: o.visible }); } const all = Object.keys(programmes).map((k) => lot.spots[k]!).filter(Boolean), keep = (a: string, b: string): void => { for (const [x, y] of [[a, b], [b, a]] as const) { let l = this.before.get(x); if (!l) this.before.set(x, (l = new Set())); l.add(y); } };
     for (const s of all) { const dx = s.at.x - s.view.x, dz = s.at.z - s.view.z, long = dx * dx + dz * dz || 1; for (const q of all) { if (q === s || Math.abs(q.at.y - s.at.y) > 1.6) continue; const u = ((q.at.x - s.view.x) * dx + (q.at.z - s.view.z) * dz) / long; if (u > 0.05 && u < 0.85 && Math.hypot(s.view.x + dx * u - q.at.x, s.view.z + dz * u - q.at.z) < 0.7 + u * 0.8) keep(s.key, q.key); } }
   }
   /** Where the things of the spots belong: the telephone on its table, the board on its nails. */
@@ -174,13 +176,26 @@ export class Director {
     for (const [k, l] of [...this.live]) if (k !== key && (s.near.includes(k) || this.before.get(key)?.has(k) || this.inWay(l.take.spot.at, 4, 45) || l.take.all.some((p) => this.inWay(p.position, 1.4, 40)))) this.strike(k); this.next(this.live.get(key) ?? this.dress(key), scene); return seat;
   }
   /** At which spot, and as which of its scenes, a movement is to be seen: where a scene was written about it, and the less else happens in it the better; then by its own line of code; then where it only happens as well. */
-  where(move: string): { spot: string; scene: number } | null {
-    let best: { spot: string; scene: number } | null = null, least = 9; for (const [spot, p] of Object.entries(this.programmes)) for (const [scene, s] of p.scenes.entries()) { const l = s.moves.split(' '), dark = this.lot.spots[spot]?.set === 'wood' && MOVES[move]?.set !== 'wild' ? 1 : 0, k = (l[0] !== move ? (l.includes(move) ? 2 : 9) : s.far !== undefined ? 0.5 : 0) + (l.length - 1) * 0.02 + dark - (s.far !== undefined && BEST[move] === spot ? 0.2 : 0); if (k < least) { least = k; best = { spot, scene }; } } return best; // by day rather than at midnight
+  where(move: string): { readonly spot: string; readonly scene: number } | null { let w = this.found.get(move); if (w === undefined) this.found.set(move, (w = this.sought(move))); return w; }
+  private readonly found = new Map<string, { readonly spot: string; readonly scene: number } | null>(); // the scenes stay as they are but for `narrows`, and the autopilot asks in every step
+  /** Nothing but this scene is played there from now on; whoever asks where something is to be seen is told anew. */
+  narrows(spot: string, scene: number): void { const p = this.programmes[spot]!; this.programmes[spot] = { ...p, scenes: [p.scenes[scene]!] }; this.found.clear(); }
+  private sought(move: string): { spot: string; scene: number } | null {
+    let best: { spot: string; scene: number } | null = null, least = 9; for (const [spot, p] of Object.entries(this.programmes)) for (const [scene, s] of p.scenes.entries()) { const l = s.moves.split(' '); if (!l.includes(move)) continue; const dark = this.lot.spots[spot]?.set === 'wood' && MOVES[move]?.set !== 'wild' ? 1 : 0, k = (l[0] !== move ? 2 : s.far !== undefined ? 0.5 : 0) + (l.length - 1) * 0.02 + dark - (s.far !== undefined && BEST[move] === spot ? 0.2 : 0); if (k < least) { least = k; best = { spot, scene }; } } return best; // by day rather than at midnight
   }
 
   step(dt: number): void {
-    const g = this.g, me = g.player.position; if ((this.lookIn -= dt) <= 0) { this.lookIn = 0.3; this.choose(me); }
+    if (this.steps <= DOUBLES + 180) this.doubles(this.steps++); const g = this.g, me = g.player.position; if ((this.lookIn -= dt) <= 0) { this.lookIn = 0.3; this.choose(me); }
     let best: Live | null = null, most = 0.12; for (const l of this.live.values()) { const s = l.take.spot, d = Math.hypot(s.at.x - me.x, s.at.z - me.z), v = Math.abs(s.at.y - me.y) < 3.4 ? g.cam.inFrame(s.look) ?? g.cam.inFrame(l.take.a.position.clone().setY(s.at.y + 1.1)) : null, k = v ? (1.15 - Math.min(1, Math.hypot(v.x, v.y) * 0.8)) * Math.max(0, 1 - d / 14) + (l === this.current ? 0.08 : 0) : 0; if (k > most) { most = k; best = l; } this.run(l, dt, d, !!v); } this.current = best;
+  }
+  private steps = 0; private readonly hidden: Person[] = [];
+  /**
+   * Creatures are full models with fur, and the card builds four shaders for one. It did so when the show cut to the ape, and the whole lot stood still for a third of a second. So a double of each is there for three seconds, hidden, in
+   * nobody's list and in nobody's way, and the card makes ready beside the game: in a run at its beginning, on the title shortly before the first of them comes on, for by then they are unpacked.
+   */
+  private doubles(step: number): void {
+    const g = this.g as any, at = g.demo ? DOUBLES : 0; if (step === at + 180) for (const p of this.hidden.splice(0)) p.remove(); if (step !== at || g.round) return; const { items } = g.assets.source;
+    for (const id of new Set(Object.entries(this.programmes).flatMap(([k, p]) => (!this.only || k === this.only ? p.cast : [])))) if (items[id] && !items[id].files.blobs) { const p = g.people.apart(id, `double of ${id}`, g.rng.fork(`double of ${id}`)) as Person; pelt(p, id); p.object.visible = false; this.hidden.push(p); }
   }
   /** Who is there, and who not: the nearest first, as long as there are people for it, and none that is in another's way. */
   private choose(me: THREE.Vector3): void {
@@ -193,7 +208,7 @@ export class Director {
   /** Brings the people of a spot onto their marks. */
   dress(key: string): Live {
     const s = this.lot.spots[key]!, p = this.programmes[key]!, ids = this.casts.get(key) ?? p.cast, all: Person[] = ids.map(() => null as any), t = new Take(this.g, this.lot, s, p, all), l = new Live(t); t.ids = ids; l.born = this.g.time; l.at = this.wish.get(key) ?? 0; t.scene = p.scenes[l.at % p.scenes.length]!; t.mood = this.moods.get(key) ?? 'calm';
-    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing, voice: voiceOf(p.cast[i]!) } as any); if (id === 'creature_ape') (all[i] as any).object.traverse((o: THREE.Object3D) => { o.userData.hair = PELT; }); }); /* whoever stands in for somebody has the voice of the part */ this.live.set(key, l); (this.puts(t.spot), makesRoom(t), t.scene.ready?.(t)); return l;
+    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing, voice: voiceOf(p.cast[i]!) } as any); pelt(all[i]!, id); }); /* whoever stands in for somebody has the voice of the part */ this.live.set(key, l); (this.puts(t.spot), makesRoom(t), t.scene.ready?.(t)); return l;
   }
   /** Sends them home. */
   strike(key: string): void { const l = this.live.get(key); if (!l) return; l.token++; this.wish.set(key, l.at); this.live.delete(key); for (const p of l.take.all) (p as any).ride?.(null, 'driver', { climbs: false }); this.undo(l); for (const p of l.take.all) p.remove(); for (const o of l.take.things) this.g.world.remove(o); if (this.current === l) this.current = null; }
@@ -202,7 +217,7 @@ export class Director {
     l.since += dt; const { spot, programme } = l.take, t = l.take;
     if (l.state === 'action') { l.long += dt; if (seen && d < 18) l.seen += dt; if (l.since > (t.scene.most ?? 40)) this.cut(l); return; }
     if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (!(p as any).cycling && (p as any).busy !== 'walk') || (!(p as any).cycling && Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5)); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; (this.puts(t.spot), makesRoom(t), t.scene.ready?.(t)); return; }
-    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes)) return; this.action(l);
+    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes) || this.cars(l).some(([car]) => this.lent.has(car))) return; this.action(l);
   }
   /** And ... action. */
   action(l: Live): void {
@@ -216,9 +231,13 @@ export class Director {
   /** Broken off in the middle: the lights are as they were before, the car stands where it stood and is shut, and what the scene wanted to put in order at its end it does now. */
   private undo(l: Live): void {
     const { own } = l; l.own = null; this.winds(l, 0); if (l.state === 'action') { try { own?.return(undefined); } catch (e) { console.error(`${l.take.spot.key}: ${l.take.scene.title}:`, e); } for (const [o, on, flicker, level] of l.lit) { o.on = on; o.flicker = flicker; o.level = level; } } l.lit = [];
-    const car = l.take.with.car as any, at = car && this.parked.get(car); if (at && (car.position.distanceTo(at.at) > 0.15 || Math.abs(car.heading - at.facing) > 2)) { car.driver = null; car.reversing = false; car.controls = { steer: 0, throttle: 0, brake: 1 }; car.place(at.at, at.facing); car.parked = true; } if (car && l.state === 'action') for (const d of car.doors ?? []) if (d.isOpen) d.close(0.3);
+    for (const [car, at] of this.cars(l)) { if (this.lent.has(car)) continue; if (car.position.distanceTo(at.at) > 0.15 || Math.abs(car.heading - at.facing) > 2) { car.driver = null; car.reversing = false; car.controls = { steer: 0, throttle: 0, brake: 1 }; car.place(at.at, at.facing); car.parked = true; } if (l.state === 'action') for (const d of car.doors ?? []) if (d.isOpen) d.close(0.3); }
   }
+  /** Cars the visitor has taken: until such a one stands at its place again nobody plays with it, and it stays where he drives it and leaves it (motorpool.ts). */ readonly lent = new Set<object>();
   /** Where the cars of the spots stand. */ private readonly parked = new Map<object, { at: THREE.Vector3; facing: number }>();
+  /** The visitor asks for something that needs them: with the cut they are there again, unless he sits in one. */
+  private fetches(l: Live): void { for (const [car] of this.cars(l)) if ((this.g.player as any).vehicle !== car) this.lent.delete(car); }
+  private cars(l: Live): [any, { at: THREE.Vector3; facing: number }][] { return Object.values(l.take.with).flatMap((o) => { const at = this.parked.get(o as object); return at ? [[o, at] as [any, typeof at]] : []; }); }
   /** Is this what the visitor has asked for? Then he sees it once more, and not what comes next. */
   private stays(l: Live): boolean { return this.asked?.key === l.take.spot.key; }
   /** It is in the can: back to one, and the next scene. */
@@ -238,7 +257,7 @@ export class Director {
     t.all.forEach((p, i) => { if (!p.alive) return; const m = t.mark(i); this.over(p); if ((p as any).riding) return void p.ride(null as any); if ((p as any).cycling) { const off = p.ride(null as any); return void this.g.run(function* () { yield off; if (p.alive) p.goTo(m.at, { near: 0.25 }); }); } if (Math.hypot(p.position.x - m.at.x, p.position.z - m.at.z) > 0.45 || (p as any).seated || (p as any).busy !== 'stand') p.goTo(m.at, { near: 0.25 }); });
   }
   /** Stops what is going on, for something the visitor has asked for: with a cut, as in a film. */
-  private jump(l: Live): void { if (l.take.all.some((p) => !p.alive)) return this.anew(l, true); l.token++; const t = l.take; t.all.forEach((p) => (p as any).ride?.(null, 'driver', { climbs: false })); this.undo(l); t.scene = t.programme.scenes[l.at]!; t.all.forEach((p, i) => { const m = t.mark(i), q = p as unknown as { rising: number }; this.over(p); p.stop(); if (q.rising > 0) { q.rising = 0; p.stop(); } /* this is a cut: whoever lay or sat stands there */ (p as any).body.startsAfresh(); p.position.copy(m.at); p.heading = m.facing; }); (this.puts(t.spot), makesRoom(t), t.scene.ready?.(t)); l.state = 'marks'; l.since = 0; l.asked = true; }
+  private jump(l: Live): void { this.fetches(l); if (l.take.all.some((p) => !p.alive)) return this.anew(l, true); l.token++; const t = l.take; t.all.forEach((p) => (p as any).ride?.(null, 'driver', { climbs: false })); this.undo(l); t.scene = t.programme.scenes[l.at]!; t.all.forEach((p, i) => { const m = t.mark(i), q = p as unknown as { rising: number }; this.over(p); p.stop(); if (q.rising > 0) { q.rising = 0; p.stop(); } /* this is a cut: whoever lay or sat stands there */ (p as any).body.startsAfresh(); p.position.copy(m.at); p.heading = m.facing; }); (this.puts(t.spot), makesRoom(t), t.scene.ready?.(t)); l.state = 'marks'; l.since = 0; l.asked = true; }
   /** Somebody died in it: as films do it, he stands there again for the next one. */
   private anew(l: Live, asked = false): void { const key = l.take.spot.key, at = l.at, was = this.current === l; this.strike(key); this.wish.set(key, at); const q = this.dress(key); q.asked = asked; if (was) this.current = q; }
   /** Once more, from the start, at once. */
@@ -247,7 +266,7 @@ export class Director {
   next(l = this.current, at?: number): void { if (!l) return; const n = l.take.programme.scenes.length; l.at = at ?? (l.at + (l.state === 'action' || (this.stays(l) && l.take.n > 0) ? 1 : 0)) % n; l.take.n = 0; this.jump(l); }
   /** Somebody else plays it. */
   recast(l = this.current): void {
-    if (!l) return; const key = l.take.spot.key, used = new Set<string>([...this.live.values()].flatMap((x) => x.take.all.map((p) => (p as any).id as string))), ids = l.take.all.map((p) => { const id = (p as any).id as string, part = partOf(id); if (!part) return id; const pool = POOL[part].filter((q) => !used.has(q)), pick = pool.length ? pool[Math.floor((this.g.rng as any).next() * pool.length)]! : id; used.add(pick); return pick; });
+    if (!l) return; this.fetches(l); const key = l.take.spot.key, used = new Set<string>([...this.live.values()].flatMap((x) => x.take.all.map((p) => (p as any).id as string))), ids = l.take.all.map((p) => { const id = (p as any).id as string, part = partOf(id); if (!part) return id; const pool = POOL[part].filter((q) => !used.has(q)), pick = pool.length ? pool[Math.floor((this.g.rng as any).next() * pool.length)]! : id; used.add(pick); return pick; });
     this.casts.set(key, ids); this.wish.set(key, l.state === 'action' || this.stays(l) ? l.at : (l.at + l.take.programme.scenes.length - 1) % l.take.programme.scenes.length); const at = this.wish.get(key)!; this.strike(key); this.wish.set(key, at); const q = this.dress(key); q.asked = true; this.current = q;
   }
   /** In another mood. */

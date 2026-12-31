@@ -94,8 +94,10 @@ function tapeCore() {
   }
   /** The samples as numbers from -1 to 1. */
   function wave(s: Int16Array): Float32Array { const x = new Float32Array(s.length - 8); for (let i = 0; i < x.length; i++) x[i] = s[i + 4] / 32768; return x; }
+  /** So many samples a recording has when it comes out of a set or a room: both take a little longer. */
+  const lasts = (n: number, sr: number, how: Link | Room): number => ('walls' in how ? n + Math.round(sr * 0.12) : Math.round(sr * (how.click ? 0.07 : 0)) + n + Math.round(sr * (how.tail + 0.03)));
   return {
-    room, link, measure, wave,
+    room, link, measure, wave, lasts,
     /** The same recording as a set or a station sends it, as it is kept. */
     sent: (s: Int16Array, rate: number, how: Link | Room, signal: number, seed: number, steps: number): Measured => measure('walls' in how ? room(wave(s), rate, how, seed) : link(wave(s), rate, how, signal, seed), rate, steps),
   };

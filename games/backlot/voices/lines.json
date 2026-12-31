@@ -1,5 +1,5 @@
 {
- "source": "9d205c7e10af",
+ "source": "19d14345dbae",
  "lines": [
   {
    "voice": "old_woman",
@@ -3334,7 +3334,7 @@
    "mood": "calm"
   },
   "man_denim_jacket": {
-   "voice": "man_young",
+   "voice": "man",
    "mood": "calm"
   },
   "woman_wool_coat": {
@@ -3354,7 +3354,7 @@
    "mood": "calm"
   },
   "man_sports_jacket": {
-   "voice": "man",
+   "voice": "man_young",
    "mood": "calm"
   },
   "woman_blue_blouse": {
@@ -3426,7 +3426,7 @@
    "mood": "calm"
   },
   "man_blue_shirt": {
-   "voice": "man_young",
+   "voice": "man",
    "mood": "calm"
   },
   "woman_parka": {
@@ -3454,7 +3454,7 @@
    "mood": "calm"
   },
   "man_blue_shirt 2": {
-   "voice": "man",
+   "voice": "man_young",
    "mood": "calm"
   },
   "woman_pink_blouse": {
@@ -3520,11 +3520,20 @@
   "woman_cardigan 2": {
    "voice": "woman_warm",
    "mood": "calm"
+  },
+  "man_black_suit": {
+   "voice": "man_deep",
+   "mood": "calm"
+  },
+  "man_black_suit 2": {
+   "voice": "man_deep",
+   "mood": "calm"
   }
  },
  "past": [
+  "man_beige_sweater",
   "man_beige_sweater 2",
-  "man_dark_shirt 2",
+  "man_checked_shirt 2",
   "man_diamond_sweater 2",
   "man_down_jacket",
   "man_down_jacket 2",
@@ -3534,6 +3543,7 @@
   "man_white_shirt 2",
   "mechanic",
   "soldier_olive 2",
+  "woman_cardigan 2",
   "woman_leather_jacket 3",
   "woman_leather_jacket 4",
   "woman_long_cardigan 2",

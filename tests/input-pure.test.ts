@@ -25,6 +25,10 @@ test('menu: focus skips disabled items, wraps, and sides change values', () => {
   assert.deepEqual(log, ['a', 0.6, 0.7, 0.6, true, false, 'y', 'x']);
   for (let i = 0; i < 20; i++) { m.focus('c'); m.move('right'); } assert.equal((m.item('c') as any).value, 1);
 });
+test('menu: what a search has found is walked through as it stands there, from the best one down and round again', () => {
+  const m = new MenuModel(['a', 'b', 'c', 'd'].map((id) => ({ id, label: id.toUpperCase() })) as MenuItem[]), walk = (dir: 'up' | 'down', n: number): string => Array.from({ length: n }, () => { m.move(dir); return m.current.id; }).join('');
+  m.shown = ['d', 'a', 'c']; m.item('b').hidden = true; m.focus('d'); assert.equal(walk('down', 4), 'acda'); assert.equal(walk('up', 3), 'dca'); m.shown = null; m.item('b').hidden = false; m.focus('a'); assert.equal(walk('down', 4), 'bcda', 'and then all of them again as they were');
+});
 test('menu: free layouts pick what lies in that direction', () => {
   const box = (x: number, y: number) => ({ x, y, w: 10, h: 10 });
   const items = [{ id: 'tl', box: box(0, 0) }, { id: 'tr', box: box(100, 0) }, { id: 'bl', box: box(0, 100) }, { id: 'far', box: box(300, 5) }];

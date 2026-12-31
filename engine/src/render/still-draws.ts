@@ -66,7 +66,7 @@ export class StillDraws {
   private remember(d: Draw, o: Object3D, m: Material, camera: Camera): void {
     const M = o.matrixWorld.elements, P = this.was(o)?.elements ?? M, { at, kind, lists, versions, pictures, shown, laid } = d; let rests = kind.still; for (let i = 0; i < 16; i++) { at[i] = M[i]; if (M[i] !== P[i]) rests = false; } d.rests = rests; d.fed = false; d.losses = this.losses; d.camera = camera;
     for (let i = 0; i < lists.length; i++) versions[i] = lists[i]!.version; for (let i = 0; i < pictures.length; i++) shown[i] = pictures[i]!.version;
-    if (kind.bent) for (let i = 0, k = 0; i < pictures.length; i++, k += 5) { const { offset: a, repeat: b, rotation } = pictures[i]!; laid[k] = a.x; laid[k + 1] = a.y; laid[k + 2] = b.x; laid[k + 3] = b.y; laid[k + 4] = rotation; }
+    if (kind.bent) for (let i = 0, k = 0; i < pictures.length; i++, k += 7) { const { offset: a, repeat: b, center: c, rotation } = pictures[i]!; laid[k] = a.x; laid[k + 1] = a.y; laid[k + 2] = b.x; laid[k + 3] = b.y; laid[k + 4] = rotation; laid[k + 5] = c.x; laid[k + 6] = c.y; }
     d.turned = o.matrixWorld.determinant() < 0; if (kind.things.length) tell(o, kind.things, d.told); const look = this.look(m, kind); d.look = look; d.seen = look.version;
   }
   /** Is all of it on the card already? */
@@ -76,7 +76,7 @@ export class StillDraws {
     for (let i = 0; i < 16; i++) if (at[i] !== M[i]) return false;
     if (d.camera !== camera) { const P = this.was(o)?.elements; if (P) for (let i = 0; i < 16; i++) if (P[i] !== M[i]) return false; d.camera = camera; } // since the last picture of this one, which may be older, it has moved
     for (let i = 0; i < pictures.length; i++) if (pictures[i]!.version !== shown[i]) return false;
-    if (kind.bent) for (let i = 0, k = 0; i < pictures.length; i++, k += 5) { const { offset: a, repeat: b, rotation } = pictures[i]!; if (a.x !== laid[k] || a.y !== laid[k + 1] || b.x !== laid[k + 2] || b.y !== laid[k + 3] || rotation !== laid[k + 4]) return false; }
+    if (kind.bent) for (let i = 0, k = 0; i < pictures.length; i++, k += 7) { const { offset: a, repeat: b, center: c, rotation, matrixAutoUpdate: own } = pictures[i]!; if (!own /* somebody writes it himself, and tells nobody */ || a.x !== laid[k] || a.y !== laid[k + 1] || b.x !== laid[k + 2] || b.y !== laid[k + 3] || rotation !== laid[k + 4] || c.x !== laid[k + 5] || c.y !== laid[k + 6]) return false; }
     if (kind.things.length) { const now = tell(o, kind.things, SCRATCH); if (now.length !== told.length) return false; for (let i = 0; i < told.length; i++) if (now[i] !== told[i]) return false; }
     const look = this.look(m, kind); return look === d.look && look.version === d.seen;
   }

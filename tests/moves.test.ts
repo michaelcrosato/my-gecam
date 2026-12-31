@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { Box3, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import { type Move, MOVES, SETS } from '../engine/src/people/moves/index.ts';
+import { plays as atWork } from '../engine/src/people/moves/playing.ts';
 import { searchMoves } from '../engine/src/people/moves/search.ts';
 import { J } from '../engine/src/people/rig.ts';
 import { SMALL } from '../engine/src/people/small.ts';
@@ -85,7 +86,19 @@ describe('somebody who sleeps', () => {
 });
 describe('somebody who sits at a table', () => {
   test('is not pulled up through it: he gets up by himself, to the side; from a chair with room before it he is', async () => {
-    for (const name of ['help_up_seat', 'coax_up']) { await ready([name, 'sit_table', 'leave_table']); let inside = 0; const at = plays(name, `yield joe.act('sit_table'); void table; yield 1; yield june.act('${name}', { with: joe }); yield 3`, (_t, people, env) => { const p = people[0]!, o = env.table.position; if (p.busy === 'stand' && Math.abs(p.position.x - o.x) < 0.3 && Math.abs(p.position.z - o.z) < 0.2) inside++; }); assert.equal(at.error, null); assert.equal(at.played, false, `${name}: the recording was played through the table`); assert.equal(inside, 0, `${name}: he stands in the table`); const free = check(name); assert.equal(free.played, true, `${name}: from a chair it is played as ever`); }
+    for (const name of ['help_up_seat', 'coax_up']) { await ready([name, 'sit_table', 'leave_table']); let inside = 0, both: any[] = []; const at = plays(name, `yield joe.act('sit_table'); void table; yield 1; yield june.act('${name}', { with: joe }); yield 3`, (_t, people, env) => { both = people; const p = people[0]!, o = env.table.position; if (p.busy === 'stand' && Math.abs(p.position.x - o.x) < 0.3 && Math.abs(p.position.z - o.z) < 0.2) inside++; }); assert.equal(at.error, null); assert.equal(at.played, false, `${name}: the recording was played through the table`); assert.equal(inside, 0, `${name}: he stands in the table`); assert.deepEqual(both.slice(0, 2).map((p) => !!p.pair), [false, false], `${name}: they still count as two who do something together`); const free = check(name); assert.equal(free.played, true, `${name}: from a chair it is played as ever`); }
+  });
+});
+describe('what somebody was told', () => {
+  test('ends when he is told something else: he lays no hand on what he has not reached, nor on what he has left', async () => {
+    await load(); for (const [when, how] of [[0.8, 'goTo'], [0.8, 'stop'], [6, 'goTo'], [6, 'stop']] as const) {
+      const l = lab(3, true), p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 0 }) as any, desk = slab(0, 0.5, -4, 1, 1, 0.6), say = `${how} after ${when} s`; l.g.world.add(desk); l.run(0.3); const d = p.act('lay_hand_on', { on: desk, seconds: 8 }); l.run(when); assert.equal(!!p.body.out.right, when > 5, `${say}: is his hand on it?`); if (how === 'stop') p.stop(); else p.goTo([5, 3]); l.run(0.1); const was = p.position.clone(); let out = 0; l.run(9, () => { if (p.body.out.right) out++; });
+      assert.ok(d.done, `${say}: it goes on`); assert.equal(out, 0, `${say}: his hand still reaches for it`); if (how === 'goTo') { assert.ok(Math.hypot(p.position.x - 5, p.position.z - 3) < 0.5, `${say}: he does not get there`); assert.ok(Math.abs(((p.heading - Math.atan2(5, -3) * 180 / Math.PI + 540) % 360) - 180) < 60, `${say}: he looks back, ${p.heading.toFixed(0)}`); } else assert.ok(p.position.distanceTo(was) < 0.6, `${say}: he goes on`);
+    }
+    const l = lab(3, true), p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 0 }) as any, desk = slab(0, 0.5, -3, 1, 1, 0.6); l.g.world.add(desk); l.run(0.3); const d = p.act('lay_hand_on', { on: desk, seconds: 2 }); let on = 0; for (let i = 0; i < 900 && !d.done; i++) l.run(1 / 60, () => { if (p.body.out.right) on++; }); assert.ok(d.done && on > 110 && on < 130, `left alone his hand lay on it for ${on} steps`); assert.equal(p.body.out.right, null);
+  });
+  test('about his hands is seen in how he stands, and only while he stands so', async () => {
+    await load(); const l = lab(5, true), p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 0 }) as any, so = (): string[] => ['hands_on_hips', 'hands_in_pockets', 'arms_folded', 'walk_cowboy'].filter((n) => atWork(MOVES[n]!, p)); p.body.stance.wish = 'hang'; p.body.stance.take('hang'); l.run(1); assert.deepEqual(so(), [], 'he stands there with his arms hanging'); p.act('hands_on_hips', { loop: true }); l.run(1.5); assert.deepEqual(so(), ['hands_on_hips']); p.act('arms_folded', { loop: true }); l.run(1.5); assert.deepEqual(so(), ['arms_folded']); p.goTo([0, -8]); l.run(1.5); assert.deepEqual(so(), [], 'whoever walks does not stand');
   });
 });
 describe('at a door', () => {

@@ -183,22 +183,22 @@ export class Session {
   private static wanted(spec: GameSpec<any>, source: AssetSource): string[] { return [...Object.keys(source.items).filter((id) => (source as any).preload?.includes(id) ?? true), ...(spec.assets ?? []).filter((id) => !id.startsWith('place:') || id in source.items)]; } // a finished page has what a place needs, but no entry for the place itself
   /** `progress`: how much of it is ready, 0 to 1, and of how many things. */
   async load(progress?: (share: number, of: number) => void): Promise<void> {
-    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = this.assets.waiting; } await this.handOver(); this.took.things = Math.round(performance.now() - t);
+    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = this.assets.soonest <= STEP; } await this.handOver(); this.took.things = Math.round(performance.now() - t);
   }
 
   /**
    * The colours the first world needs go to the card as soon as they are unpacked: light that bounces wants all of them for the very first picture, and over some hundred pictures the
    * card's own process takes longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
    */
-  private async handOver(): Promise<void> {
+  private async handOver(ids?: readonly string[]): Promise<void> {
     if (this.dark) return;
-    const r = this.engine.renderer as any, list = this.assets.firstColours().filter((t) => !this.given.has(t)), here = list.filter((t) => t.image); for (const t of list) this.given.add(t); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
+    const r = this.engine.renderer as any, list = this.assets.firstColours(ids).filter((t) => !this.given.has(t)), here = list.filter((t) => t.image); for (const t of list) this.given.add(t); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
     await inSlices((function* () { for (const t of here) { r.initTexture(t); yield; } })());
   }
   /** This copy only runs a world for others (`server`, hub/round.ts): no picture is taken here, and nothing of the world goes to the graphics card, which may be busy with a copy that somebody looks at. */
   dark = false;
-  /** All who are still on their way: a round of 52in1 may begin with somebody whom the title does not show. */
-  everybody(): Promise<void> { return this.gather(NEVER); }
+  /** All that is still on its way: a round of 52in1 may begin with somebody whom the title does not show, and a player may ask for anything. The rest of the page as well: a recording is unpacked when it is heard, but by then it has to be here. */
+  async everybody(): Promise<void> { await Promise.all([this.gather(NEVER), this.assets.source.whole]); }
   private given = new WeakSet<object>();
   /** The card gets everything back, and the lighter engine begins anew: that takes a tenth less room. The things themselves are still here, and go to the card once more. What was recorded for a clip lies on the card that is gone. */
   private async yields(): Promise<boolean> {
@@ -206,8 +206,10 @@ export class Session {
     const next = await make().catch(() => null); if (!next) return false; // not even that: what the first one has said stands
     this.engine = next; next.flashes = flashes; if (this.readings.on) next.gpu.profile = true; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
   }
-  /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
-  private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
+  /** While the title runs everything else is unpacked. What cannot be is told to whoever plays; if the title's own scene is about to ask for it, that would stand still for ever, and it is said at once. */
+  private unpacks(): void { void this.assets.trickle().catch((e) => { if (this.assets.soonest < NEVER && this.phase === 'title') this.screens?.broken?.(e); }).finally(() => this.engine.relieve()); }
+  /** Everything is there that the build asks for up to its next `yield`; and what the first step asks for; and at last whatever comes later. */
+  private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (assets.soonest > part) { if (part >= STEP) Assets.hurry = false; return; } const come = await assets.until(part); if (part >= STEP) Assets.hurry = false; void this.handOver(come); }
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
   private nextSeed(demo: boolean, from: unknown, nth: number): number { const own = this.spec.seed; const { scene } = this; if (scene?.seed !== undefined) return scene.seed; if (scene?.challenge) return this.spec.challenges?.[scene.challenge]?.seed ?? 1; if (demo) return (typeof own === 'number' ? own : 1) + nth; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /**
@@ -230,13 +232,17 @@ export class Session {
     const { tries, fresh, lastSeed } = this, never = (): void => { this.tries = tries; this.fresh = fresh; this.lastSeed = lastSeed; this.stage = null; this.saved.falls(); };
     /** Somebody was still on his way, and is there by now; or the card was full, and there is an engine that needs less. */
     const mends = async (e: unknown): Promise<boolean> => { if (off.aborted) return false; if (e instanceof StillComing) { await orOff(this.everybody(), off); return true; } return e instanceof CardFull && this.yields(); };
-    try { for (;;) try { await this.build(demo, seed, from, past, off); break; } catch (e) { if (!(await mends(e))) throw e; never(); } } catch (e) { if (off.aborted) never(); else { this.saved.falls(); this.flops = 9; this.engine.opened(); } throw e; }
+    const opens = nth === 0 && demo && !this.asPlayer && !this.round; // the scene the packer has watched: what it asks for, and when, is written down
+    // So does the one of the world in which a player begins. Of any other nothing is known, and everything has to be there first.
+    const known = !opens && !demo && from === null && !past && !this.scene && !this.table && !this.round && this.fresh === 0; if (known) { if (this.assets.waiting) { this.assets.plan(); await orOff(this.gather(0), off); } } else if (!opens) { if (this.assets.coming) void this.enter('things'); await orOff(this.everybody(), off); }
+    this.watchedTo = opens ? this.assets.source.scenes?.[0]?.watched ?? Infinity : Infinity;
+    try { for (;;) try { await this.build(demo, seed, from, past, off, opens); break; } catch (e) { if (!(await mends(e))) throw e; never(); } } catch (e) { if (off.aborted) never(); else { this.saved.falls(); this.flops = 9; this.engine.opened(); } throw e; }
     this.saved.stands(); this.debt = 0; this.last = 0; this.rest(false);
-    this.screens?.show(this.phase, this);
+    this.screens?.show(this.phase, this); if (this.assets.waiting) this.unpacks();
   }
-  private async build(demo: boolean, seed: number, from: unknown, past: Past | null, off: AbortSignal): Promise<void> {
+  private async build(demo: boolean, seed: number, from: unknown, past: Past | null, off: AbortSignal, opens = false): Promise<void> {
     await this.enter('place'); off.throwIfAborted(); if (this.tooSlow) this.slow = true; this.light();
-    this.watched = 0;
+    this.watched = 0; this.missed = false;
     this.engine.reset(seed, off); this.saved.begins(); // the last world has had its say by now
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
     if (this.engine.view.model !== model) this.engine.view.setModel(model); this.engine.faces = this.spec.faces ?? 'blocks';
@@ -265,7 +271,7 @@ export class Session {
     await this.engine.first(Assets.complete(), this.dark); off.throwIfAborted(); this.run.follow();
     this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? is?.skip ?? 0) * 60)), off); this.run.unseen = false; if (this.trial?.shut) { this.trial.shut = false; this.trial.from = this.run.time; this.run.over = null; }
     this.round?.cast(this.run, this.state);
-    await orOff(this.everybody(), off); if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); off.throwIfAborted(); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
+    if (!opens) await orOff(this.everybody(), off); this.engine.unpacks = this.assets.waiting; if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); off.throwIfAborted(); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
@@ -347,7 +353,7 @@ export class Session {
   /** One step of game time, input included. */
   step(): void {
     // Theirs first: the press that closes a menu is theirs as well, and must not open it again.
-    for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt);
+    for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.assets.part = STEP + 1 + this.run.time;
     if (this.phase === 'pause') return;
     if (this.round && this.phase === 'over') { this.round.stepped(); return; } // done, while others still play: the picture rests
     this.round?.before(); this.engine.step(); if (this.trial && !this.trial.over && this.run.over) this.judge(this.trial); // a game ends itself in timers, sequences and events as well, not only in its update()
@@ -389,6 +395,11 @@ export class Session {
     const tick = (now: number) => { if (!this.looping) return; requestAnimationFrame(tick); this.turn(now); };
     requestAnimationFrame(tick);
   }
+  /** The title's scene has asked for something that is still on its way, and had not done so while the game was packed: it stands still, and is begun anew when all of it is here. Unless somebody has begun something else meanwhile: whoever has pressed Play is in his own run by then. */
+  private missed = false;
+  private misses(): void { if (this.missed) return; this.missed = true; const n = this.asks; void this.everybody().then(() => { if (this.asks === n) void this.fadeTo(() => this.begin(true)); }, () => {}); }
+  /** Seconds of its first scene in which the packer has seen what it asks for. Of what comes after them nothing is known, and it waits there until everything is here. */
+  private watchedTo = Infinity;
   /** When the last of these was. */
   turned = 0;
   /** What every refresh of the screen brings: the steps that are due, and a picture. In a round also without one, where nobody is looking. */
@@ -401,11 +412,12 @@ export class Session {
     this.debt = round ? round.due(this.debt, dt) : Math.min(this.debt + dt * 60 * pace, 4 * Math.max(1, pace));
     let stepped = false, full = false; const waiting = this.drawing;
     try {
+      if (this.missed || this.assets.soonest <= STEP + 1.1 + this.run.time || (this.assets.waiting && this.run.time >= this.watchedTo)) this.debt = 0; // the title's scene is about to ask for something that is still being unpacked: its time stands still until then
       while (this.debt >= 1 && !this.building && (!round || !stepped || round.spends(began, seen))) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.wantsPause()) this.pause(true); }
       if (!pace) { for (const i of this.others) i.update(Math.min(dt, 0.1)); this.input.update(Math.min(dt, 0.1)); if (this.wantsPause()) this.pause(true); } // the game stands still, the menu must open all the same
       if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due && !this.dark) { if (this.engine.hand) this.warm(waiting > 1); if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
       if (stepped) this.bad = 0;
-    } catch (e) { this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full, waiting); } round?.round.tick(); }
+    } catch (e) { if (e instanceof StillComing && this.phase === 'title') this.misses(); else this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full, waiting); } round?.round.tick(); }
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
   }
   stop(): void { this.looping = false; }
@@ -429,7 +441,9 @@ export class Session {
   private slow = false;
   /** As much light as the player wants, or as this machine keeps up with. */
   private light(): void { const { detail, motion } = this.settings.value, e = this.engine; e.lighten(detail === 'light' || (detail === 'auto' && (this.slow || e.weak))); if (e.hand) e.most = motion === 'smooth' ? 60 : 30; }
-  private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
+  private get tooSlow(): boolean { return this.watched > 4 && this.alone > 1.2 && this.pace > 1 / 42 && this.cpuMs < 12; }
+  /** Seconds since the last thing came. While things are unpacked beside it a machine with few cores is behind with its pictures, and its card is not to blame: nothing of that goes into `pace`. */
+  private alone = 0;
   /**
    * After every refresh. `full`: its picture was left out, so the next one comes late, and that is what counts: the screen itself goes on at its own pace, however slow the card is. `waiting`: so many
    * pictures were still on the card when it began; with none of them it is the screen that shows no more, and not the card that is slow.
@@ -442,7 +456,7 @@ export class Session {
     }
     if (this.engine.low || this.settings.value.detail === 'full') return;
     this.pace += ((dt > 1 / 40 && !waiting ? 1 / 60 : dt) - this.pace) * 0.015; // late while the card has nothing left to do: the screen shows no more than that
-    this.watched += dt;
+    this.watched += dt; if (this.assets.coming) { this.alone = 0; this.pace = 1 / 60; } else this.alone += dt;
     if (this.tooSlow && (this.round || this.phase === 'title')) { this.slow = true; this.light(); }
   }
   /**

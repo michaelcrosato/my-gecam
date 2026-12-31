@@ -1,5 +1,6 @@
 // What the engine asks of a graphics card: how much it has to light, when things are given back, how long the shutter is open. On a card that only keeps count, so without a browser.
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 import type { Engine } from '../engine/src/engine.ts';
 import { TV } from '../engine/src/camera/frame.ts';
@@ -148,6 +149,7 @@ describe('several cameras', () => {
 
 describe('from one world to the next', () => {
   test('a letter that one of several still held when the last run ended does not hold this one', () => { const e = engineOn(new Card()); e.reset(1); engineWith(e, e.view).still = () => {}; e.reset(2); const he = engineWith(e, e.view); he.still = () => {}; he.still = null; e.step(); assert.ok(e.still === null); assert.equal(e.tick, 1); });
+  test('whoever begins anew in slow motion begins as always', () => { const e = engineOn(new Card()); e.reset(1); e.pace = 0.25; e.step(); assert.ok(e.time < 0.005); e.reset(2); assert.equal(e.pace, 1); e.step(); assert.ok(e.time > 0.016); });
   test('a dying tube flickers in the same world in the same way, however much the page has made before', () => { const e = engineOn(new Card()), run = (): string => { e.reset(1); new T.Object3D(); const l = new Lamp({ kind: 'tube' }); l.flicker = 0.9; e.scene.add(l); let s = ''; for (let i = 0; i < 90; i++) { e.step(); e.lamps.update(e.scene, e.time, e.eye.position); s += l.shine === 1 ? '+' : '-'; } return s; }, one = run(); assert.match(one, /\+-|-\+/); assert.equal(run(), one); });
   test('the names of its parts and what hung in it without being a mesh go with it', async () => { const e = engineOn(new Card()); let gone = 0; for (let i = 1; i < 4; i++) { e.reset(i); e.use(`wood ${i}`, {}); const m = new T.SpriteMaterial({ transparent: true, blending: T.AdditiveBlending }); m.addEventListener('dispose', () => { gone++; }); e.scene.add(new T.Sprite(m)); e.opened(); await e.draw(); assert.equal(m.blendSrcAlpha, T.ZeroFactor, 'what glows darkens nothing behind it'); } assert.equal((e as any).order.size, 1); assert.equal(gone, 2); });
   test('one picture alone never takes turns, also on a machine that had to on a divided screen', () => { const e = engineOn(new Card()); e.reset(1); e.divide(2); e.slow = true; e.turns = 2; e.reset(2); assert.deepEqual([e.panes.length, e.turns], [1, 1]); e.divide(1); assert.equal(e.turns, 1); e.divide(2); assert.equal(e.turns, 2); });
@@ -190,6 +192,10 @@ describe('what lies on the card', () => {
   test('for materials is given to others once nobody shows them, and pictures for bounced light go there once', async () => {
     const c = new Card(), e = engineOn(c), g = new T.BoxGeometry(), stays = new T.MeshStandardMaterial({ color: 0xff0000 }), row = stays.userData; e.scene.add(new T.Mesh(g, stays)); for (let i = 0; i < 6000; i++) { const o = new T.Mesh(g, new T.MeshStandardMaterial()); e.scene.add(o); e.sync.update(e.scene); e.scene.remove(o); }
     assert.ok((e.table as any).rows.size < 2000); assert.equal((e.table as any).data[row.gid * 16], 1); const map = new T.DataTexture(new Uint8Array(16), 2, 2); map.needsUpdate = true; let n = 0; const blit = (e.table as any).blit, run = blit.run.bind(blit); blit.run = (...a: unknown[]) => { n++; run(...a); }; e.scene.add(new T.Mesh(g, new T.MeshStandardMaterial({ map }))); await play(e, 4); assert.equal(n, 1); map.needsUpdate = true; await play(e, 2); assert.equal(n, 2); assert.equal(c.count('layer'), 1);
+  });
+  test('leaves nothing at a material by which three.js would take it for another one: its shader would be put together once more', async () => {
+    const { default: RO } = await import(path.join(import.meta.dirname, '../node_modules/three/src/renderers/common/RenderObject.js')), e = engineOn(new Card()), m = new T.MeshStandardMaterial({ color: 0x336699 }), object = new T.Mesh(new T.BoxGeometry(), m), key = (): string => RO.prototype.getMaterialCacheKey.call({ object, material: m, geometry: object.geometry, scene: e.scene, renderer: { backend: { isWebGPUBackend: true }, currentSamples: 0 }, clippingContextCacheKey: '', context: {}, _nodes: { getCustomProgramCacheKey: (x: any) => x.type }, getGeometryCacheKey: RO.prototype.getGeometryCacheKey }) as string;
+    const before = key(), own = Object.keys(m); e.scene.add(object); await play(e, 2); assert.ok(Object.keys(m).some((k) => !own.includes(k)), 'its row stands at it'); assert.equal(key(), before); m.dispose(); assert.equal(key(), before);
   });
   test('light shaders come although one of them failed at first, and Windows without a card is a machine without a card', async () => {
     const e = engineOn(new Card()), d = e.device as any, make = d.createComputePipelineAsync; await e.gpu.ready(); await play(e, 3); d.createComputePipelineAsync = (o: any) => (o.label === 'bounce' ? Promise.reject(new Error('busy')) : make.call(d, o)); e.lighten(); await e.gpu.ready(); await play(e, 3); assert.equal(e.view.lighting.weak, true);

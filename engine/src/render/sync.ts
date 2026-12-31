@@ -6,6 +6,7 @@ import { flagsOf } from '../light/rays.ts';
 import { fail } from '../core/errors.ts';
 import type { MaterialTable } from './materials.ts';
 import { blocks, spread } from './materials.ts';
+import { apart } from './listed.ts';
 import { LAYER, layerOf, tidyBlending } from './see-through.ts';
 import type { Blobs } from './blobs.ts';
 
@@ -21,7 +22,9 @@ export interface RayTarget {
   drop(id: number): void;
 }
 
-interface Entry {
+/** What rays know of a thing is written down at the thing: a list of thousands would have to be asked for each of them in every picture. */
+interface Known extends Mesh { gcEntry?: Entry }
+interface Entry { /** Whose: a page may have two engines. */ of: unknown;
   seen: number;
   ids: number[];
   geometry: BufferGeometry;
@@ -60,6 +63,9 @@ export class SceneSync {
   private nextId = 1;
   /** Objects drawn after the light: glass, smoke, rain. */
   readonly seeThrough: Mesh[] = [];
+  /** And everything else: what a camera draws first. Null if three.js has to look for itself, see listed.ts. */
+  get solid(): readonly Object3D[] | null { return this.odd ? null : this.solids; }
+  private readonly solids: Object3D[] = []; private odd = false;
   /** People made of blobs: every view draws them itself, see blobs.ts. */
   readonly blobs: Blobs[] = [];
   /** Heads of everybody who is there, `userData.head` of whatever they are part of: recorders may have to hide the faces. */
@@ -95,20 +101,20 @@ export class SceneSync {
   update(scene: Object3D, patient = false): void {
     this.tick++; this.patient = patient;
     this.table.begin();
-    this.seeThrough.length = this.blobs.length = this.heads.length = 0;
+    this.seeThrough.length = this.solids.length = this.blobs.length = this.heads.length = 0; this.odd = false;
     this.walk(scene);
     this.entries.forEach(this.swept);
   }
 
-  private swept = (e: Entry, o: Object3D): void => { if (e.seen !== this.tick) { for (const i of e.ids) this.rays.drop(i); this.entries.delete(o); } };
+  private swept = (e: Entry, o: Object3D): void => { if (e.seen !== this.tick) { for (const i of e.ids) this.rays.drop(i); this.entries.delete(o); (o as Known).gcEntry = undefined; } };
 
   /** Whose each of the ray world's things is, of all that stands there by itself: nothing of people, crowds and vehicles, nor of what they carry. */
   owners(): Map<number, Object3D> { const of = new Map<number, Object3D>(); for (const [o, e] of this.entries) if (!e.bones && !roams(o)) for (const i of e.ids) of.set(i, o); return of; }
 
   private walk(o: Object3D): void {
-    if (!o.visible) { if (o.userData.person && !o.userData.met) { o.userData.met = true; this.fresh.push(o); } return; } if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
+    if (!o.visible) { if (o.userData.person && !o.userData.met) { o.userData.met = true; this.fresh.push(o); } return; } if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs); if (apart(o)) this.odd = true;
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
-    else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { const mat = (o as any).material as Material | Material[]; if (this.pass(o, mat) !== LAYER.solid) this.seeThrough.push(o as Mesh); else if (Array.isArray(mat)) for (const m of mat) this.table.row(m); else this.table.row(mat); }
+    else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { const mat = (o as any).material as Material | Material[]; if (this.pass(o, mat) !== LAYER.solid) this.seeThrough.push(o as Mesh); else { this.solids.push(o); if (Array.isArray(mat)) for (const m of mat) this.table.row(m); else this.table.row(mat); } }
     for (const c of o.children) this.walk(c);
   }
 
@@ -129,13 +135,13 @@ export class SceneSync {
     const mat = o.material, several = Array.isArray(mat), skinned = (o as SkinnedMesh).isSkinnedMesh, n = (o as InstancedMesh).isInstancedMesh ? (o as InstancedMesh).count : 1;
     if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + Math.max(1, n)) % 0xf0000 || 1; this.fresh.push(o); }
     if (several) for (const m of mat) { if (skinned) m.userData.soft = true; this.table.row(m); } else { if (skinned) mat.userData.soft = true; this.table.row(mat); }
-    if (this.pass(o, mat) !== LAYER.solid) { this.seeThrough.push(o); return; }
+    if (this.pass(o, mat) !== LAYER.solid) { this.seeThrough.push(o); return; } this.solids.push(o);
     if (o.userData.rays === false) return;
-    let e = this.entries.get(o); if (!e && this.patient && this.later(o, listed(mat))) return;
+    let e = (o as Known).gcEntry; if (e?.of !== this) e = undefined; if (!e && this.patient && this.later(o, listed(mat))) return;
     const st = stateOf(o); let told = 0; if (several) for (const m of mat) told += m.version; else told = mat.version;
     let other = !!e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n || e.state !== st); if (e && !other && e.told !== told) { e.told = told; other = !e.bones && e.key !== keyOf(o, listed(mat)); } // it may stop light in another way now
-    if (e && other) { if ((o as any).isInstancedMesh) (o as any).boundingSphere = null; for (const i of e.ids) this.rays.drop(i); this.entries.delete(o); e = undefined; }
-    if (!e) { const mats = listed(mat); this.entries.set(o, (e = this.enter(o, mats, mats.map((m) => this.table.row(m)), n))); }
+    if (e && other) { if ((o as any).isInstancedMesh) (o as any).boundingSphere = null; for (const i of e.ids) this.rays.drop(i); this.entries.delete(o); (o as Known).gcEntry = e = undefined; }
+    if (!e) { const mats = listed(mat); this.entries.set(o, (e = this.enter(o, mats, mats.map((m) => this.table.row(m)), n))); (o as Known).gcEntry = e; }
     e.seen = this.tick;
     if (e.bones) {
       for (let i = 0; i < e.bones.length; i++) { const b = e.bones[i]; toRow(m4.multiplyMatrices(b.bone.matrixWorld, b.toBone).elements, row); this.rays.move(e.ids[i], row, 0); }
@@ -152,7 +158,7 @@ export class SceneSync {
 
   private enter(o: Mesh, mats: Material[], rows: number[], n: number): Entry {
     // It is where it is now: compared with nothing, whatever comes in during a game would count as moved in its second picture, and as moving from then on.
-    const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(o.matrixWorld.elements), instanceVersion: (o as InstancedMesh).instanceMatrix?.version ?? 0, count: n, state: stateOf(o), told: mats.reduce((k, m) => k + m.version, 0), key: '' };
+    const e: Entry = { of: this, seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(o.matrixWorld.elements), instanceVersion: (o as InstancedMesh).instanceMatrix?.version ?? 0, count: n, state: stateOf(o), told: mats.reduce((k, m) => k + m.version, 0), key: '' };
     toRow(o.matrixWorld.elements, row);
     if ((o as SkinnedMesh).isSkinnedMesh) {
       const s = o as SkinnedMesh;

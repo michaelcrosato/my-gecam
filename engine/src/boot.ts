@@ -10,11 +10,13 @@ import { waysFor } from './core/together.ts';
 import { playRound } from './hub/play.ts';
 import type { HubClient, RoundInfo } from './hub/round.ts';
 import { NoWebGpu } from './render/device.ts';
+import { type Clip, type Heard, readEars, writeEars } from './sound/clip.ts';
+import { family } from './sound/lines.ts';
 import { styleFor } from './ui/style.ts';
 import { TriMesh } from './world/trimesh.ts';
 
 /** What the packer has written into the page (tools/lib/pack.mjs), with the screen it shows until `ready` (core/loading.ts). */
-declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void; inflate?(b: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> };
+declare const gcPack: undefined | { names: string[]; whole?: Promise<void>; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void; inflate?(b: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> };
 const far = aside('files', () => ({ inflate: async (b: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) }));
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
@@ -31,6 +33,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality, window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
+    if (round) session.assets.plan(); // here nobody sees a title: all of it is needed, and at once
     const s = session, { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(s, stage, canvas); s.screens = screens;
     // Sleep, a driver update, a phone that needed the memory, a card so full that no picture is drawn any more: said instead of played on in the dark. In a round the others hear of it at once, whatever was still loading here.
     const over = (e: Error): void => { if (mates) { gone = true; s.stop(); if (s.round) s.round.broke(e); else hub!.fail(e.message); } screens.broken(e); };
@@ -67,10 +70,11 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
   const users = new Map<string, number>(); for (const it of Object.values(items)) for (const f of Object.values(it.files)) users.set(f, (users.get(f) ?? 0) + 1);
   const left = gcPack.names.includes('left.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('left.json'))) as string[]) : [];
   if (gcPack.names.includes('known.json')) learn(JSON.parse(new TextDecoder().decode(await gcPack.bytes('known.json'))) as Record<string, string>);
+  if (gcPack.names.includes('ears.bin')) readEars(await gcPack.bytes('ears.bin'));
   const made = gcPack.names.includes('made.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('made.json'))) as AssetSource['made']) : undefined;
   const scenes = gcPack.names.includes('scenes.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('scenes.json'))) as AssetSource['scenes']) : undefined;
   gcPack.inflate = (b) => far('inflate', b.byteLength / 16, () => { const own = b.slice(); return [[own], [own.buffer]]; }).result; // models and lists lie deflated in the file
-  return { items, left, made, scenes, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
+  return { items, left, made, scenes, whole: gcPack.whole, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
 }
 
 /** For the command line: steps the game without a screen, and answers questions about it. */
@@ -101,6 +105,10 @@ function hook(s: Session): void {
     sit: (way: string | null) => s.sit(way),
     /** What long searches have found (core/known.ts): goes into the finished page. */
     known: () => learned(),
+    /** How long every recording is and how loud from moment to moment, those over a radio as well (sound/clip.ts): goes into the finished page, which need not unpack a sound before it is heard. */
+    ears: () => { const all = [...s.assets.all<Clip>('sound'), ...s.assets.all<Clip>('music'), ...s.assets.all<Map<string, Clip>>('lines').flatMap((m) => [...m.values()].flatMap(family))].map((c): [string, Heard] => [c.id, { n: Math.round(c.seconds * c.rate), loud: c.loud as Heard['loud'], top: c.top, mean: c.mean }]).sort(([a], [b]) => (a < b ? -1 : 1)), b = writeEars(all); let t = ''; for (let i = 0; i < b.length; i += 0x8000) t += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(t); },
+    /** When each thing was asked for first, of the last world that was begun (`LibraryItem.when`). */
+    asked: () => Object.fromEntries(s.assets.asked),
     /** After the first world has been built: what of each thing it needed at once. */
     first: () => { const r = s.engine.renderer as any; return s.assets.seen((t) => r.backend.get(t).texture !== undefined && r._textures.get(t).isDefaultTexture === false, TriMesh.has); },
     /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */

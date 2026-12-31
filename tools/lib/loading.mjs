@@ -98,7 +98,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
     return { stage, end: () => { if (now) took[now] = Math.round(performance.now() - since); now = null; move([[1, 1]], 200); return took; } }; // full at last, while the screen goes
   };
 
-  let start = track(box, known(kept), !!kept), again = null, times = null, dead = false;
+  let start = track(box, known(kept), !!kept), again = null, times = null, dead = false, arrives = null; // how much of the page has come, while it still does
   // While a page loads, Escape is the browser's own Stop, and this screen would stand for ever. Beside other games it leads back to them (`gecam:home`, engine/src/ui/screens.ts).
   addEventListener('keydown', (e) => {
     if (!start || dead || e.code !== 'Escape') return; e.preventDefault(); const home = document.querySelector('meta[name="gecam:home"]')?.content, bare = (a) => a.split(/[?#]/)[0]; if (!home) return;
@@ -121,13 +121,13 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
   return {
     text, facts, fail, build,
     /** Where a start is, or a restart: see `stage` above. */
-    stage: (...a) => (dead ? Promise.resolve() : (again ?? start)?.stage(...a) ?? Promise.resolve()),
+    stage: (...a) => { if (a[0] === 'tape') arrives = a[1] < a[2] ? a : null; return (dead ? Promise.resolve() : (again ?? start)?.stage(...a) ?? Promise.resolve()); },
     /** The title stands. What this start took is what the next one goes by. */
     done() { if (dead || !start) return; times = start.end(); start = null; try { localStorage.setItem(key, JSON.stringify({ v: 2, ...times })); } catch { /* then the packer's times will do again */ } box.classList.add('gone'); setTimeout(() => { if (!dead) box.remove(); }, 350); },
-    /** A restart: words and bar appear below whatever `host` shows, once it has taken longer than one likes to wait. */
-    again(host) {
+    /** A restart: words and bar appear below whatever `host` shows, once it has taken longer than one likes to wait. `more`: stages it has beyond the usual ones, for whoever is quick may press Play before everything is unpacked, or before all of the page is here. */
+    again(host, more = []) {
       again?.end(); const line = document.createElement('div'); line.className = 'gc-line late'; line.innerHTML = '<p class="gc-stage"><span></span><i aria-hidden="true"></i></p><div class="gc-bar"><b></b></div>'; host.append(line);
-      again = track(line, known({ ...times }).filter(([k]) => k !== 'tape' && k !== 'things'), true); return () => { times = { ...times, ...again?.end() }; again = null; };
+      again = track(line, known({ ...times }).filter(([k]) => (k === 'tape' ? !!arrives : k !== 'things' || more.includes(k))), true); if (arrives) void again.stage(...arrives); return () => { times = { ...times, ...again?.end() }; again = null; };
     },
     get dead() { return dead; },
   };

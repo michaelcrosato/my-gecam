@@ -8,6 +8,11 @@ interface Given { with?: any; on?: any; to?: any; seconds?: number; speed?: numb
 const DONE: Done = { done: true };
 /** Straight ahead of him, so far. */
 const ahead = (p: Person, far: number): Vector3 => { const h = (p.heading * Math.PI) / 180; return new Vector3(p.position.x + Math.sin(h) * far, p.position.y, p.position.z - Math.cos(h) * far); };
+/** Goes there and lays his hand on it for a while. Whatever else he is told meanwhile is the end of it: he goes where he is told now, and takes no hand along to what lies behind him. */
+function* lays(p: Person, at: any, seconds: number, g: Game): Generator<any, void, any> {
+  const orders = (): number => (p as unknown as { asks: number }).asks, way = p.goTo(at, { near: 0.6 }), n = orders(), other = (): boolean => orders() !== n; yield way; if (other()) return; yield p.face(at); if (other()) return;
+  p.reach(at); const his = p.body.out.right; for (const until = g.time + seconds; g.time < until - 1e-6 && !other(); ) yield; if (p.body.out.right === his) p.reach(null);
+}
 /** What is reached by a call of its own, by its name in the catalogue as well: who found `follow` there and types `joe.act('follow', { with: june })` gets what he means. */
 const CALLS: Record<string, (p: Person, v: Given, g: Game) => Done | void> = {
   walk: (p, v) => p.goTo(v.to ?? v.on ?? ahead(p, 5)), run: (p, v) => p.goTo(v.to ?? v.on ?? ahead(p, 12), { run: true }), jog: (p, v) => p.goTo(v.to ?? v.on ?? ahead(p, 9), { speed: 2.4 }), walk_backwards: (p, v) => p.goTo(v.to ?? ahead(p, -2.5), { facing: v.on ?? ahead(p, 9) }),
@@ -18,7 +23,7 @@ const CALLS: Record<string, (p: Person, v: Given, g: Game) => Done | void> = {
   drive: (p, v) => (v.on ? p.ride(v.on, 'driver') : undefined), ride_along: (p, v) => (v.on ? p.ride(v.on, 'passenger') : undefined), hand_over: (p, v) => (v.with ? p.handTo(v.with, (v as { thing?: any }).thing) : undefined), startle: (p, v) => (v.with ?? v.on ? p.fear({ of: v.with ?? v.on }) : undefined),
   hit: (p) => { p.hit(8); return DONE; }, go_limp: (p) => { p.health = 0; return DONE; }, aim: (p, v) => { if (!(v.on ?? v.with)) return undefined; p.aimAt(v.on ?? v.with); return DONE; }, arrest: (p, v, g) => (v.with ? (g.people as any).arrest(v.with, { by: p }) : undefined), escort: (p, v) => (v.with && v.to ? p.escort(v.with, v.to) : undefined),
   ride_bike: (p, v) => (p.cycling ? p.goTo(v.to ?? ahead(p, 30)) : v.on ? p.ride(v.on) : undefined), ride_bike_hard: (p, v) => (p.cycling ? p.goTo(v.to ?? ahead(p, 50), { run: true }) : v.on ? p.ride(v.on) : undefined), ride_no_hands: (p, v) => p.cycling?.free(v.seconds ?? 4), wait_on_bike: (p) => { if (!p.cycling) return undefined; p.stop(); return DONE; },
-  drop_it: (p) => { p.drop(p.holding() ? 'right' : 'left'); return DONE; }, lay_hand_on: (p, v, g) => { const at = v.on ?? v.to; if (!at) return undefined; return g.run(function* () { yield p.goTo(at, { near: 0.6 }); yield p.face(at); p.reach(at); yield v.seconds ?? 3; p.reach(null); }) as Done; },
+  drop_it: (p) => { p.drop(p.holding() ? 'right' : 'left'); return DONE; }, lay_hand_on: (p, v, g) => { const at = v.on ?? v.to; if (!at) return undefined; return g.run(lays(p, at, v.seconds ?? 3, g)) as Done; },
   patrol: (p) => { p.doing = 'patrol'; return DONE; }, wander: (p) => { p.doing = 'wander'; return DONE; }, afraid_of: (p, v) => (v.with ?? v.on ? p.fear({ of: v.with ?? v.on }) : undefined),
   wounded: (p) => { p.wound(); return DONE; }, help_wounded: (p, v) => (v.with ? v.with.help(p) : undefined), take_cover: (p, v) => (v.with ? p.fight({ against: v.with }) : undefined),
 };

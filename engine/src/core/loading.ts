@@ -1,6 +1,6 @@
 /**
  * What a start goes through, in this order, as the loading screen names it: the page itself is read, things are unpacked, the world is built, shaders are compiled and the first
- * pictures are taken. A restart begins with `place`.
+ * pictures are taken. A restart begins with `place`, unless something is still on its way.
  */
 export type Stage = 'tape' | 'things' | 'place' | 'camera' | 'picture';
 
@@ -16,8 +16,8 @@ export interface PageScreen {
   stage(id: Stage, n?: number, whole?: number, unit?: 'of' | 'mb' | ''): Promise<void>;
   /** The title stands. */
   done(): void;
-  /** Stages of a restart, in `host`; they show when it takes longer than one likes to wait. Call what comes back when it is over. */
-  again(host: HTMLElement): () => void;
+  /** Stages of a restart, in `host`; they show when it takes longer than one likes to wait. `more`: what comes before the usual ones this time, as things that are not unpacked yet. Call what comes back when it is over. */
+  again(host: HTMLElement, more?: readonly Stage[]): () => void;
   /** Plain words, a report for whoever can help, "Try again" and "Copy the report"; without `anew` only the second: nobody gets back into a round of 52in1. */
   fail(message: string, report?: string, anew?: boolean): void;
   /** Browser, screen and system, a line each. */

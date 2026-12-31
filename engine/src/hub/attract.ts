@@ -2,7 +2,7 @@ import type { ClipSpec, GameSpec } from '../contract.ts';
 import type { Scene } from '../core/session.ts';
 
 /** A scene for the title: one take, the same every time. */
-export interface Take extends ClipSpec { name: string }
+export interface Take extends ClipSpec { name: string; /** Of the first one, in a finished game: seconds of its run in which the packer has seen what it asks for, and when. */ watched?: number }
 /** How a take went that was asked for by name: to its end, over before that because the run was, or stopped by a hand or by another one. `seconds`: how long it was to be seen. */
 export interface Ended { clip: string; how: 'ended' | 'over' | 'stopped'; seconds: number }
 

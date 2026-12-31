@@ -20,8 +20,10 @@ export interface LibraryItem {
   first?: string; met?: string;
   /** Likewise: what its cut-outs cover, one after the other. Nobody has to count it in their pictures then. */
   covers?: number[];
-  /** Of somebody: the part of the game's build that asks for him first, counted by its `yield`s, or `STEP`, or `NEVER` in the first world. */
+  /** When the first world asks for it: in which part of the game's build, counted by its `yield`s, in its first step (`STEP`), `STEP` + 1 + so many seconds into it, or `NEVER`. */
   when?: number;
+  /** The same of the world in which a player begins, as far as its build goes: later he may ask for anything. Without it that build never asks for it. */
+  play?: number;
   licence: string;
   author: string;
   source: string;
@@ -32,6 +34,8 @@ export interface AssetSource {
   bytes(path: string): Promise<Uint8Array<ArrayBuffer>>;
   /** In a finished game: what lay at hand while it was made but is not in the file, because nothing used it. */
   readonly left?: readonly string[];
+  /** In a finished game: when all of its page has arrived. On a slow line it can begin long before that. */
+  readonly whole?: Promise<void>;
   /** In a finished game: which one it is, and which build of it. */
   readonly made?: Made;
   /** The scenes of its title, as the packer has tried them. */
@@ -48,9 +52,9 @@ export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Arr
 /** Which call takes which kind, for error messages. */
 const CALLS: Record<string, string> = { model: 'g.props.add', picture: 'g.props.picture', material: 'g.props.material', person: 'g.people.add', vehicle: 'g.vehicles.add', aircraft: 'g.vehicles.add', sound: 'g.sound.play', ambience: 'g.sound.ambience', music: 'g.sound.music', voice: "the voice option of g.people.add", backdrop: 'g.sky.backdrop' };
 
-/** The first step of a world, and what its build and its first step do not ask for, in the count of `when`. */
-export const STEP = 90, NEVER = 99;
-/** A game asks for somebody sooner than it did when it was packed. Its world is begun once more, when he is there. */
+/** The first step of a world, and what is not asked for in it at all, in the count of `when`: far above any number of parts a build may have. */
+export const STEP = 1e6, NEVER = 1e9;
+/** A game asks for something sooner than it did when it was packed. Its world is begun once more, when all of it is there. */
 export class StillComing extends Error {}
 
 export class Assets {
@@ -64,7 +68,8 @@ export class Assets {
   private static loaders = new Map<string, Loader>();
   private ready = new Map<string, unknown>();
   private pending = new Map<string, Promise<unknown>>();
-  constructor(source: AssetSource) { this.source = source; }
+  constructor(source: AssetSource) { this.source = source; this.arrived = !source.whole; void source.whole?.then(() => { this.arrived = true; }); }
+  private arrived: boolean;
 
   static loader(kind: string, fn: Loader): void { Assets.loaders.set(kind, fn); }
   /** What can be begun as soon as all things a game starts with are there, and will be needed soon after. */
@@ -84,7 +89,11 @@ export class Assets {
     return it;
   }
 
+  /** Everything of a kind that is here. */
+  all<T>(kind: string): T[] { return [...this.ready].filter(([id]) => this.source.items[id]?.kind === kind).map(([, v]) => v as T); }
   has(id: string): boolean { return this.ready.has(id) || this.late.has(id); }
+  /** Is it one that `has` knows of, and still on its way? That happens in the scene of a title, and while the world is built in which a player begins. */
+  waits(id: string): boolean { return this.late.has(id) && !this.ready.has(id); }
   /**
    * Was it at hand when the game was made? Whoever lets chance choose from a list asks this, not `has`: a finished game holds only what was chosen, and choosing
    * among less would furnish another house than the one that was tried out. For choices a seed decides; what is chosen anew in every run needs `has`.
@@ -117,23 +126,35 @@ export class Assets {
   /** The shapes of a model, always in the same order. */
   static shapes(scene: Object3D | undefined): BufferGeometry[] { const out = new Set<BufferGeometry>(); scene?.traverse((o) => { if ((o as Mesh).isMesh) out.add((o as Mesh).geometry); }); return [...out]; }
   /** What the packer writes down once the first world stands: for every thing `first` and `met`. `card`: does this picture lie there? `body`: has this shape got one? */
-  seen(card: (t: Texture) => boolean, body: (g: BufferGeometry) => boolean): Record<string, Pick<LibraryItem, 'first' | 'met' | 'covers' | 'when'>> {
+  seen(card: (t: Texture) => boolean, body: (g: BufferGeometry) => boolean): Record<string, Pick<LibraryItem, 'first' | 'met' | 'covers'>> {
     const bits = (l: boolean[]): string | undefined => (l.includes(true) ? l.map(Number).join('') : undefined);
-    return Object.fromEntries([...this.ready].filter(([id]) => this.packed(id)).map(([id, v]) => [id, { first: bits(this.colours(id).map(card)), met: bits(Assets.shapes((v as { scene?: Object3D } | null)?.scene).map(body)), covers: (v as { covers?: number[] } | null)?.covers, when: this.source.items[id].kind === 'person' ? this.asked.get(id) ?? NEVER : undefined }] as const).filter(([, s]) => s.first ?? s.met ?? s.covers ?? s.when));
+    return Object.fromEntries([...this.ready].filter(([id]) => this.packed(id)).map(([id, v]) => [id, { first: bits(this.colours(id).map(card)), met: bits(Assets.shapes((v as { scene?: Object3D } | null)?.scene).map(body)), covers: (v as { covers?: number[] } | null)?.covers }] as const).filter(([, s]) => s.first ?? s.met ?? s.covers));
   }
-  /** Which part of a build is running, and in which each thing was asked for first. */
-  part = 0; private asked = new Map<string, number>();
+  /** Which part of a build is running, or how far the world has gone, and when each thing was asked for first: in the count of `when`. */
+  part = 0; readonly asked = new Map<string, number>();
   /**
-   * People take longest to unpack. Those whom the first world does not begin with are not waited for: they come while it is being built, and `until` says when all are there whom
-   * the parts up to this one need. What the packer has not seen is there from the beginning.
+   * A title waits only for what its scene begins with. Everything else comes while the world is being built, and what the scene never asks for not before it stands (`trickle`). `until` says when all is there that the parts
+   * up to this one need, and what of it has come just now. What the packer has not seen is there from the beginning.
    */
-  async until(part: number): Promise<void> {
-    const due = [...this.late].filter(([id]) => this.source.items[id].when! <= part); if (!due.length) return; await Promise.all(due.map(([, p]) => p)); for (const [id] of due) this.late.delete(id); await Promise.all(Assets.after.map((fn) => fn(this.ready)));
+  async until(part: number): Promise<string[]> {
+    if (this.soonest > part) return []; const due = [...this.late].filter(([, when]) => when <= part).map(([id]) => id); await Promise.all(due.map((id) => this.load(id))); for (const id of due) this.late.delete(id); this.count();
+    if (due.some((id) => /^(person|motions)$/.test(this.source.items[id]!.kind))) await Promise.all(Assets.after.map((fn) => fn(this.ready))); return due;
   }
   get waiting(): boolean { return this.late.size > 0; }
-  private late = new Map<string, Promise<unknown>>();
-  /** Those colours that the card needs for the very first picture. */
-  firstColours(): Texture[] { return Object.entries(this.source.items).flatMap(([id, it]) => (it.first && this.packed(id) ? this.colours(id).filter((_, i) => it.first![i] === '1') : [])); }
+  /** Is something still on its way, or a part of the page itself? */
+  get coming(): boolean { return this.late.size > 0 || !this.arrived; }
+  /** What is still to come, and when it is needed; and the soonest of that. */
+  private late = new Map<string, number>(); soonest = Infinity;
+  private count(): void { this.soonest = Infinity; for (const when of this.late.values()) if (when < this.soonest) this.soonest = when; }
+  /** Another world than the title's is begun: what is still on its way is needed in this order now, and all of it before the first step. */
+  plan(): void { const list: string[] = []; for (const id of this.late.keys()) { this.late.set(id, this.source.items[id]!.play ?? NEVER); list.push(id); } this.count(); for (const id of list.sort((a, b) => this.late.get(a)! - this.late.get(b)!)) this.load(id).catch(() => {}); } // `until` says what went wrong
+  /** The rest, a few at a time and in the order in which it is needed, while a world is running: nobody waits for it, and whoever does need all of it (`until`) starts what is left at once. Fails with the first thing that this very world will ask for and that cannot be unpacked. */
+  async trickle(): Promise<void> {
+    const list = [...this.late].sort((a, b) => a[1] - b[1]).map(([id]) => id), one = async (): Promise<void> => { for (let id: string | undefined; (id = list.shift()) !== undefined; ) { if (!this.late.has(id)) continue; const when = this.late.get(id)!; if (when < NEVER) await this.until(when); else await this.load(id).catch(() => {}); } }; // what cannot be unpacked and is not asked for in this world is told to whoever asks for it
+    await Promise.all([one(), one(), one(), one()]); await this.until(NEVER);
+  }
+  /** Those colours of them that the card needs for the very first picture. */
+  firstColours(ids: Iterable<string> = Object.keys(this.source.items)): Texture[] { const out: Texture[] = []; for (const id of ids) { const first = this.source.items[id]?.first; if (first && this.packed(id)) this.colours(id).forEach((t, i) => { if (first[i] === '1') out.push(t); }); } return out; }
   /** Has it a file? What is made in code (props/things) has no pictures of its own to hand over, and before anybody asks for it nobody can make it. */
   private packed(id: string): boolean { return Object.keys(this.source.items[id]?.files ?? {}).length > 0; }
 
@@ -165,8 +186,8 @@ export class Assets {
 
   async loadAll(ids: Iterable<string>, progress?: (share: number, of: number) => void): Promise<void> {
     // What has the longest way to go begins first: it passes between here and the helpers several times.
-    const rank = (id: string): number => ['terrain', 'person', 'model'].indexOf(this.source.items[id]?.kind) >>> 0, all = [...new Set(ids)].sort((a, b) => rank(a) - rank(b)), list = all.filter((id) => !(this.source.items[id]?.when! > 0 && !this.ready.has(id)));
-    for (const id of all) if (!list.includes(id)) { const p = this.load(id); p.catch(() => {}); this.late.set(id, p); } // `until` says what went wrong
+    const rank = (id: string): number => ['terrain', 'person', 'model'].indexOf(this.source.items[id]?.kind) >>> 0, all = [...new Set(ids)].sort((a, b) => rank(a) - rank(b)), list: string[] = []; for (const id of all) { const when = this.source.items[id]?.when ?? 0; if (when > 0 && !this.ready.has(id)) this.late.set(id, when); else list.push(id); } this.count();
+    for (const [id, when] of this.late) if (when <= STEP) this.load(id).catch(() => {}); // `until` says what went wrong
     let done = 0;
     await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length, list.length)))); if (Assets.hurry) for (const fn of Assets.after) void fn(this.ready);
   }

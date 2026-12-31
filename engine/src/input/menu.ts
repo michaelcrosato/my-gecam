@@ -68,6 +68,7 @@ const shut = (i: MenuItem): boolean => !!i.disabled || !!i.locked || !!i.hidden;
 export class MenuModel {
   readonly items: MenuItem[];
   index = 0;
+  /** While only some of them are shown, in an order of their own: which. */ shown: readonly string[] | null = null;
   onChange: (what: 'focus' | 'value') => void = () => {};
   constructor(items: readonly MenuItem[]) {
     if (!Array.isArray(items) || items.length === 0) throw new InputError('A menu needs at least one item.', `Pass items: [{ id: 'resume', label: 'Resume', onSelect: () => menu.close() }].`);
@@ -94,7 +95,7 @@ export class MenuModel {
   move(dir: Dir, boxes?: ReadonlyMap<string, Box>): void {
     const c = this.current;
     if ((dir === 'left' || dir === 'right') && c.kind && c.kind !== 'button' && !shut(c)) { this.adjust(dir === 'right' ? 1 : -1); return; }
-    const open = this.items.filter((i) => !shut(i));
+    const open = (this.shown ? this.shown.flatMap((id) => this.items.filter((i) => i.id === id)) : this.items).filter((i) => !shut(i)); // as they stand there, from the top down
     const here = boxes?.get(c.id);
     if (here) {
       const others = open.filter((i) => i !== c && boxes!.has(i.id)).map((i) => ({ id: i.id, box: boxes!.get(i.id)! }));
@@ -181,6 +182,7 @@ export class Menu {
   place(id: string, x: number, y: number): void { const i = this.model.item(id); i.at = { x, y }; const r = this.rows.get(id)!; r.style.left = `${x * 100}%`; r.style.top = `${y * 100}%`; }
   /** Shows only these, in this order, and none of the headings; null: all of them again, as they were. */
   only(ids: readonly string[] | null): void {
+    this.model.shown = ids;
     for (const it of this.model.items) { const n = ids ? ids.indexOf(it.id) : 0, r = this.rows.get(it.id)!; it.hidden = n < 0; r.hidden = n < 0; r.style.order = ids && n >= 0 ? String(n) : ''; } this.el.classList.toggle('found', !!ids);
     const first = ids ? this.model.items.find((i) => i.id === ids[0]) : this.model.items.find((i) => !shut(i)); if (first && !shut(first)) this.model.index = this.model.items.indexOf(first); this.paint(); this.el.querySelector('.menu-list')!.scrollTop = 0;
   }

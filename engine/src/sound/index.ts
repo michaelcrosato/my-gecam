@@ -6,7 +6,7 @@ import type { Random } from '../core/random.ts';
 import { eyesOf, looksOf, playersOf, wearerOf } from '../core/seats.ts';
 import { type Bed, Beds, type Recipe } from './beds.ts';
 import { type Asked, CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf, type VoiceId } from './cast.ts';
-import { Clip, STEPS } from './clip.ts';
+import { Clip, RATE, STEPS } from './clip.ts';
 import { DROP, HIT, RUN, SCRAPE, STEP, type Touch } from './contacts.ts';
 import { Desk } from './desk.ts';
 import type { EngineSpec } from './engine-core.ts';
@@ -225,10 +225,10 @@ export class Sound implements SoundPart {
   // ------------------------------------------------------------------------------------------------ what games call
   /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
   play(id: string, o: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number; take?: number } = {}): Playing {
-    const u = options('sound.play', o, { at: 'point|object?', gain: ['number', 1], rate: ['positive', 1], loop: 'boolean?', far: 'positive?', take: 'number?' }); let clip = this.assets.get<Clip>(id, 'sound', 'sound.play');
+    const u = options('sound.play', o, { at: 'point|object?', gain: ['number', 1], rate: ['positive', 1], loop: 'boolean?', far: 'positive?', take: 'number?' }); let clip = this.clip(id, 'sound', 'sound.play');
     const target = isTarget(u.at) ? (u.at as Target) : null, point = u.at === undefined ? null : target ? this.where(target, v) : v.copy(this.g.world.point(u.at as Place));
     // From far away another recording is the right one: a rifle across the valley is a thump with an echo.
-    if (point && clip.info.beyond) { const d = this.off(point); for (const [m, other] of clip.info.beyond) if (d > m && this.need(other)) clip = this.assets.get<Clip>(other, 'sound', 'sound.play'); }
+    if (point && clip.info.beyond) { const d = this.off(point); for (const [m, other] of clip.info.beyond) if (d > m && this.need(other)) clip = this.clip(other, 'sound', 'sound.play'); }
     const s = new Source(clip, { gain: Math.max(0, u.gain), rate: u.rate * (clip.info.rate ?? 1), loop: u.loop ?? !!clip.info.loop, target }); s.asked = { most: -99, far: 0, wall: 0, ...('__gecamTools' in globalThis ? { from: new Error().stack } : {}) };
     if (point && !target) s.at.copy(point); if (!point) s.place = 'camera';
     if (u.far) s.far = u.far;
@@ -245,7 +245,7 @@ export class Sound implements SoundPart {
     let id = touch[0][0]; if (kind === 'step' && strength > 0.78 && RUN[surface] && this.need(RUN[surface]!)) id = RUN[surface]!; else if (touch[0].length > 1) id = touch[0][this.rng.int(0, touch[0].length - 1)];
     // Not here yet: rather no sound than a step on another ground.
     if (!this.need(id)) { const other = touch[0].find((x) => this.need(x)); if (!other) return; id = other; }
-    const clip = this.assets.get<Clip>(id, 'sound', 'sound.contact'), s = new Source(clip, { gain: touch[1] * (Math.min(1.6, strength) / 0.6) ** 1.7 * this.rng.range(0.82, 1.12), rate: touch[2] * this.rng.range(0.95, 1.05), loop: false, target: null });
+    const clip = this.clip(id, 'sound', 'sound.contact'), s = new Source(clip, { gain: touch[1] * (Math.min(1.6, strength) / 0.6) ** 1.7 * this.rng.range(0.82, 1.12), rate: touch[2] * this.rng.range(0.95, 1.05), loop: false, target: null });
     s.at.copy(at); s.up = 0.06; this.take(s); if (kind === 'scrape') s.long = Math.min(s.long, 0.7); this.begin(s);
   }
 
@@ -325,7 +325,7 @@ export class Sound implements SoundPart {
   /** Cloth on the capsule: 0.4 a gesture, 1 running. */
   private rub(strength: number): void { if (this.need('cloth_move') && this.rng.chance(0.25 + 0.7 * strength)) this.wire('cloth_move', amp(-49 + 20 * strength + this.rng.range(-4, 4)), false); }
   /** A library sound straight into his microphone; `gain` is its level on the tape. */
-  private wire(id: string, gain: number, loop: boolean): Source { const c = this.assets.get<Clip>(id, 'sound', 'sound.wears'), s = new Source(c, { gain, rate: this.rng.range(0.92, 1.08), loop, target: null }); if (!loop) this.take(s); s.place = 'over'; s.mic = 1; s.mix = 1 / (c.info.pa * Math.max(1e-4, c.mean)); return this.begin(s); }
+  private wire(id: string, gain: number, loop: boolean): Source { const c = this.clip(id, 'sound', 'sound.wears'), s = new Source(c, { gain, rate: this.rng.range(0.92, 1.08), loop, target: null }); if (!loop) this.take(s); s.place = 'over'; s.mic = 1; s.mix = 1 / (c.info.pa * Math.max(1e-4, c.mean)); return this.begin(s); }
   /** The g.run sequence at work right now, if any. */
   private sequence(): unknown { const l = (this.g.engine as any)?.scripts?.list; return Array.isArray(l) ? l.find((r: any) => r.inside) ?? null : null; }
   /** Names a line that may be spoken later, with the same options as `speak`, so that it gets a voice even if the autopilot never comes to it: for lines kept in tables. */
@@ -356,7 +356,7 @@ export class Sound implements SoundPart {
   /** Music laid over the finished programme: titles, credits, the score of a documentary, a jingle. With `from` it comes from a loudspeaker in the scene instead. */
   music(id: string | null, o: { from?: Target; gain?: number; over?: boolean } = {}): Playing {
     this.song?.stop(this.song.begun ? 1.2 : undefined); this.song = null; if (id === null) return NOTHING;
-    const u = options('sound.music', o, { from: 'object?', gain: ['number', 1], over: 'boolean?' }), over = u.over ?? !u.from, clip = this.assets.get<Clip>(id, 'music', 'sound.music');
+    const u = options('sound.music', o, { from: 'object?', gain: ['number', 1], over: 'boolean?' }), over = u.over ?? !u.from, clip = this.clip(id, 'music', 'sound.music');
     if (over && u.from) fail('sound.music', 'music cannot be laid over the programme and come from something in the scene', 'use either `over: true` or `from: radio`.');
     // A small loudspeaker swallows the bass, so people turn it up.
     const s = new Source(clip, { gain: u.gain * (over ? 1 : 2), rate: 1, loop: !!clip.info.loop, target: u.from ?? null }); s.small = !over; if (over) { s.place = 'over'; s.mix = 0.1 / (P0 * amp(clip.info.spl)); } else if (u.from) { s.beam = 4; s.size = 0.3; } else { s.place = 'camera'; s.gain *= 0.5; } s.song = true; this.song = s; return this.begin(s);
@@ -454,12 +454,19 @@ export class Sound implements SoundPart {
   /** Everything that sounds right now goes on at the new place. */
   private attach(o: Out | null): void { this.out = o; this.model = null; for (const s of this.sources) s.id = 0; for (const l of this.layers) l.id = 0; for (const m of this.motors) m.id = 0; this.road = null; }
   private number(): number { return ++numbers.last; }
-  /** Gives the studio a recording, once. */
-  private hand(c: Clip): void { const o = this.out!; if (o.holds.has(c.num)) return; o.holds.add(c.num); if (o === (this.tape as unknown)) o.send({ buf: c.num, x: c.samples ?? new Int16Array(8), rate: c.rate }); else if (c.samples) { const x = c.keep ? c.samples.slice() : c.samples; if (!c.keep) c.samples = null; o.send({ buf: c.num, x, rate: c.rate }, [x.buffer]); } }
+  /** Gives the studio a recording, once. In a finished game it may have to be unpacked first: the studio waits for it, a few thousandths of a second. */
+  private hand(c: Clip): void {
+    const o = this.out!; if (o.holds.has(c.num)) return; o.holds.add(c.num); if (o === (this.tape as unknown)) { o.send({ buf: c.num, x: c.samples ?? new Int16Array(8), rate: c.rate }); return; }
+    const give = (s: Int16Array<ArrayBuffer>): void => { const x = c.keep ? s.slice() : s; if (!c.keep) c.samples = null; o.send({ buf: c.num, x, rate: c.rate }, [x.buffer]); };
+    if (c.samples) give(c.samples); else void c.come()?.then((s) => { if (o.holds.has(c.num)) give(s); }, (e) => console.warn(`"${c.id}" is not heard: ${(e as Error | null)?.message ?? e}`));
+  }
 
+  /** The scene of a title asks for a recording that is still on its way, which it did not do while it was packed: then it does without, and nobody hears of it. The world of a player who asks for one while it is built waits for it (`StillComing`), or what goes round there would be silent for good. */
+  private misses(id: string): boolean { return !!(this.g as { demo?: boolean }).demo && this.assets.waits(id); }
+  private clip(id: string, kind: 'sound' | 'music', where: string): Clip { return this.misses(id) ? (nothing ??= new Clip('nothing', { spl: 0, pa: 1e-9 }, { n: RATE / 20, loud: new Float32Array(8).fill(1e-9), top: 1e-9, mean: 1e-9 }, RATE, true, async () => new Int16Array(RATE / 20 + 8))) : this.assets.get<Clip>(id, kind, where); }
   /** Is this sound loaded? If not, fetch it for the next time; the packer learns that the game needs it. */
   private need(id: string): boolean {
-    if (this.assets.has(id)) { this.assets.used.add(id); return true; }
+    if (this.assets.has(id) && !this.assets.waits(id)) { this.assets.used.add(id); return true; }
     const it = this.assets.source.items[id]; if (it && !this.last.has('?' + id)) { this.last.set('?' + id, 0); this.assets.used.add(id); void this.assets.load(id).catch(() => undefined); } return false;
   }
   /** Steps on everything around must be there before somebody walks on it: on what things are made of, and on the ground itself, which changes from place to place. */
@@ -632,7 +639,7 @@ export class Sound implements SoundPart {
   /** Something between an engine and us, looked at now and then. */
   private shade(m: Motor, p: Vector3, dt: number): number { if ((m.look -= dt) <= 0 && this.budget > 0) { this.budget--; m.look = 0.3; const y = this.ways.find(way, p, this.ear, this.carrier.concat([(m.on as any).object ?? m.on]), false); m.shade = Math.min(24, y.db); m.hz = y.hz; } return m.shade; }
 
-  private bed(id: string, gain: number, fade: number): Bed | null { if (!this.need(id)) return null; const l = new Layer(this.assets.get<Clip>(id, 'sound', 'sound.ambience'), gain, fade); this.layers.push(l); return l; }
+  private bed(id: string, gain: number, fade: number): Bed | null { if (!this.need(id)) return null; const l = new Layer(this.clip(id, 'sound', 'sound.ambience'), gain, fade); this.layers.push(l); return l; }
   private weather(dt: number): void { const s = this.g.sky as any; this.beds.step(dt, { falling: s.falling, snowing: !!s.snowing, wind: s.wind.speed, roof: this.room.roof, car: this.cabin, powerless: this.powerless, leafy: this.assets.has('step_leaves') && this.room.roof < 0.4 && this.assets.has('wind_trees') }); }
   private thunder(d: number): void { const id = d < 1400 ? 'thunder_close' : 'thunder_far'; if (!this.need(id)) return; const a = this.rng.range(0, 6.283), far = Math.min(d, 900); this.g.after(Math.max(0, (d - far) / AIR), () => this.play(id, { at: [this.ear.x + Math.cos(a) * far, this.ear.y + 200, this.ear.z + Math.sin(a) * far], gain: far * (d < 1400 ? 1 : 0.6) * Math.min(1, 700 / d) * 0.6 })); }
 
@@ -682,6 +689,8 @@ export class Sound implements SoundPart {
 const paceOf = (c: Vehicle): number => Math.max(Math.abs(c.speed), (c as { airspeed?: number }).airspeed ?? 0), flies = (c: Vehicle): boolean => 'airspeed' in c;
 /** Music that is none. */
 const NOTHING: Playing = { done: true, gain: 0, rate: 1, stop() {} };
+/** A twentieth of a second of silence, for `Sound.clip`. */
+let nothing: Clip | null = null;
 const numbers = { last: 0 }, way: Way = { db: 0, hz: 20000, via: null, length: 0 }, small = /Android|Mobile/i.test((globalThis as any).navigator?.userAgent ?? '');
 const ROUGH: Partial<Record<Surface, number>> = { asphalt: 0.18, concrete: 0.32, tile: 0.2, wood: 0.4, metal: 0.45, gravel: 1, dirt: 0.8, grass: 0.7, sand: 0.75, mud: 0.8, snow: 0.35, ice: 0.12, leaves: 0.7 };
 /** The breath before a line, seconds. It decides when people speak and so how a run goes: out of the line itself, never out of the dice of the sounds, which fall differently when a file comes late or nobody films. */

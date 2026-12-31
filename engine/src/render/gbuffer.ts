@@ -1,3 +1,4 @@
+import { drawListed } from './listed.ts';
 import {
   type Camera, Matrix4, type Object3D, DepthTexture, FloatType, HalfFloatType, Lighting, NearestFilter, RedIntegerFormat, RenderTarget, RGBAFormat, RGFormat, RGBFormat, type Scene,
   SRGBColorSpace, type Texture, UnsignedByteType, UnsignedInt101111Type, UnsignedIntType, type WebGPURenderer,
@@ -23,19 +24,28 @@ const packedId = Fn((builder: any) => {
  * `current` and `previous` are the view's projection x view matrices without sub-pixel shift.
  */
 export const motion = { current: uniform(new Matrix4()).setGroup(renderGroup), previous: uniform(new Matrix4()).setGroup(renderGroup) }; // the same for everything in a picture: sent once
-/** Where everything was in the last picture of the camera that is drawing: each remembers it for itself, for an extra one takes a picture only now and then. */
-let lastWorld = new WeakMap<Object3D, Matrix4>(); const kept = new WeakMap<object, WeakMap<Object3D, Matrix4>>();
+/**
+ * Where everything was in the last picture of the camera that is drawing: each remembers it for itself, for an extra one takes a picture only now and then. It is written down at the things: there are thousands, and to look each of
+ * them up in a list takes longer than all the rest. `n`: in which picture of that camera it was. What was not in the last one, because it was hidden or not there yet, comes in as if it had stood still.
+ */
+interface Been { readonly of: object; n: number; readonly at: Matrix4 }
+let camera: object = {}, picture = 0; const pictures = new WeakMap<object, number>();
+const been = (o: Object3D): Been | undefined => { const all = (o as { gcBeen?: Been[] }).gcBeen; if (all) for (let i = 0; i < all.length; i++) if (all[i]!.of === camera) return all[i]; return undefined; };
+const before = (o: Object3D): Matrix4 | undefined => { const b = been(o); return b && b.n === picture ? b.at : undefined; };
 /** Before a camera draws. `fresh`: its last picture does not count, after a cut. */
-export function recall(camera: object, fresh: boolean): void { let m = fresh ? undefined : kept.get(camera); if (!m) kept.set(camera, (m = new WeakMap())); lastWorld = m; }
-const previousWorld = uniform(new Matrix4()).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(lastWorld.get(object) ?? object.matrixWorld); });
+export function recall(of: object, fresh: boolean): void { camera = of; picture = fresh ? -1 : pictures.get(of) ?? -1; }
+const previousWorld = uniform(new Matrix4()).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(before(object) ?? object.matrixWorld); });
 const movement = Fn(() => {
   const a = motion.current.mul(modelWorldMatrix).mul(positionLocal), b = motion.previous.mul(previousWorld).mul(positionPrevious);
   return a.xy.div(a.w).sub(b.xy.div(b.w));
 }, 'vec2')();
 /** After a camera has drawn its picture. */
-export function rememberPlaces(scene: Object3D): void {
-  scene.traverse((o: any) => { if (o.isMesh || o.isPoints || o.isSprite) { let m = lastWorld.get(o); if (!m) lastWorld.set(o, (m = new Matrix4())); m.copy(o.matrixWorld); } });
+export function rememberPlaces(...lists: readonly (readonly Object3D[])[]): void {
+  const n = (pictures.get(camera) ?? 0) + 1; pictures.set(camera, n);
+  for (const list of lists) for (const o of list) { let b = been(o); if (!b) ((o as { gcBeen?: Been[] }).gcBeen ??= []).push((b = { of: camera, n, at: new Matrix4() })); b.n = n; b.at.copy(o.matrixWorld); }
 }
+/** All that can be drawn, for whoever has no list of it. */
+export function drawn(scene: Object3D): Object3D[] { const all: Object3D[] = []; scene.traverseVisible((o: any) => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) all.push(o); }); return all; }
 
 /**
  * three.js compiles only what the camera sees at the moment, and whoever comes into the picture later would make the game stand still for up to half a second. It gathers what it is going to compile before it
@@ -63,7 +73,7 @@ function commonOf(renderer: WebGPURenderer): Common {
     velocity: movement,
     id: packedId(),
   }), noLights = new Lighting() as any; noLights.enabled = false; // no light loops in the shaders and no shadow maps: our own passes do the light
-  const c = { outputs, noLights, still: new StillDraws(renderer, [materialId, objectId, previousWorld], (o) => lastWorld.get(o)) }; commons.set(renderer, c); return c;
+  const c = { outputs, noLights, still: new StillDraws(renderer, [materialId, objectId, previousWorld], before) }; commons.set(renderer, c); return c;
 }
 
 /**
@@ -108,13 +118,15 @@ export class GBuffer {
     try { return fn(); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; r.transparent = old[3]; }
   }
 
-  render(scene: Scene, camera: Camera): void {
-    const r = this.renderer, { still } = this; still.stats.again = still.stats.moved = still.stats.whole = 0; r.setRenderObjectFunction(still.draw as any); try { this.within(() => r.render(scene, camera)); } finally { r.setRenderObjectFunction(null as any); }
+  /** `list`: all that is solid in it, if somebody knows. */
+  render(scene: Scene, camera: Camera, list?: readonly Object3D[] | null): void {
+    const r = this.renderer, { still } = this; still.stats.again = still.stats.moved = still.stats.whole = 0; r.setRenderObjectFunction(still.draw as any); try { this.within(() => drawListed(r, scene, list, () => r.render(scene, camera))); } finally { r.setRenderObjectFunction(null as any); }
   }
   /** Builds every pipeline up front, so nothing stutters when it first appears: of all there is, or only `of` this. */
   compile(scene: Scene, camera: Camera, of: Object3D = scene): Promise<unknown> { return everywhere(of, () => this.within(() => (this.renderer as any).compileAsync(of, camera, scene))); }
   /** What the card calls the textures above: for passes that draw into them and are prepared before there is a picture. */
   get formats(): Formats { return { albedo: 'rgba8unorm-srgb', normal: 'rgb10a2unorm', glow: this.emissive.type === HalfFloatType ? 'rgba16float' : 'rg11b10ufloat', velocity: 'rg16float', id: 'r32uint', depth: 'depth32float' }; }
-  resize(width: number, height: number): void { this.target.setSize(width, height); }
+  /** The new textures are there at once and not only with the next picture: what is being compiled just now goes by their formats, and without them its pipeline would fail and it would never be seen. */
+  resize(width: number, height: number): void { this.target.setSize(width, height); this.renderer.initRenderTarget(this.target); }
   dispose(): void { this.target.dispose(); }
 }

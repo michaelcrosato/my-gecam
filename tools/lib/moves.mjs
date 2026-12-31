@@ -1,5 +1,5 @@
 // The catalogue of movements for the command line: search in everyday words, what is known about each, the page of all of them. The records are in engine/src/people/moves/; what can be measured is read out of the recordings.
-import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
+import fs from 'node:fs'; import path from 'node:path'; import { promisify } from 'node:util'; import zlib from 'node:zlib';
 import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { listsOf } from '../../engine/src/people/moves/heard.ts'; import { searchMoves as find, stem, understand, words } from '../../engine/src/people/moves/search.ts'; import { Meaning } from '../../engine/src/people/moves/meaning.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, movesIn, quoted } from './library.mjs'; import { join } from './clips.mjs';
 let knows = false;
 /** What fits best, first; with what words mean. */
@@ -49,9 +49,10 @@ export function playedBy(gameDir, noted = []) {
   const out = new Set(noted); for (const n of movesIn(quoted(gameDir))) { const m = MOVES[n]; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...(m.enters ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); if (m.keyboard || /\btable\b/.test(/\bseat\b/.test(m.needs ?? '') ? m.needs : '')) for (const k of ['leave_table', 'leave_table_right']) { out.add(MOVES[k].m); out.add(MOVES[k].f); } /* there one gets up to the side */ }
   for (const c of recordings().keys()) if (c.startsWith('own_')) out.add(c); /* the engine's own: how people stand, sit and talk by themselves */ return out;
 }
+const deflate = promisify(zlib.deflateRaw);
 /** Whose recordings a page owes that has no pack of theirs: some clips are joined out of two people's work and lie with the first (`also` in the index says which). */
 export const owed = (item, keep) => [...new Set(Object.entries(item.data?.also ?? {}).filter(([clip]) => keep.has(clip)).flatMap(([, whose]) => whose))].map((s) => `motions_more_${s}`);
-/** A pack of recordings with only some of them in it; null when none is left. */
-export function trimmed(packed, keep) {
-  const raw = zlib.inflateRawSync(packed), v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n = v.getUint32(0, true), list = []; let o = 4; for (let i = 0; i < n; i++) { const h = v.getUint32(o, true), head = JSON.parse(raw.subarray(o + 4, o + 4 + h).toString()); o += 4 + h; const d = v.getUint32(o, true); if (keep.has(head.name)) list.push({ head, data: raw.subarray(o + 4, o + 4 + d) }); o += 4 + d; } return list.length ? zlib.deflateRawSync(join(list), { level: 9 }) : null;
+/** A pack of recordings with only some of them in it; null when none is left. Several at a time are packed side by side. */
+export async function trimmed(packed, keep) {
+  const raw = zlib.inflateRawSync(packed), v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n = v.getUint32(0, true), list = []; let o = 4; for (let i = 0; i < n; i++) { const h = v.getUint32(o, true), head = JSON.parse(raw.subarray(o + 4, o + 4 + h).toString()); o += 4 + h; const d = v.getUint32(o, true); if (keep.has(head.name)) list.push({ head, data: raw.subarray(o + 4, o + 4 + d) }); o += 4 + d; } return list.length ? deflate(join(list), { level: 9 }) : null;
 }
