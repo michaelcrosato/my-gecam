@@ -1,7 +1,7 @@
 // How a game starts: work beside the page's thread gives the same as before, also where a browser allows no helpers, and the loading screen says what happens, never runs back and
 // moves while the page is busy.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -168,10 +168,23 @@ describe('what is worked out sooner', () => {
   });
 });
 
-/** A finished page of a small test game, packed without playing it first. `harm`: does something to one of its files. */
-async function pageOf(name: string, o: Record<string, unknown> = {}, change: (item: any) => object = () => ({}), harm: (file: string, bytes: Buffer) => Buffer = (_, b) => b): Promise<string> {
+describe('things that come one after the other', () => {
+  test('a title waits only for what it begins with; the rest comes when it is needed, or while the title runs, and a player\'s own world has an order of its own', async () => {
+    const { Assets, NEVER, STEP, StillComing } = await import('../engine/src/core/assets.ts'), begun: string[] = [], come = new Map<string, () => void>(), it = (id: string, more: object = {}): any => ({ id, kind: 'test thing', about: '', files: {}, bytes: 0, licence: '', author: '', source: '', ...more }), beat = (): Promise<void> => new Promise((r) => setTimeout(r));
+    Assets.loader('test thing', (i) => { begun.push(i.id); return new Promise((done) => come.set(i.id, () => done(`the ${i.id}`))); });
+    const all = [it('floor'), it('chair', { when: 2 }), it('table', { when: STEP }), it('knock', { when: STEP + 4 }), it('lamp', { when: STEP + 3 }), ...['a', 'b', 'c', 'd', 'e'].map((n) => it(n, { when: NEVER, ...(n === 'c' ? { play: 1 } : {}) }))], a = new Assets({ items: Object.fromEntries(all.map((i) => [i.id, i])), bytes: async () => new Uint8Array() } as any);
+    let there = false; const start = a.loadAll(all.map((i) => i.id)).then(() => { there = true; }); await beat(); assert.deepEqual(begun, ['chair', 'table', 'floor'], 'what the build and the first step need is begun at once, and nothing else'); come.get('floor')!(); await start; assert.ok(there); assert.equal(a.soonest, 2);
+    assert.ok(a.has('a') && a.waiting); assert.throws(() => a.get('chair'), StillComing); assert.deepEqual(await a.until(1), []); let got: string[] | null = null; const two = a.until(2).then((l) => { got = l; }); await beat(); assert.equal(got, null); come.get('chair')!(); await two; assert.deepEqual(got, ['chair']); assert.equal(a.get('chair'), 'the chair'); come.get('table')!(); assert.deepEqual(await a.until(STEP), ['table']); assert.equal(a.soonest, STEP + 3);
+    const rest = a.trickle(); await beat(); assert.deepEqual(begun.slice(3), ['lamp', 'knock', 'a', 'b'], 'a few at a time, first what is needed first'); come.get('knock')!(); await beat(); assert.equal(a.soonest, STEP + 3, 'the lamp is still missing'); come.get('lamp')!(); await beat(); assert.equal(a.soonest, NEVER); assert.deepEqual(begun.slice(7), ['c', 'd']);
+    a.plan(); assert.equal(a.soonest, 1, 'now somebody wants to play, and his world asks for this one soon'); assert.equal(begun.length, 10, 'nothing waits for its turn any more'); assert.equal(new Set(begun).size, 10, 'and nothing is made twice'); for (const n of ['a', 'b', 'c', 'd', 'e']) come.get(n)!(); await rest; await a.until(NEVER); assert.ok(!a.waiting); assert.equal(a.soonest, Infinity); assert.equal(a.get('e'), 'the e');
+    a.part = 7; a.get('e'); a.part = 9; a.get('e'); a.get('d'); assert.deepEqual([a.asked.get('e'), a.asked.get('d')], [0, 9], 'the packer hears when each was asked for first');
+  });
+});
+
+/** A finished page of a small test game, packed without playing it first. `harm`: does something to one of its files; `behind`: files that nobody needs, at its end. */
+async function pageOf(name: string, o: Record<string, unknown> = {}, change: (item: any) => object = () => ({}), harm: (file: string, bytes: Buffer) => Buffer = (_, b) => b, behind: Record<string, Buffer> = {}): Promise<string> {
   const { bundle } = await import('../tools/lib/bundle.mjs'), { fileOf, loadIndex, mentioned, withNeeds } = await import('../tools/lib/library.mjs'), { packHtml } = await import('../tools/lib/pack.mjs'), dir = path.join(import.meta.dirname, 'games', name), items = loadIndex(dir), ids = [...withNeeds(mentioned(dir, items), items)] as string[], { code } = await bundle(dir, { minify: true }), files: Record<string, unknown> = {};
-  for (const id of ids) for (const p of Object.values(items[id].files) as string[]) files['lib/' + p] ??= harm(p, fs.readFileSync(fileOf(p, dir))); files['library.json'] = JSON.stringify(Object.fromEntries(ids.map((id) => [id, { ...items[id], ...change(items[id]) }])));
+  for (const id of ids) for (const p of Object.values(items[id].files) as string[]) files['lib/' + p] ??= harm(p, fs.readFileSync(fileOf(p, dir))); files['library.json'] = JSON.stringify(Object.fromEntries(ids.map((id) => [id, { ...items[id], ...change(items[id]) }]))); Object.assign(files, behind);
   return packHtml({ title: name.toUpperCase(), main: code, files, ...o } as any);
 }
 const STAGES = ['Reading the tape', 'Unpacking', 'Building the place', 'Preparing the camera', 'First picture'];
@@ -212,6 +225,13 @@ describe('a page that starts', { timeout: 900000 }, () => {
     const come = async (n: number) => { await p.eval((n: number) => void (globalThis as any).gcPack.screen.stage('tape', n, 10, 'mb'), n); await wait(600); }; await wait(200); await come(0.4); assert.equal(await says(), '0.4 of 10 MB'); await wait(1500); await come(5); const half = await at(); assert.ok(half > 0.25 && half < 0.6, `half of it has come, and the bar is at ${half.toFixed(2)}`);
     await come(10); const whole = await at(); assert.ok(whole > 0.4 && whole < 0.9, `all of it has come, and the bar is at ${whole.toFixed(2)}`); assert.equal(await says(), '10 of 10 MB'); await p.eval(() => void (globalThis as any).gcPack.screen.stage('things', 1, 2)); await wait(400); assert.ok((await at()) > whole, 'the next stage goes on from there'); await p.close();
   });
+  test('on a slow line the title is there before all of the page is; whoever presses Play then is told what is still coming, and plays when it has come: what is heard in his run lies there', async (t) => {
+    const { serve } = await import('../tools/lib/serve.mjs'), html = await pageOf('faces', {}, () => ({}), (_, b) => b, { 'lib/behind.opus': randomBytes(5e6) }), cut = html.length - 2e6; let rest = (): void => {}; const s = await serve(dir, { handler: async (_q: any, r: any, u: URL) => { if (u.pathname !== '/line.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.write(html.slice(0, cut)); rest = () => r.end(html.slice(cut)); return true; } });
+    try {
+      const p = await b.newPage({ width: 960, height: 720 }); await p.send('Page.navigate', { url: `${s.url}line.html` }); await up(p); if (!fine(t, p)) return; const at = (): Promise<{ phase: string; busy: boolean; says: string; coming: boolean }> => p.eval(() => { const s = (globalThis as any).__gecamSession; return { phase: s.phase, busy: s.screens.busy, says: document.querySelector('.veil .wait')?.textContent ?? '', coming: s.assets.coming }; }); assert.equal((await at()).coming, true);
+      await p.press('Enter', 60); await wait(soft ? 9000 : 2500); const held = await at(); assert.deepEqual([held.phase, held.busy], ['title', true], 'he plays, and his sounds are still on the line'); assert.match(held.says, /^1\/\d Reading the tape\d+ of \d+ MB$/); rest(); await p.waitFor(() => (globalThis as any).__gecamSession.phase === 'play', { timeout: 240000 }); assert.equal((await at()).coming, false); fine(t, p); await p.close();
+    } finally { await s.close(); }
+  });
   test('looks the same whether helpers come, are refused or never answer', async (t) => {
     const f = file('box.html', await pageOf('box')), lists: any[] = [], how = { here: 'globalThis.answers = 0; const W = Worker; globalThis.Worker = class extends W { constructor(...a) { super(...a); this.addEventListener("message", () => answers++); } }', refused: "globalThis.Worker = class { constructor() { throw new DOMException('no', 'SecurityError'); } }", mute: 'globalThis.Worker = class { postMessage() {} terminate() {} }' };
     for (const [n, script] of Object.entries(how)) { const p = await open(f, `globalThis.STILL = true; ${script}`); await up(p); lists.push([n, await world(p)]); if (!fine(t, p, n)) return; if (n === 'here') { const answers = await p.eval(() => (globalThis as any).answers); assert.ok(answers > 5, `${answers} answers from helpers`); } await p.close(); }
@@ -222,6 +242,15 @@ describe('a page that starts', { timeout: 900000 }, () => {
     const f = [0, 99].map((when) => pageOf('faces', {}, (it) => (it.kind === 'person' ? { when } : {}))), seen: unknown[] = [];
     for (const [i, html] of f.entries()) { const p = await open(file(`people${i}.html`, await html), 'globalThis.STILL = true'); await up(p); if (!fine(t, p)) return; seen.push(await p.eval(() => { const s = (globalThis as any).__gecamSession; return [s.run.people.all.map((q: any) => [q.name, ...q.position.toArray()]), s.engine.view.people.stats.people, [...s.assets.ready.keys()].sort()]; })); await p.close(); }
     assert.equal((seen[0] as any)[0].length, 1); assert.equal((seen[0] as any)[1], 1, 'he is in the picture'); assert.deepEqual(seen[1], seen[0]);
+  });
+  test('the title is there before what its scene never asks for; its time stands still for what comes late; and what cannot be unpacked at all is told to whoever wants to play', async (t) => {
+    const { NEVER, STEP } = await import('../engine/src/core/assets.ts'), late = STEP + 1.5; // after half a second
+    const html = await pageOf('faces'), hold = `globalThis.gcLate = []; { let g; Object.defineProperty(globalThis, 'gcPack', { configurable: true, get: () => g, set(v) { g = v; const own = v.bytes; v.bytes = async function (n, ...a) { if (n === 'library.json') { const l = JSON.parse(new TextDecoder().decode(await own.call(v, n, ...a))); l.late_one = { id: 'late_one', kind: 'material', about: '', bytes: 0, licence: 'CC0-1.0', author: '', source: '', when: ${late}, files: { color: 'late.png' } }; l.broken_one = { ...l.late_one, id: 'broken_one', when: ${NEVER}, files: { color: 'broken.avif' } }; return new TextEncoder().encode(JSON.stringify(l)); } if (n === 'lib/late.png') { await new Promise((r) => { globalThis.arrives = r; }); return new Uint8Array(await (await (() => { const c = new OffscreenCanvas(4, 4); c.getContext('2d').fillRect(0, 0, 4, 4); return c.convertToBlob(); })()).arrayBuffer()); } if (n === 'lib/broken.avif') return new Uint8Array([1, 2, 3]); return own.call(v, n, ...a); }; } }); }`;
+    const p = await open(file('late.html', html), hold); await up(p); if (!fine(t, p)) return; const at = (): Promise<{ time: number; waiting: boolean; phase: string }> => p.eval(() => { const s = (globalThis as any).__gecamSession; return { time: s.run.time, waiting: s.assets.waiting, phase: s.phase }; });
+    for (let k = 0; k < 400 && (await at()).time < 0.35; k++) await wait(50); await wait(1200); const held = await at(); assert.ok(held.time > 0.35 && held.time <= 0.5, `the scene has gone on to ${held.time.toFixed(2)} s`); assert.deepEqual([held.waiting, held.phase], [true, 'title']); await p.eval(() => void (globalThis as any).arrives()); for (let k = 0; k < 200 && (await at()).time < 0.8; k++) await wait(50); assert.ok((await at()).time >= 0.8, 'and now it goes on');
+    await wait(300); assert.deepEqual([(await at()).phase, await p.eval(() => document.querySelector('[role=alert]')?.textContent ?? null)], ['title', null], 'nobody misses what is broken'); await p.press('Enter', 60); const said = await p.waitFor(() => [...document.querySelectorAll('[role=alert], .screen')].map((e) => e.textContent).find((x) => /broken/.test(x ?? '')) ?? null, { timeout: 60000 }); assert.match(said, /broken/); await p.close();
+    // And if the scene itself is about to ask for it, it does not stand still for ever without a word.
+    const q = await open(file('late2.html', html), hold.replace(`l.late_one, id: 'broken_one', when: ${NEVER}`, `l.late_one, id: 'broken_one', when: ${late}`)); assert.match(await q.waitFor(() => [...document.querySelectorAll('[role=alert], .screen')].map((e) => e.textContent).find((x) => /broken_one/.test(x ?? '')) ?? null, { timeout: 60000 }), /cannot read its picture/); await q.close();
   });
   test('whoever presses Play while the title makes its next scene is in his own run at once, behind STBY and with nothing of that scene', async (t) => {
     const p = await open(file('parts.html', await pageOf('parts'))); await up(p);

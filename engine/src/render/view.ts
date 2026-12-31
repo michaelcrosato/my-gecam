@@ -11,7 +11,7 @@ import { LIGHT_QUALITY, Lighting, type LightQuality } from '../light/lighting.ts
 import type { RayWorld } from '../light/rays.ts';
 import type { Sky } from '../light/sky.ts';
 import { BlobLayer, BlobStore } from './blobs.ts';
-import { GBuffer, motion, recall, rememberPlaces } from './gbuffer.ts';
+import { drawn, GBuffer, motion, recall, rememberPlaces } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
 import { SeeThrough, smoky } from './see-through.ts';
 
@@ -19,7 +19,7 @@ import { SeeThrough, smoky } from './see-through.ts';
 /** Pixels of the light passes for a 4:3 picture, and how much work goes into each. */
 export interface Lit { size: readonly [number, number]; quality: LightQuality }
 /** `heads`: everybody's, and `faces` how those are hidden that must not be shown. */
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; heads?: readonly Head[]; faces?: Hides; /** Number of the picture for whatever dissolves in even noise: one for all cameras, for what one half of somebody leaves out is drawn by the other (people/look.ts, render/blobs.ts). */ picture?: number }
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; /** All that is solid, if somebody has gone through the scene for this picture and nothing has been hidden since. */ solid?: readonly Object3D[] | null; seeThrough: readonly Mesh[]; heads?: readonly Head[]; faces?: Hides; /** Number of the picture for whatever dissolves in even noise: one for all cameras, for what one half of somebody leaves out is drawn by the other (people/look.ts, render/blobs.ts). */ picture?: number }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -132,7 +132,7 @@ export class View {
     this.aim(position, rotation, s.fov);
     motion.current.value.copy(this.current);
     motion.previous.value.copy(this.previous);
-    this.gbuffer.render(world.scene, this.camera);
+    this.gbuffer.render(world.scene, this.camera, world.solid);
     const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = smoky(world.seeThrough);
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
     const g = this.gbuffer; this.people.draw(enc, BlobStore.of(this.gpu), { camera: this.camera, jitter: this.lighting.jitter, albedo: tex(g.albedo), normal: tex(g.normal), glow: tex(g.emissive), velocity: tex(g.velocity), id: tex(g.id), depth: tex(g.depth), index: world.picture ?? this.index, low: this.lighting.weak });
@@ -142,7 +142,7 @@ export class View {
     const air = world.air ?? CLEAR_AIR, shared = this.lighting.shared, size = [this.lighting.width, this.lighting.height];
     this.air.shine(enc, shared, air, some, this.recorder.scout(enc, this.lighting.motion), this.lighting.weak);
     q.submit([enc.finish()]);
-    const drew = this.layer.render(world.scene, this.camera, world.seeThrough, s.exposure, this.air.texture);
+    const drew = this.layer.render(world.scene, this.camera, world.seeThrough, s.exposure, this.air.texture, !world.solid);
     enc = this.gpu.device.createCommandEncoder({ label: 'camera' });
     let lit = this.lighting.color;
     if (drew.glass) {
@@ -154,7 +154,7 @@ export class View {
     const back = this.recorder.readMeter(enc, this.index), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();
-    this.index++; rememberPlaces(world.scene);
+    this.index++; if (world.solid) rememberPlaces(world.solid, world.seeThrough); else rememberPlaces(drawn(world.scene));
     return { settled: back?.() ?? Promise.resolve() };
   }
 }

@@ -8,6 +8,8 @@ export const share = (l, p) => { const s = [...l].sort((a, b) => a - b); return 
 export const low = (ms, part) => { const s = [...ms].sort((a, b) => b - a); return s.length ? 1000 / mean(s.slice(0, Math.max(1, Math.round(s.length * part)))) : NaN; };
 /** From when the page asked for each picture, and whether there was a new one, to how long each of them stood there: a refresh without a new one counts for the last. */
 export function stands(rows) { const out = []; let since = 0; for (const [ms, fresh] of rows) { since += ms; if (fresh) { out.push(since); since = 0; } } return out.slice(1); }
+/** What each picture cost the page, from the same rows: what it did in a refresh that brought no new one was for the next, as with a film camera, which takes 24 in a second of 60. */
+export function works(rows) { const out = []; let ms = 0; for (const [, fresh, busy] of rows) { ms += busy; if (fresh) { out.push(ms); ms = 0; } } return out; }
 
 /** The page in a browser of its own, which knows nothing of the engine's tools. `home`: where it keeps what it remembers from one visit to the next; and that goes by the address as well, so `url` is the same each time. `fresh`: what the game has kept is
  * forgotten before, tries, marks and settings, as if nobody had been here: else each measurement would play another game than the one before. */
@@ -32,7 +34,7 @@ const plays = (url, home, seconds, { light = false, ...o }) => visit(url, home, 
     const rows = (globalThis.__rows = []), turn = s.turn.bind(s); let last = performance.now(); s.turn = (now, seen) => { const t = performance.now(), i = e.view.index, spot = __speed.spot; turn(now, seen); rows.push([t - last, e.view.index - i, performance.now() - t, s.run.time, __speed.spot - spot]); last = t; };
   }, light);
   for (const t = Date.now(); Date.now() - t < seconds * 1000 && !(await p.eval(() => !!__gecamSession.run.over)); ) await wait(500);
-  const { rows, rate } = await p.eval(() => ({ rows: __rows.slice(30), rate: __gecamSession.engine.view.model.rate })), ms = stands(rows), work = rows.map((x) => x[2]), slow = rows.filter((x) => x[2] > 25).sort((a, b) => b[2] - a[2]).slice(0, 5).map((x) => ({ at: +x[3].toFixed(2), ms: +x[2].toFixed(0), ...(x[4] ? { spot: x[4] } : {}) }));
+  const { rows, rate } = await p.eval(() => ({ rows: __rows.slice(30), rate: __gecamSession.engine.view.model.rate })), ms = stands(rows), work = works(rows), slow = rows.filter((x) => x[2] > 25).sort((a, b) => b[2] - a[2]).slice(0, 5).map((x) => ({ at: +x[3].toFixed(2), ms: +x[2].toFixed(0), ...(x[4] ? { spot: x[4] } : {}) }));
   return { rate, fps: 1000 / mean(ms), low1: low(ms, 0.01), low01: low(ms, 0.001), longest: Math.max(...ms), page: mean(work), page99: share(work, 0.99), slow };
 }, { ...o, fresh: true });
 /** The same run picture by picture, one after the other: what each costs the page and the card, and so how many there could be if no screen held them back. */

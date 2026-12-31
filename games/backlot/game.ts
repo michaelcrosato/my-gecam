@@ -32,9 +32,9 @@ export default game({
   },
   *build(g): Generator<void, State, void> {
     const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, pool: null, tour: null, man: null };
-    understand((g as unknown as { assets: { get(id: string): Meaning } }).assets.get('word_meanings')); prepare(g); if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
+    prepare(g); if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
     const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? titled(all[g.args.spot]!.scenes, g.args.scene.toLowerCase()) : 0 } : null;
-    if (wish) { const p = d.seat(wish.spot, wish.scene); d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); s.man = new Cameraman(wish.spot, g.args.move ?? all[wish.spot]!.scenes[wish.scene]!.moves.split(' ')[0]!, g.player as any); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
+    if (wish) { const p = d.seat(wish.spot, wish.scene); d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); s.man = new Cameraman(wish.spot, g.args.move ?? all[wish.spot]!.scenes[wish.scene]!.moves.split(' ')[0]!, g.player as any); if (g.args.move || g.args.scene) d.narrows(wish.spot, wish.scene); }
     else g.player.walk({ at: from?.view ?? (g.args.only ? first.entry : l.start), facing: from?.look ?? (g.args.only ? first.facing : l.facing) });
     if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 9; } // three on foot and one on a bicycle, of the thirteen who may be about at once
     if (!d.only && !g.args.empty) s.pool = motorpool(g, l, d);
@@ -91,7 +91,9 @@ function board(s: State, c: OffscreenCanvasRenderingContext2D, p: { width: numbe
 /** Another mood for those who play before him, and which. */
 function feels(g: Game, d: Director): void { const m = d.feel(); if (m) g.ui.tell(MOOD[m] ?? m); }
 /** The call sheet: what is wanted, where to go, and everything there is, to be asked for in one's own words. */
+let knows: Meaning | null = null;
 function* sheet(g: Game, s: State): Generator<any, void, any> {
+  const meanings = (g as unknown as { assets: { get(id: string): Meaning } }).assets.get('word_meanings'); if (knows !== meanings) understand((knows = meanings)); // what words mean is 1.8 MB: asked for here, no title has to wait for it
   const { d, l } = s; s.sheet = true; const shown = new Map<string, { spot: string; scene: number }>(); for (const name of Object.keys(MOVES)) { const w = d.where(name); if (w) shown.set(name, w); }
   const rows = [
     ...(g.input.device === 'touch' && d.current ? [{ id: 'mood it', label: 'Another mood', note: '', hint: 'The scene before you once more, and they feel different.', group: 'Here' }] : []), // a phone has no button left for it

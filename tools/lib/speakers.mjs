@@ -191,7 +191,10 @@ export function follow(tree, { loose = false } = {}) {
     for (const { to, value: v } of sets) if (to.t === 'idx' && v && !/^(?:num|bool|none)$/.test(v.t)) { gets(to.o, { t: 'arr', at: v.at, list: [v] }); if (to.k?.t !== 'num') gets(to.o, { t: 'obj', at: v.at, props: [{ key: '*', by: to.k, value: v }] }); }
   }
   /** `glue`: it was joined to others with these words between them, which is not the same as if it stood alone. */
-  const uniq = (l) => { if (l.length < 2) return l; const seen = new Map(); return l.filter((v) => { const n = v.glue === undefined ? v.n : ((v.n.glued ??= {})[v.glue] ??= {}), e = seen.get(n); if (e?.has(v.env)) return false; if (e) e.add(v.env); else seen.set(n, new Set([v.env])); return true; }); };
+let round = 0; const uniq = (l) => { // lists of thousands of values are gone through again and again: whether one has been here is written down at the piece of source itself, in which round and with which `env`
+    if (l.length < 2) return l; const now = ++round, out = [];
+    for (const v of l) { const n = v.glue === undefined ? v.n : ((v.n.glued ??= {})[v.glue] ??= {}); if (n.seenIn !== now) { n.seenIn = now; n.seenEnv = v.env; n.seenEnvs = null; } else if (n.seenEnv === v.env || n.seenEnvs?.has(v.env)) continue; else (n.seenEnvs ??= new Set()).add(v.env); out.push(v); } return out.length < l.length ? out : l;
+  };
   /** Whose parameters does this piece depend on, directly or through variables beside it? */
   const uses = new Map(), NONE = new Set();
   function owners(e) {
@@ -203,7 +206,9 @@ export function follow(tree, { loose = false } = {}) {
   const matters = (e, env) => { if (!env) return false; const o = owners(e); if (o.size) for (let f = env; f; f = f.up) if (o.has(f.fn)) return true; return false; };
   let count = 0; const idOf = (x) => (x ? (x.id ??= ++count) : 0), frames = new Map();
   /** A function called with these values. The same values make the same frame, however many calls there are. */
-  const keys = new WeakMap(), keyOf = (l) => { let k = keys.get(l); if (k === undefined) keys.set(l, (k = l.length === 1 ? `${idOf(l[0].n)}.${idOf(l[0].env)}` : l.map((v) => `${idOf(v.n)}.${idOf(v.env)}`).sort().join())); return k; }; // the same list comes again and again
+  const keys = new WeakMap(), keyOf = (l) => { // the same list comes again and again. In whatever order: three sums over all that is in it tell one list from another
+    let k = keys.get(l); if (k !== undefined) return k; if (l.length === 1) k = `${idOf(l[0].n)}.${idOf(l[0].env)}`; else { let a = 0, b = 0, c = 0; for (const v of l) { let x = Math.imul(idOf(v.n), 0x9e3779b1) ^ Math.imul(idOf(v.env) + 0x7f4a7c15, 0x85ebca6b); x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d); x ^= x >>> 12; const y = Math.imul(x ^ idOf(v.n), 0x297a2d39) ^ (x >>> 9), z = Math.imul(y ^ idOf(v.env), 0x1b873593) ^ (y >>> 14); a = (a + x) | 0; b = (b + y) | 0; c = (c + z) | 0; } k = `${l.length}:${a}.${b}.${c}`; } keys.set(l, k); return k;
+  };
   function frame(fn, given, up, depth) { const key = `${idOf(fn)}|${given.map(keyOf).join(';')}|${idOf(up)}`; let f = frames.get(key); if (!f) frames.set(key, (f = { fn, given, up, depth })); return f; }
   /** The same for one row of a table: `source` is where a variable gets it from. */
   function rowFrame(source, row, up) { const key = `row|${idOf(source)}|${idOf(row.n)}.${idOf(row.env)}|${idOf(up)}`; let f = frames.get(key); if (!f) frames.set(key, (f = { fn: source, given: [], row, up, depth: up?.depth ?? 0 })); return f; }
@@ -219,8 +224,8 @@ export function follow(tree, { loose = false } = {}) {
    */
   const WAYS = 2000, ALL = 8000, NUMBERS = 64, ANY = { n: { t: 'num', v: NaN }, env: null }, number = (v) => v.n.t === 'num';
   function few(l) {
-    if (l.length <= NUMBERS) return l; const many = l.filter(number).length > NUMBERS, ways = new Map(), out = [], left = new Map();
-    for (const v of l) { if (many && number(v)) continue; const k = (ways.get(v.n) ?? 0) + 1; ways.set(v.n, k); if (k === 1 || (k <= WAYS && out.length < ALL)) out.push(v); else left.set(v.n, v); }
+    if (l.length <= NUMBERS) return l; let numbers = 0; for (const v of l) if (number(v)) numbers++; const many = numbers > NUMBERS; if (!many && l.length <= WAYS) return l; const now = ++round, out = [], left = new Map();
+    for (const v of l) { if (many && number(v)) continue; const { n } = v; if (n.waysIn !== now) { n.waysIn = now; n.ways = 0; } const k = ++n.ways; if (k === 1 || (k <= WAYS && out.length < ALL)) out.push(v); else left.set(n, v); }
     if (many) out.push(ANY); short ||= [...left.values()].some(wordly); return out;
   }
   /** Could a text come out of this? */

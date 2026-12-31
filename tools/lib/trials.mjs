@@ -29,10 +29,10 @@ export function scenesOf(spec, points = null) {
   const own = Object.entries(spec.clips ?? {}).map(([name, c]) => ({ name, ...c }));
   return own.length || !points ? own : [{ name: 'the beginning', seconds: 22 }, ...[...new Map(points.map((p) => [p.name, p])).values()].slice(0, 6).map((p) => ({ name: p.name, seconds: 22, from: p.data }))];
 }
-/** Plays one of them. Without a seed it gets the first of five worlds in which it lasts its time. Gives it as the page needs it (scenes.json), and what is wrong with it if anything is. `saw`: whoever wants to know what the page has come by. */
-export async function tryScene(s, spec, t, saw = () => {}) {
+/** Plays one of them. Without a seed it gets the first of five worlds in which it lasts its time. Gives it as the page needs it (scenes.json), and what is wrong with it if anything is. `saw`: whoever wants to know what the page has come by; `stood`: and when such a world has just been built. */
+export async function tryScene(s, spec, t, saw = () => {}, stood = () => {}) {
   const first = typeof spec.seed === 'number' ? spec.seed : 1; let best = null;
-  for (const seed of t.seed !== undefined ? [t.seed] : [0, 1, 2, 3, 4].map((i) => first + i)) { await s.call('begin', true, seed, true, { args: t.args, from: t.from, seed, skip: t.skip, challenge: t.challenge }); const r = await s.call('advance', t.seconds, 0.1), lasted = r.over ? r.time - (t.skip ?? 0) - 1 : t.seconds; saw(r); if (!best || lasted > best.lasted) best = { seed, lasted }; if (lasted >= t.seconds - 0.1) break; }
+  for (const seed of t.seed !== undefined ? [t.seed] : [0, 1, 2, 3, 4].map((i) => first + i)) { await s.call('begin', true, seed, true, { args: t.args, from: t.from, seed, skip: t.skip, challenge: t.challenge }); await stood(); const r = await s.call('advance', t.seconds, 0.1), lasted = r.over ? r.time - (t.skip ?? 0) - 1 : t.seconds; saw(r); if (!best || lasted > best.lasted) best = { seed, lasted }; if (lasted >= t.seconds - 0.1) break; }
   return { scene: { ...t, seed: best.seed }, note: best.lasted < t.seconds - 0.1 ? { what: `clip "${t.name}" is over after ${best.lasted.toFixed(0)} s of ${t.seconds}${t.seed === undefined ? ', in each of five worlds' : ''}`, fix: `make it shorter, begin it elsewhere (from, args, skip), or keep the game from ending there: if (caught && !g.cheat.safe) g.end(...).` } : null };
 }
 /** All of them, one after the other. */

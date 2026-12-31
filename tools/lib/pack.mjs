@@ -14,21 +14,25 @@
 // holds all the text at once. Code, JSON, wasm and meshes are deflated; pictures and sound are stored as they are.
 // The code comes first and starts as soon as it is there: whoever asks for a file that is still on its way waits for it.
 // The game's own code is inside the pack too: no host, minifier or mail scanner finds any code or address to rewrite.
-import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { deflateRaw, deflateRawSync, inflateRawSync } from 'node:zlib';
+import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { loadingScreen, screen, stagesOf, TEXT } from './loading.mjs';
 import { pageWords } from './page-words.mjs';
 
 const PIECE = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64 without padding
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const packed = /\.(avif|webp|png|jpe?g|gif|ktx2|opus|ogg|mp3|m4a|aac|webm|mp4|woff2|gz|br|zip)$/i;
+const packed = /\.(avif|webp|png|jpe?g|gif|ktx2|opus|ogg|mp3|m4a|aac|webm|mp4|woff2|gz|br|zip|blobs|motions)$/i; // people and movements are deflated inside
+const BEST = { level: 9 }, deflate = promisify(deflateRaw);
+/** Deflates everything that gets smaller by it, several files at a time: for `packHtml`, which would do it one after the other. */
+export const squeeze = async (files) => new Map(await Promise.all(Object.entries(files).filter(([name]) => !packed.test(name)).map(async ([name, b]) => [name, await deflate(b, BEST)])));
 
 /**
  * The order in the head is 52in1's (catalogue.md, "The head"): charset, then its session client `client` before every other script and byte for byte as it was, then title and `tags`, and
  * only then what else runs or styles: `lines` (the game's own texts as JSON, lines.mjs: the loader reads them already), `script`, the loader's style. `notice` is a comment that comes before all of it. head.mjs makes most of it.
- * The loading screen says `name` and wears what `style` dresses it in; `took` is what the stages of a start took in a test run; `made` = { id, build, tool } says whose page this is and which build.
+ * The loading screen says `name` and wears what `style` dresses it in; `took` is what the stages of a start took in a test run; `made` = { id, build, tool } says whose page this is and which build. `squeezed`: what `squeeze` has made of the same files and `main.js`.
  */
-export function packHtml({ title = 'Game', name = title, main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, notice = '', client = '', tags = '', script = '', lines = '', style, took, made = {} }) {
+export function packHtml({ title = 'Game', name = title, main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, squeezed = null, notice = '', client = '', tags = '', script = '', lines = '', style, took, made = {} }) {
   if (typeof main !== 'string' || !main) throw new Error('packHtml: main must be the bundled game code as a string (esbuild --bundle --format=esm)');
   if (/^\s*import\s*[\w{*'"]/m.test(main.slice(0, 20000)) && /from\s*['"][^'"]+['"]/.test(main.slice(0, 20000))) throw new Error('packHtml: main still has import statements; bundle it first, one HTML file cannot load modules from beside itself');
   const index = [], parts = []; let at = 0;
@@ -36,7 +40,7 @@ export function packHtml({ title = 'Game', name = title, main, files = {}, lang 
   for (const [name, content] of [['main.js', main], ...lists]) {
     const raw = Buffer.isBuffer(content) ? content : Buffer.from(content);
     let stored = raw, how = 0;
-    if (!packed.test(name)) { const d = deflateRawSync(raw, { level: 9 }); if (d.length < raw.length * 0.97) { stored = d; how = 1; } }
+    if (!packed.test(name)) { const d = squeezed?.get(name) ?? deflateRawSync(raw, BEST); if (d.length < raw.length * 0.97) { stored = d; how = 1; } }
     index.push([name, stored.length, raw.length, how]); parts.push(stored); at += stored.length;
   }
   const all = Buffer.concat(parts, at), pieces = [], sums = [];
@@ -96,8 +100,8 @@ function loader({ index, sums, size, piece, text, page }, screen, words) {
     // An inline module script runs wherever this loader itself was allowed to run; import(blob:) is refused by stricter hosts.
     const s = document.createElement('script'); s.type = 'module'; s.textContent = code + '\n//# sourceURL=game.js'; document.head.append(s);
   };
-  const pack = {
-    names: index.map((e) => e[0]), screen: show,
+  let arrived; const pack = {
+    names: index.map((e) => e[0]), screen: show, /** When all of the page is here. */ whole: new Promise((r) => { arrived = r; }),
     piece() {
       const script = document.currentScript, n = next++; let el = script.previousElementSibling; while (el && el.type !== 'text/plain') el = el.previousElementSibling; // the game may have put its own things in between by now
       if (dead) { el.remove(); script.remove(); return; }
@@ -128,7 +132,7 @@ function loader({ index, sums, size, piece, text, page }, screen, words) {
     /** All of the page is here. */
     start() {
       document.currentScript?.remove(); clearInterval(coming); if (!dead) read();
-      if (at === size) void begin();
+      if (at === size) { arrived(); void begin(); }
     },
   };
   globalThis.gcPack = pack;

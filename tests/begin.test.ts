@@ -1,12 +1,13 @@
 // One world is made at a time: whoever begins another one meanwhile, as the player does while the title makes its next scene, gets his own and nothing of the other. Here on the engine's own
 // session without a browser; with real pictures and a real key in start.test.ts.
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import { Bench, sessionOf, slab } from './seats-lab.ts'; // first of all, see there
 import { CardFull } from '../engine/src/core/report.ts';
 import { Engine } from '../engine/src/engine.ts';
 import { playRound } from '../engine/src/hub/play.ts';
 import { GameScreens } from '../engine/src/ui/screens.ts';
+import { Turns } from '../engine/src/ui/turns.ts';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -70,5 +71,40 @@ describe('one world at a time', { timeout: 120000 }, () => {
   test('the title says nothing when the player has not waited for its scene', async () => {
     const g = globalThis as any, was = g.requestAnimationFrame, said: unknown[] = []; g.requestAnimationFrame = (f: (t: number) => void) => setTimeout(() => f(performance.now()), 1); const { s, shown, until } = parts(), failed = (s as any).failed; (s as any).failed = (e: unknown) => { said.push(e); };
     try { const scene = s.fadeTo(() => s.begin(true)); await until('1.4'); await s.begin(false); assert.equal(await scene, false); assert.deepEqual([said, shown, s.phase], [[], ['play'], 'play']); } finally { g.requestAnimationFrame = was; (s as any).failed = failed; }
+  });
+});
+
+describe('while something is still on its way', { timeout: 60000 }, () => {
+  const g = globalThis as any, was = { requestAnimationFrame: g.requestAnimationFrame, document: g.document };
+  before(() => { g.requestAnimationFrame = (f: (t: number) => void) => setTimeout(() => f(performance.now()), 1); g.document ??= { hidden: false }; }); after(() => { g.requestAnimationFrame = was.requestAnimationFrame; if (!was.document) delete g.document; });
+  /** A game in whose finished page one thing is still being unpacked when the title stands: it is there once `come` has been called. `asks`: is called while a world is built. `late`: when the packer has seen somebody ask for it. `arrives`: the last of the page has come. */
+  const page = async (o: { late?: { when?: number; play?: number }; asks?: (g: any, get: () => unknown) => void; slow?: boolean; watched?: number } = {}) => {
+    const { Assets, NEVER } = await import('../engine/src/core/assets.ts'), shown: string[] = [], stages: string[] = []; let come!: () => void, arrives = (): void => {}, builds = 0; const there = new Promise<void>((r) => { come = r; }), whole = o.slow ? new Promise<void>((r) => { arrives = r; }) : undefined; Assets.loader('late thing', async () => { await there; return 'the thing'; });
+    const get = (): unknown => s.assets.get('late_one'), { s, bench } = sessionOf({ build(run: any) { builds++; run.player.walk({ at: [0, 0] }); o.asks?.(run, get); return {}; } }), a = s.assets as any, item = { id: 'late_one', kind: 'late thing', about: '', files: {}, bytes: 0, licence: '', author: '', source: '', when: NEVER, ...o.late };
+    s.screens = { show: (p: string) => { shown.push(p); }, frame() {}, loading: (_: unknown, stage: string) => { stages.push(stage); }, scene: () => null } as any; (s as any).wantsClip = false; a.source.items.late_one = item; a.late.set('late_one', item.when); a.count(); if (o.watched) a.source.scenes = [{ name: 'one', seconds: 1, watched: o.watched }]; if (whole) { a.source.whole = whole; a.arrived = false; void whole.then(() => { a.arrived = true; }); }
+    let t = 0; return { s, bench, shown, stages, come, arrives: () => arrives(), builds: () => builds, get, /** So many refreshes of the screen. */ turn: (n: number) => { (s as any).looping = true; for (let i = 0; i < n; i++) s.turn((t += 1000 / 60)); } };
+  };
+  test('a title that asks for it too early stands still and is begun anew when it has come; but whoever has pressed Play by then is in his own run and stays there', async () => {
+    for (const plays of [true, false]) {
+      const { s, shown, come, turn, get } = await page(); await s.begin(true); turn(30); const time = s.run.time; assert.ok(time > 0.3); s.run.engine.use('asks', { step() { get(); } } as any); turn(20); assert.ok(s.run.time < time + 0.05, 'nobody goes on in half a world'); if (!plays) { come(); await wait(120); assert.deepEqual([shown, s.phase, s.run.demo], [['title', 'title'], 'title', true]); continue; }
+      const run = s.begin(false); await wait(30); assert.deepEqual(shown, ['title'], 'he needs it as well'); come(); assert.equal(await run, true); await wait(120); assert.deepEqual([shown, s.phase, s.run.demo], [['title', 'play'], 'play', false], 'the title has taken it from him');
+    }
+  });
+  test('it waits where the packer has stopped watching: of what the scene asks for after that nothing is known', async () => {
+    const { s, turn, come } = await page({ watched: 0.5 }); await s.begin(true); turn(60); assert.ok(s.run.time >= 0.49 && s.run.time < 0.56, `it has gone on to ${s.run.time.toFixed(2)} s`); come(); await wait(10); turn(60); assert.ok(s.run.time > 1.3, 'and now it goes on');
+  });
+  test('what a run asks for before anything else is waited for before it is built, and not after it had to be thrown away', async () => {
+    const { s, come, builds, shown } = await page({ late: { play: 0 }, asks: (g, get) => { if (!g.demo) get(); } }); await s.begin(true); const run = s.begin(false); await wait(20); assert.equal(builds(), 1, 'the title only'); come(); assert.equal(await run, true); assert.equal(builds(), 2, 'built once'); assert.deepEqual(shown, ['title', 'play']);
+  });
+  test('nobody plays before the last of the page has come: what is heard in a run lies there; and whoever waits is told for what', async () => {
+    const { s, come, arrives, shown, stages } = await page({ slow: true }); await s.begin(true); come(); const run = s.begin(false); await wait(40); assert.deepEqual(shown, ['title'], 'everything is unpacked, and the sounds are still on the line'); arrives(); assert.equal(await run, true); assert.equal(s.phase, 'play'); assert.ok(!stages.includes('things'), 'his world was built meanwhile');
+    const b = await page(); await b.s.begin(true); const from = b.s.begin(false, undefined, { at: [3, 3] }); await wait(20); assert.deepEqual([b.stages.at(-1), b.builds()], ['things', 1], 'from another place anything may be asked for: first all of it is unpacked'); b.come(); assert.equal(await from, true); assert.equal(b.builds(), 2);
+  });
+  test('late pictures say nothing about the graphics card while things are unpacked beside them, and soon after that they do', async () => {
+    for (const weak of [false, true]) { const { s, come } = await page(), z = s as any; await s.begin(true); const watch = (seconds: number, rate: number): boolean => { for (let i = 0; i < seconds * rate; i++) z.watch(1 / rate, false, 1); return z.slow; }; assert.equal(watch(6, 20), false); come(); await s.everybody(); assert.equal(watch(0.8, 20), false, 'that was a moment ago'); assert.equal(watch(8, weak ? 25 : 60), weak, weak ? 'a card that goes on like that is too slow' : 'one that keeps up from then on is not'); }
+  });
+  test('the next scene of a title is not begun before everything is here, or the picture would be dark until then', () => {
+    let built = 0; const u: any = Object.create(GameScreens.prototype), turns = new Turns(2), s: any = { run: { time: 0, over: null }, phase: 'title', assets: { coming: true } }, put = (o: object): void => { for (const [k, value] of Object.entries(o)) Object.defineProperty(u, k, { value, writable: true }); };
+    put({ s, clip: null, turns, stack: [1], stands: 0, rolls: false, fresh: false, building: false, input: {}, build: () => { built++; } }); for (let i = 0; i < 9; i++) u.takeTurns(1); assert.equal(built, 0); s.assets.coming = false; u.takeTurns(0.02); assert.equal(built, 1, 'then at once');
   });
 });

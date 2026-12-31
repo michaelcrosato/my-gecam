@@ -12,7 +12,7 @@ import { carried, doubtsOf, hintOf, idOf, KIND, linesBlock, tagOf, wordsOf, wron
 // @ts-ignore a plain module of the command line
 import { packHtml } from '../tools/lib/pack.mjs';
 // @ts-ignore a plain module of the command line
-import { waits } from '../tools/lib/reader.mjs';
+import { keeps, waits } from '../tools/lib/reader.mjs';
 
 type Line = string | Record<string, string>;
 interface Block { version: number; language: string; lines: Record<string, Line>; notes: Record<string, string>; max: Record<string, number>; names: string[]; brief?: string; wordPlay?: boolean }
@@ -33,6 +33,18 @@ const of = async (build: string, rest = '', above = ''): Promise<Words & { texts
 /** What a note says of a blank. */
 const BLANKS = /^(?:a number(?:, in [a-z ]+)?|the number that chooses the form|part of a time, as in 4:05|the time of day|a name|another line of this list, or a name|one or more lines of this list, with commas between them|words)$/;
 
+test('what has been read is told once more without reading only as long as nothing in it has changed, wherever that lies', async () => {
+  assert.deepEqual(games.filter((n) => !keeps('words', [path.join(root, 'games', n)])), [], 'these are read anew by every browser of a build, though nothing has changed');
+  const at = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-reads-')), put = (f: string, text: string): void => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), text); }, says = async (): Promise<string> => Object.values((await wordsOf(path.join(at, 'game')) as Words).block.lines).flatMap(all).filter((l) => /^Tell/.test(l)).sort().join(' | ');
+  try {
+    put('game/game.ts', "import { game } from 'gecam'; import { a } from './parts/a.ts'; import { b } from './parts/b.js';\nexport default game({ title: 'A TITLE', controls: 'walk', build(g) { g.ui.tell(a); g.ui.tell(b); g.ui.tell('Tell this.'); return {}; }, autopilot() {} });"); put('game/parts/b.ts', "export const b = 'Tell b.';"); put('game/parts/a.ts', "export const a = 'Tell a.';");
+    assert.equal(await says(), 'Tell a. | Tell b. | Tell this.'); put('game/parts/b.ts', "export const b = 'Tell more.';"); assert.equal(await says(), 'Tell a. | Tell more. | Tell this.', 'a file of its own');
+    put('beside.ts', "export const a = 'Tell one.';"); put('game/parts/a.ts', "export { a } from '../../beside.ts';"); assert.equal(await says(), 'Tell more. | Tell one. | Tell this.'); put('beside.ts', "export const a = 'Tell two.';"); assert.equal(await says(), 'Tell more. | Tell this. | Tell two.', 'a file beside its folder');
+    put('game/parts/t.json', '{ "a": "Tell three." }'); put('game/parts/a.ts', "import t from './t.json'; export const a = t.a;"); assert.equal(await says(), 'Tell more. | Tell this. | Tell three.'); put('game/parts/t.json', '{ "a": "Tell four." }'); assert.equal(await says(), 'Tell four. | Tell more. | Tell this.', 'a table of texts');
+    // Somebody saves a file while the question is on its way: what is answered then is about the new text, and must not be kept as an answer about the old one.
+    put('game/parts/a.ts', "export const a = 'Tell a.';"); await new Promise((r) => setTimeout(r, 2600)); /* the process that reads has gone by then, and takes a moment to come back */ const asks = says(); await new Promise((r) => setTimeout(r, 40)); put('game/parts/b.ts', "export const b = 'Tell new.';"); await asks; put('game/parts/b.ts', "export const b = 'Tell more.';"); assert.equal(await says(), 'Tell a. | Tell more. | Tell this.', 'saved in between');
+  } finally { fs.rmSync(at, { recursive: true, force: true }); }
+});
 describe('the lists of all games and starters', () => {
   test('are what a translator needs: ids, notes, room, plural forms, names, a brief', async () => {
     for (const [name, dir] of dirs()) {
@@ -244,12 +256,23 @@ describe('ordinary code', () => {
     }
     const r = (await wordsOf({ file: 'game.ts', get text() { throw new RangeError('Maximum call stack size exceeded'); } })) as Words; assert.match(hintOf(r), /Maximum call stack/); assert.ok(Object.values(r.block.lines).includes('Resume')); assert.equal(hintOf((await of("g.ui.goal('One');")) as Words), '');
     // Memory that runs out cannot be caught, and what has no end does not throw. So the reading is done in a process of its own, which may die: the next one who asks has a new one.
-    const kestrel = path.join(root, 'games/kestrel'), many = { file: 'game.ts', text: `import { game } from 'gecam';\nconst L = [${Array.from({ length: 20000 }, (_, i) => `{ n: ${i}, t: 'Number ${i.toString(26).replace(/\d/g, (d) => 'qrstuvwxyz'[+d]!)}' }`).join()}];\nexport default game({ title: 'A TITLE', controls: 'walk', build(g) { g.ui.goal(g.rng.pick(L).t); } });` };
-    const dies = async (limit: { memory: number; time: number }): Promise<Words> => (await wordsOf(many, limit)) as Words, lines = Object.keys(((await wordsOf(kestrel)) as Words).block.lines).length; for (const [limit, why] of [[{ memory: 20, time: 60 }, /needed more than 20 MB of memory/], [{ memory: 700, time: 0.002 }, /not come to an end after 0\.002 seconds/]] as const) { const q = await dies(limit); assert.match(q.failed!, why); assert.match(hintOf(q), /nothing to mend/); assert.ok(Object.values(q.block.lines).includes('Resume')); assert.equal(Object.keys(((await wordsOf(kestrel)) as Words).block.lines).length, lines, 'and is answered in full'); }
-    const three = await Promise.all([wordsOf(kestrel), dies({ memory: 20, time: 60 }), wordsOf(kestrel)]) as Words[]; assert.deepEqual(three.map((q) => !!q.failed), [false, true, false], 'whoever asks at the same time does not die with it');
-    assert.equal(waits(), true); await new Promise((r) => setTimeout(r, 3000)); assert.equal(waits(), false, 'nobody asks: its memory is free again'); assert.equal(Object.keys(((await wordsOf(kestrel)) as Words).block.lines).length, lines, 'and whoever asks later is answered as well'); assert.match(fs.readFileSync(path.join(root, 'tools/lib/voices.mjs'), 'utf8'), /ask\('speakers'/, 'who says what is read there, too');
+    const kestrel = path.join(root, 'games/kestrel'), full = async (): Promise<Words> => (await wordsOf(kestrel, { memory: 900, time: 60 })) as Words /* with a limit of its own it is read, whatever is remembered */, many = { file: 'game.ts', text: `import { game } from 'gecam';\nconst L = [${Array.from({ length: 20000 }, (_, i) => `{ n: ${i}, t: 'Number ${i.toString(26).replace(/\d/g, (d) => 'qrstuvwxyz'[+d]!)}' }`).join()}];\nexport default game({ title: 'A TITLE', controls: 'walk', build(g) { g.ui.goal(g.rng.pick(L).t); } });` };
+    const dies = async (limit: { memory: number; time: number }): Promise<Words> => (await wordsOf(many, limit)) as Words, lines = Object.keys((await full()).block.lines).length; for (const [limit, why] of [[{ memory: 20, time: 60 }, /needed more than 20 MB of memory/], [{ memory: 700, time: 0.002 }, /not come to an end after 0\.002 seconds/]] as const) { const q = await dies(limit); assert.match(q.failed!, why); assert.match(hintOf(q), /nothing to mend/); assert.ok(Object.values(q.block.lines).includes('Resume')); assert.equal(Object.keys((await full()).block.lines).length, lines, 'and is answered in full'); }
+    const three = await Promise.all([full(), dies({ memory: 20, time: 60 }), full()]) as Words[]; assert.deepEqual(three.map((q) => !!q.failed), [false, true, false], 'whoever asks at the same time does not die with it');
+    assert.equal(waits(), true); await new Promise((r) => setTimeout(r, 3000)); assert.equal(waits(), false, 'nobody asks: its memory is free again'); assert.equal(Object.keys((await full()).block.lines).length, lines, 'and whoever asks later is answered as well'); assert.match(fs.readFileSync(path.join(root, 'tools/lib/voices.mjs'), 'utf8'), /ask\('speakers'/, 'who says what is read there, too');
     // Everybody who asks for the list takes it from there: nobody catches an error of his own, and nobody stops for one.
     for (const f of ['tools/gecam.mjs', 'tools/lib/more.mjs', 'tools/lib/stage.mjs']) assert.match(fs.readFileSync(path.join(root, f), 'utf8'), /hintOf\(|tagOf\(\(s\.words = await wordsOf/, f);
+  });
+});
+
+describe('an answer is remembered', () => {
+  test('as long as nothing it depends on has changed: a word of the source, a line further down, a file more', async () => {
+    const dir = fs.mkdtempSync(path.join(root, 'tests/games/.kept-')), put = (f: string, t: string): void => fs.writeFileSync(path.join(dir, f), t), game = (t: string): string => `import { game } from 'gecam';\nimport { more } from './more.ts';\nexport default game({ title: 'A TITLE', controls: 'walk', build(g) { g.ui.goal('${t}'); g.ui.goal(more); } });\n`;
+    const read = async (): Promise<{ lines: string[]; at: number | undefined; ms: number }> => { const t = performance.now(), r = (await wordsOf(dir)) as Words & { texts: { parts: string[]; line: number }[] }; return { lines: Object.values(r.block.lines).slice(0, r.own) as string[], at: r.texts.find((x) => x.parts[0] === 'Find more')?.line, ms: performance.now() - t }; };
+    try {
+      put('more.ts', "export const more = 'Find more';\n"); put('game.ts', game(`Find it, ${process.pid}`)); const first = await read(); await new Promise((r) => setTimeout(r, 2600)); assert.equal(waits(), false); const again = await read(); assert.equal(waits(), false, 'nobody had to read it again'); assert.deepEqual([again.lines, again.at], [first.lines, first.at]);
+      put('more.ts', "\n\nexport const more = 'Find more';\n"); assert.equal((await read()).at, 3, 'the same words, in another line'); put('more.ts', "export const more = 'Find less';\n"); assert.ok((await read()).lines.includes('Find less')); put('game.ts', game(`Lose it, ${process.pid}`)); assert.ok((await read()).lines.some((l) => l.startsWith('Lose it')));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
 

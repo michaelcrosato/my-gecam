@@ -379,15 +379,18 @@ export class Engine {
     this.blobs.update(this.sync.blobs, this.turns > 1 || this.extra.some((x) => x.on) || panes.some((p) => this.often(p.view) < rate));
     this.rays.commit();
     r.updateFrame?.(dt); while (this.spare.length > panes.length - 1) this.spare.pop()!.free(); // the last run had more players
-    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat, picture: this.view.index };
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, solid: this.sync.solid, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat, picture: this.view.index };
     this.drew.length = this.hid.length = 0; let dimmed = false;
-    /** One of several cameras takes its picture. What this lens does not see is away for that long, whatever happens. */
+    /**
+     * One of several cameras takes its picture. What this lens does not see is away for that long, whatever happens. The list of what there is to draw was made once for all of them: where each has things of its own (`through`: what lies on
+     * the ground round it, rain, a head), or something is away, three.js looks for itself.
+     */
     const shot = (view: View, eye: Eye, dt: number, arrange: boolean): void => {
       const hidden: Object3D[] = [];
       try {
         for (const s of this.systems.values()) { if (arrange) s.through?.(view, eye, dt); for (const o of s.unseen?.(view) ?? []) if (o?.visible) { o.visible = false; hidden.push(o); } }
         const dim = hidden.some((o) => (o as unknown as { isLamp?: boolean }).isLamp); if (dim || dimmed) lamps(); dimmed = dim; // light that only one of the cameras sees
-        waits.push(view.record(world, eye.position, eye.quaternion, dt, this.time, rand).settled); this.drew.push(view); this.hid.push(hidden);
+        waits.push(view.record(many || hidden.length ? { ...world, solid: null } : world, eye.position, eye.quaternion, dt, this.time, rand).settled); this.drew.push(view); this.hid.push(hidden);
       } finally { for (const o of hidden) o.visible = true; }
     };
     if (!many && this.apart) shot(this.view, this.eye, dt, false);
@@ -514,7 +517,10 @@ export class Engine {
     if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
   }
   /** The world stands, or could not be made: nothing is hurried on any more. */
-  opened(): void { this.opening = false; rest(this.grows ? 6 : 1); this.sync.fresh.length = 0; for (const x of this.coming.splice(0)) x.done(); }
+  /** Things are still being unpacked beside the game: helpers stay until `relieve`, also where a machine has room for only one of them. */
+  unpacks = false;
+  relieve(): void { this.unpacks = false; if (!this.opening) rest(this.grows ? 6 : 1); }
+  opened(): void { this.opening = false; if (!this.unpacks) rest(this.grows ? 6 : 1); this.sync.fresh.length = 0; for (const x of this.coming.splice(0)) x.done(); }
   /** When nothing works on the last world any more: its shaders are compiled beside everything else, and may still be when it has failed or is not wanted. */
   async idle(): Promise<void> { await this.compiling?.catch(() => {}); this.compiling = null; }
 
@@ -536,7 +542,7 @@ export class Engine {
     this.wet = 0;
     this.heat = 0; this.faces = 'blocks';
     this.rng = new Random(seed); this.dice = this.rng.fork('camera');
-    this.time = this.tick = 0; this.eye.position.set(0, 1.6, 0); this.eye.quaternion.identity();
+    this.time = this.tick = 0; this.pace = 1; /* whoever begins anew in slow motion begins as always */ this.eye.position.set(0, 1.6, 0); this.eye.quaternion.identity();
     holds.get(this)?.clear(); this.still = null; // also what one of several players still held in front of his lens
     this.fade = 1;
     this.pictureDebt = 1;

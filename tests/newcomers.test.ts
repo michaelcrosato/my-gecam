@@ -29,6 +29,22 @@ describe('whoever comes while the game runs', { timeout: 1200000 }, () => {
       for (const [name, before, after] of r.seen.slice(0, 3)) { assert.equal(before, 0, `${name} was in the picture already`); assert.ok(after > 100, `${name}: ${after} pixels in the first picture`); } // glass is drawn after the light
     } finally { await s.close(); }
   });
+  test('while the picture gets another size: what is being compiled at that moment knows the format of its depth, or nobody would ever see it', async () => {
+    const s = await Stage.open(path.join(ROOT, 'tests/games/blobs'), { gpu, width: 640, height: 480 }); try {
+      await s.page.evalWith({ timeout: 60000 }, () => { (globalThis as any).gecam.session.args = { do: 'stand' }; }); await s.call('begin', false, 1); await s.call('advance', soft ? 0.1 : 0.3, soft ? 0.1 : 0.3);
+      const r: { solid: string[]; glass: string[]; failed: string[] } = await s.page.evalWith({ timeout: soft ? 600000 : 60000 }, async () => {
+        const w = globalThis as any, S = w.gecam.session, g = S.run, e = S.engine, v = e.view, d = e.gpu.device, T = S.state.kinds, make = d.createRenderPipelineAsync, [width, height] = v.pixels, failed: string[] = [];
+        /** Eight things, each with a pipeline of its own, compiled beside the game as `welcome` in engine.ts does it. Right after three.js has gathered them the picture has another size. Gives the depth format of all that were built after that. */
+        const during = async (kind: () => any, share: number, compile: (of: any) => Promise<unknown>): Promise<string[]> => {
+          const [first, ...rest] = Array.from({ length: 8 }, (_, i) => { const o = g.world.add(kind(), { at: [i - 4, 1, 8] }); o.material.flatShading = i % 2 > 0; o.material.depthFunc = [3, 2, 1, 7][i >> 1]; e.sync.dress(o); e.sync.prepare(o); return o; }); for (const o of rest) first.add(o);
+          const formats: string[] = []; let other = false; d.createRenderPipelineAsync = (o: any) => { if (other) formats.push(o.depthStencil ? `${o.depthStencil.format}` : 'no depth'); const p = make.call(d, o); p.catch((err: Error) => failed.push(err.message.split('\n')[0]!)); return p; };
+          Object.assign(e.renderer, { calm: true, unmoved: true, gate: Promise.resolve() }); const done = compile(first), size = [Math.round(width * share), Math.round(height * share)]; Object.assign(e.renderer, { calm: false, unmoved: false, gate: null }); other = true; v.gbuffer.resize(...size); v.layer.resize(...size, v.lighting.motion); await done; d.createRenderPipelineAsync = make; return formats;
+        };
+        return { solid: await during(T.knot, 0.5, (of) => v.gbuffer.compile(e.scene, v.camera, of)), glass: await during(T.pane, 1, (of) => v.layer.compile(e.scene, v.camera, of)), failed };
+      });
+      for (const [what, formats] of [['solid', r.solid], ['glass', r.glass]] as const) { assert.ok(formats.length > 3, `${what}: only ${formats.length} were built after the picture had its new size, which proves nothing`); assert.deepEqual([...new Set(formats)], ['depth32float'], what); } assert.deepEqual(r.failed, []);
+    } finally { await s.close(); }
+  });
   test('a car that is put before the lens has a body in the third picture (in the first it is tiny, so that nothing smears): nobody waits for one that was in the world from the start, and one that was not is worth waiting for', async () => {
     const s = await Stage.open(path.join(ROOT, 'tests/labs/cars/ride'), { gpu, width: 640, height: 480 }); try {
       await s.page.evalWith({ timeout: 60000 }, () => { (globalThis as any).gecam.session.args = { kmh: '0', far: 'yes' }; }); await s.call('begin', false, 1); await s.call('advance', 0.3, soft ? 0.1 : 0.3); await s.page.evalWith({ timeout: 60000 }, WATCH);
@@ -42,6 +58,18 @@ describe('whoever comes while the game runs', { timeout: 1200000 }, () => {
         const gt = [...g.vehicles.all].find((c: any) => c.id === 'gt_jp'); gt.place([0, -14], 0); const first = await pixels('gt_jp'), spot = [...w.spot]; gt.place([0, 3000], 0); g.vehicles.add('taxi_us', { at: [0, -14], parked: true }); return { gt: first, spot, taxi: await pixels('taxi_us') };
       });
       assert.ok(r.gt > 3, `the car from the start: ${r.gt.toFixed(1)} of a thousand dots`); assert.deepEqual(r.spot, [], 'built while everybody waited'); assert.ok(r.taxi > 3, `the one that came later: ${r.taxi.toFixed(1)}`);
+    } finally { await s.close(); }
+  });
+  // Ten seconds after the beginning BACKLOT's show cuts to the set of the creatures: they are added and seen in the same picture. Their shaders have to be there by then (`Director.doubles`).
+  test('the creatures of BACKLOT, to whom the show cuts from one picture to the next: the card has met them before', { skip: soft && 'hundreds of pictures: only with a graphics card' }, async () => {
+    const s = await Stage.open(path.join(ROOT, 'games/backlot'), { width: 960, height: 540, whole: true }); try {
+      await s.call('begin', false, 1); await s.page.evalWith({ timeout: 60000 }, WATCH);
+      const r: { spot: string[]; came: number | null; left: boolean } = await s.page.evalWith({ timeout: 300000 }, async () => {
+        const w = globalThis as any, S = w.gecam.session, e = S.engine, g = S.run; S.asPlayer = true; S.selfPlay(); let came: number | null = null; const breath = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r))), ape = () => g.people.all.find((p: any) => p.id === 'creature_ape');
+        for (let k = 1; g.time < 30 && !g.over && (came === null || g.time < came + 0.5); k++) { S.step(); if (came === null && ape()) came = g.time; if (k % 6) continue; void e.draw(); await e.device.queue.onSubmittedWorkDone(); await breath(); }
+        let doubles = 0; g.scene.traverse((o: any) => { if (/^double of/.test(o.name)) doubles++; }); return { spot: w.spot, came, left: !doubles };
+      });
+      assert.ok(r.came, 'the show never came to them: this proves nothing'); assert.deepEqual(r.spot.filter((x) => /creature/.test(x)), [], 'built while everybody waited'); assert.ok(r.left, 'the doubles are still there');
     } finally { await s.close(); }
   });
   // The creature of TAPE 4 comes 28 seconds after the beginning, hidden, and shows itself at 31. In WANGAN every kind of car gets its full model when one of them is near for the first time.

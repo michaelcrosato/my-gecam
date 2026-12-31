@@ -44,6 +44,8 @@ const FINE = 0.1, LEAST = 14;
 /** Steps for the three numbers of a turn. */
 const TURN = 127;
 const zig = (d: number): number => (d >= 0 ? d * 2 : -d * 2 - 1), zag = (v: number): number => (v & 1 ? -((v + 1) >> 1) : v >> 1);
+/** What each byte of a column stands for: a difference, a size, a third of a turn, how solid and how rough. */
+const ZAG = Int16Array.from({ length: 256 }, (_, v) => zag(v)), SIZES = Float32Array.from({ length: 256 }, (_, v) => 2 ** (v * FINE - LEAST)), TURNS = Float64Array.from({ length: 256 }, (_, v) => (v - 128) / TURN / Math.SQRT2), ALPHAS = Uint8Array.from({ length: 256 }, (_, v) => Math.round((v / 63) * 255)), ROUGHS = Uint8Array.from({ length: 256 }, (_, v) => Math.round((v / 15) * 255));
 const stream = async (bytes: Uint8Array<ArrayBuffer>, through: { readable: ReadableStream; writable: WritableStream }): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(through as any)).arrayBuffer());
 /** Unpacks so many bytes, or one more if there are more: a file of a megabyte may unpack to gigabytes, and a phone would not survive that. */
 async function inflate(b: Uint8Array<ArrayBuffer>, most: number): Promise<Uint8Array> {
@@ -87,10 +89,10 @@ function quaternion([x, y, z]: number[][]): number[] {
 }
 /** The largest number of a quaternion follows from the other three. It is the last one; or, if only two of the four turns are left to choose from, perhaps the first. */
 function small([x, y, z, w]: number[], both: boolean): { back: number; big: number; rest: number[] } { const back = both && Math.abs(x) > Math.abs(w) ? 1 : 0, big = back ? x : w, f = big < 0 ? -1 : 1; return { back, big: big * f, rest: (back ? [y, z, w] : [x, y, z]).map((v) => v * f) }; }
-/** S = L * L^T from sizes and a quaternion, into `out`. */
-function shaped(q: readonly number[], s: readonly number[], out: Float32Array, o: number): void {
-  const [x, y, z, w] = q, m = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]], c = (i: number, j: number) => m[i][0] * m[j][0] * s[0] * s[0] + m[i][1] * m[j][1] * s[1] * s[1] + m[i][2] * m[j][2] * s[2] * s[2];
-  triangle(c(0, 0), c(1, 0), c(1, 1), c(2, 0), c(2, 1), c(2, 2), out, o);
+/** S = L * L^T from a quaternion and three sizes, into `out`. */
+function shaped(x: number, y: number, z: number, w: number, s0: number, s1: number, s2: number, out: Float32Array, o: number): void {
+  const a0 = 1 - 2 * (y * y + z * z), a1 = 2 * (x * y - z * w), a2 = 2 * (x * z + y * w), b0 = 2 * (x * y + z * w), b1 = 1 - 2 * (x * x + z * z), b2 = 2 * (y * z - x * w), c0 = 2 * (x * z - y * w), c1 = 2 * (y * z + x * w), c2 = 1 - 2 * (x * x + y * y);
+  triangle(a0 * a0 * s0 * s0 + a1 * a1 * s1 * s1 + a2 * a2 * s2 * s2, b0 * a0 * s0 * s0 + b1 * a1 * s1 * s1 + b2 * a2 * s2 * s2, b0 * b0 * s0 * s0 + b1 * b1 * s1 * s1 + b2 * b2 * s2 * s2, c0 * a0 * s0 * s0 + c1 * a1 * s1 * s1 + c2 * a2 * s2 * s2, c0 * b0 * s0 * s0 + c1 * b1 * s1 * s1 + c2 * b2 * s2 * s2, c0 * c0 * s0 * s0 + c1 * c1 * s1 * s1 + c2 * c2 * s2 * s2, out, o);
 }
 /** The lower triangle L of a symmetric S = L * L^T. */
 export function triangle(a: number, b: number, c: number, d: number, e: number, f: number, out: Float32Array, o: number): void { const x = Math.sqrt(Math.max(a, 1e-12)), y = b / x, z = Math.sqrt(Math.max(c - y * y, 1e-12)), u = d / x, v = (e - u * y) / z; out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = u; out[o + 4] = v; out[o + 5] = Math.sqrt(Math.max(f - u * u - v * v, 1e-12)); }
@@ -133,7 +135,9 @@ export async function readBlobFile(bytes: Uint8Array<ArrayBuffer>, id: string): 
     let raw!: Uint8Array; try { raw = await inflate(bytes.slice(8 + long), size); } catch { bad('what follows its head cannot be unpacked', 'the file is damaged or cut off: copy it again.'); }
     if (raw.length !== size) bad(raw.length > size ? `it unpacks to more than the ${size} bytes that ${what} take` : `it unpacks to ${raw.length} bytes, and ${what} take ${size}`); return raw;
   };
-  const blobs = await (kind === 'GBL2' ? tight : loose)(h, unpack, bad, numbers), none = blobs.part.findIndex((p) => p >= PARTS), what = blobs.worn?.findIndex((w) => w > 3) ?? -1, odd = blobs.joint.findIndex((j, i) => j >= JOINTS && blobs.weight[i] > 0); if (odd >= 0) bad(`blob ${odd >> 2} hangs on joint ${blobs.joint[odd]}, and there are ${JOINTS}`); for (let i = 0; i < blobs.joint.length; i++) if (blobs.joint[i] >= JOINTS) blobs.joint[i] = 0; /* nothing hangs on it, but the card looks it up */ if (none >= 0) bad(`blob ${none} belongs to part ${blobs.part[none]}, and there are ${PARTS}`); if (what >= 0) bad(`blob ${what} belongs to garment ${blobs.worn![what]}, and there are 0 to 3`);
+  const blobs = await (kind === 'GBL2' ? tight : loose)(h, unpack, bad, numbers), { part, worn, joint, weight } = blobs;
+  for (let i = 0; i < joint.length; i++) if (joint[i]! >= JOINTS) { if (weight[i]! > 0) bad(`blob ${i >> 2} hangs on joint ${joint[i]}, and there are ${JOINTS}`); joint[i] = 0; } // nothing hangs on it, but the card looks it up
+  for (let i = 0; i < part.length; i++) { if (part[i]! >= PARTS) bad(`blob ${i} belongs to part ${part[i]}, and there are ${PARTS}`); if (worn && worn[i]! > 3) bad(`blob ${i} belongs to garment ${worn[i]}, and there are 0 to 3`); }
   return { rest: h.rest, hip: h.hip, height: h.height, sex: h.sex, skin: numbers(h.skin, 3) ? h.skin : [0.7, 0.53, 0.45], blobs };
 }
 type Bad = (what: string, fix?: string) => never; type Numbers = (v: unknown, n: number) => boolean; type Unpack = (size: number, what: string) => Promise<Uint8Array>;
@@ -145,17 +149,19 @@ async function tight(h: any, unpack: Unpack, bad: Bad, numbers: Numbers): Promis
   const n = h.n as number; if (!(Number.isInteger(n) && n > 0 && n <= MANY)) bad(`n is ${JSON.stringify(h.n)}, and it is the number of blobs, ${MANY} at most`); if (!numbers(h.lo, 3) || !(h.step > 0)) bad(`lo is ${JSON.stringify(h.lo)} and step is ${h.step}: the corner all places are counted from, and one step of them in metres`);
   if (h.step * STEPS > WIDE || h.lo.some((v: number) => Math.abs(v) > WIDE)) bad(`with lo ${JSON.stringify(h.lo)} and step ${h.step} he would be up to ${(h.step * STEPS).toFixed(1)} m large or stand far from his skeleton, and ${WIDE} m are the most`);
   const raw = await unpack(n * (h.flat ? 24 : 25), `${n} blobs`);
-  const b = empty(n), q = [0, 0, 0, 1], s = [0, 0, 0], sizes = Float32Array.from({ length: 256 }, (_, v) => 2 ** (v * FINE - LEAST)), f = h.flat ? 1 : 0, at = (c: number) => (c > 11 ? c + f : c) * n; // columns in bytes: place 0-5, sizes 6-8, turn 9-11 (and which way it faces, if flat), colour 12-14, alpha, rough, part 15-17, direction 18-19 unless flat, joints, weights
+  const b = empty(n), f = h.flat ? 1 : 0, at = (c: number) => (c > 11 ? c + f : c) * n; // columns in bytes: place 0-5, sizes 6-8, turn 9-11 (and which way it faces, if flat), colour 12-14, alpha, rough, part 15-17, direction 18-19 unless flat, joints, weights
   for (let k = 0; k < 3; k++) for (let i = 0, was = 0, o = at(k * 2); i < n; i++) { was += zag(raw[o + i] | (raw[o + n + i] << 8)); if (was < 0 || was > STEPS) bad(`blob ${i} lies ${was} steps from the corner, and there are 0 to ${STEPS}`); b.place[i * 3 + k] = h.lo[k] + was * h.step; }
-  const last = at(h.flat ? 18 : 20), was = new Int16Array(11), clip = (x: number) => (x < 0 ? 0 : x > 255 ? 255 : Math.round(x));
-  /** Column `c` of blob `i`, running number `k` of them that are differences; `low`: the least it can be. */
-  const next = (k: number, o: number, low: number): number => (was[k] = ((was[k] + zag(raw[o]) - low) & 255) + low);
-  for (let i = 0; i < n; i++) {
-    const back = h.flat ? raw[12 * n + i] : 0; if (back > 1) bad(`blob ${i} faces the way ${back}, and there are 0 and 1`); let left = 1; for (let k = 0; k < 3; k++) { s[k] = sizes[next(k, at(6 + k) + i, 0)]; const t = next(3 + k, at(9 + k) + i, -128) / TURN / Math.SQRT2; q[k + back] = t; left -= t * t; } q[back ? 0 : 3] = Math.sqrt(Math.max(0, left)); shaped(q, s, b.shape, i * 6);
-    const y = next(6, at(12) + i, 0), u = next(7, at(13) + i, -128), v = next(8, at(14) + i, -128), g = y * 2 + v * 2, t = y * 2 - v * 2; b.color[i * 3] = clip(t + u * 2); b.color[i * 3 + 1] = clip(g); b.color[i * 3 + 2] = clip(t - u * 2);
-    b.alpha[i] = Math.round((raw[at(15) + i] / 63) * 255); b.rough[i] = Math.round((raw[at(16) + i] / 15) * 255); b.part[i] = raw[at(17) + i];
-    let x = 2 * (q[0] * q[2] + q[1] * q[3]), e = 2 * (q[1] * q[2] - q[0] * q[3]), z = 1 - 2 * (q[0] * q[0] + q[1] * q[1]); if (!h.flat) { x = next(9, at(18) + i, -128) / 31; e = next(10, at(19) + i, -128) / 31; z = 1 - Math.abs(x) - Math.abs(e); if (z < 0) { const a = x; x = (1 - Math.abs(e)) * (a >= 0 ? 1 : -1); e = (1 - Math.abs(a)) * (e >= 0 ? 1 : -1); } } const l = Math.hypot(x, e, z) || 1; b.normal[i * 3] = Math.round((x / l) * 127); b.normal[i * 3 + 1] = Math.round((e / l) * 127); b.normal[i * 3 + 2] = Math.round((z / l) * 127);
-    if (raw[last + 3 * n + i] > 30) bad(`blob ${i} hangs on its second joint with ${raw[last + 3 * n + i]} shares, and there are 30`); const w1 = Math.round(raw[last + 3 * n + i] * 8.5), w2 = Math.min(255 - w1, Math.round(raw[last + 4 * n + i] * 8.5)); for (let k = 0; k < 3; k++) b.joint[i * 4 + k] = raw[last + k * n + i]; b.weight[i * 4] = 255 - w1 - w2; b.weight[i * 4 + 1] = w1; b.weight[i * 4 + 2] = w2;
+  // Forty thousand blobs for everybody, and dozens of people before the first picture: no lists and no closures in here, each number has a name of its own. What a byte stands for is looked up.
+  const flat = !!h.flat, clip = (x: number) => (x < 0 ? 0 : x > 255 ? 255 : Math.round(x)), { shape: L, color, alpha, rough, part, normal, joint, weight } = b, last = at(flat ? 18 : 20), cs = at(6), ct = at(9), cy = at(12), cu = at(13), cv = at(14), ca = at(15), cr = at(16), cp = at(17), cd = at(18), ce = at(19), w1s = last + 3 * n, w2s = w1s + n;
+  for (let i = 0, S0 = 0, S1 = 0, S2 = 0, T0 = 0, T1 = 0, T2 = 0, Y = 0, U = 0, V = 0, D = 0, E = 0; i < n; i++) { // each column says how much more it is than for the blob before: these are the running numbers
+    const back = flat ? raw[12 * n + i]! : 0; if (back > 1) bad(`blob ${i} faces the way ${back}, and there are 0 and 1`);
+    S0 = (S0 + ZAG[raw[cs + i]!]!) & 255; S1 = (S1 + ZAG[raw[cs + n + i]!]!) & 255; S2 = (S2 + ZAG[raw[cs + 2 * n + i]!]!) & 255; T0 = ((T0 + ZAG[raw[ct + i]!]! + 128) & 255) - 128; T1 = ((T1 + ZAG[raw[ct + n + i]!]! + 128) & 255) - 128; T2 = ((T2 + ZAG[raw[ct + 2 * n + i]!]! + 128) & 255) - 128;
+    const t0 = TURNS[T0 + 128]!, t1 = TURNS[T1 + 128]!, t2 = TURNS[T2 + 128]!, big = Math.sqrt(Math.max(0, 1 - t0 * t0 - t1 * t1 - t2 * t2)); let q0 = t0, q1 = t1, q2 = t2, q3 = big; if (back) { q0 = big; q1 = t0; q2 = t1; q3 = t2; }
+    shaped(q0, q1, q2, q3, SIZES[S0]!, SIZES[S1]!, SIZES[S2]!, L, i * 6);
+    Y = (Y + ZAG[raw[cy + i]!]!) & 255; U = ((U + ZAG[raw[cu + i]!]! + 128) & 255) - 128; V = ((V + ZAG[raw[cv + i]!]! + 128) & 255) - 128; const o = i * 3, t = Y * 2 - V * 2; color[o] = clip(t + U * 2); color[o + 1] = clip(Y * 2 + V * 2); color[o + 2] = clip(t - U * 2);
+    alpha[i] = ALPHAS[raw[ca + i]!]!; rough[i] = ROUGHS[raw[cr + i]!]!; part[i] = raw[cp + i]!;
+    let x = 2 * (q0 * q2 + q1 * q3), e = 2 * (q1 * q2 - q0 * q3), z = 1 - 2 * (q0 * q0 + q1 * q1); if (!flat) { D = ((D + ZAG[raw[cd + i]!]! + 128) & 255) - 128; E = ((E + ZAG[raw[ce + i]!]! + 128) & 255) - 128; x = D / 31; e = E / 31; z = 1 - Math.abs(x) - Math.abs(e); if (z < 0) { const a = x; x = (1 - Math.abs(e)) * (a >= 0 ? 1 : -1); e = (1 - Math.abs(a)) * (e >= 0 ? 1 : -1); } } const l = Math.sqrt(x * x + e * e + z * z) || 1; normal[o] = Math.round((x / l) * 127); normal[o + 1] = Math.round((e / l) * 127); normal[o + 2] = Math.round((z / l) * 127);
+    const r1 = raw[w1s + i]!, j = i * 4; if (r1 > 30) bad(`blob ${i} hangs on its second joint with ${r1} shares, and there are 30`); const w1 = Math.round(r1 * 8.5), w2 = Math.min(255 - w1, Math.round(raw[w2s + i]! * 8.5)); joint[j] = raw[last + i]!; joint[j + 1] = raw[last + n + i]!; joint[j + 2] = raw[last + 2 * n + i]!; weight[j] = 255 - w1 - w2; weight[j + 1] = w1; weight[j + 2] = w2;
   }
   b.sorted = true; return h.worn ? split(b) : b;
 }

@@ -300,7 +300,7 @@ export class GameScreens implements Screens {
   private takeTurns(dt: number): void {
     const { run } = this.s, c = this.clip, t = run.time; if (c && run.over && c.over < 0) c.over = t;
     const how = !c ? null : t - c.from >= this.reel.now.seconds ? 'ended' : c.over >= 0 && t - c.over >= 2 ? 'over' : null, cue = this.turns.step(dt, { page: this.stack.length > 1 ? this.stands : 0, reading: this.rolls, ready: this.fresh && !run.over, building: this.building || this.s.phase !== 'title', ended: !!how }); this.rolls = false; this.stands = PAGE;
-    if (cue === 'card') { this.cut(how ?? 'ended'); this.turn(false); } else if (cue === 'clip') this.shows(null); else if (cue === 'build') void this.build(); else if (cue === 'close') { if (this.input.rebinding) { this.input.cancelRebind(); this.turns.wake(); } else for (const m of this.stack.slice(1).reverse()) m.close(); } // first the question for a new button is taken back, or the next press would be its answer
+    if (cue === 'card') { this.cut(how ?? 'ended'); this.turn(false); } else if (cue === 'clip') this.shows(null); else if (cue === 'build') { if (!this.s.assets.coming) void this.build(); /* the picture would be dark until everything is here */ } else if (cue === 'close') { if (this.input.rebinding) { this.input.cancelRebind(); this.turns.wake(); } else for (const m of this.stack.slice(1).reverse()) m.close(); } // first the question for a new button is taken back, or the next press would be its answer
   }
   /** The card goes, and what stands behind it is a scene from now on. */
   private shows(done: ((e: Ended) => void) | null): void { this.fresh = false; this.held?.(); this.clip = { from: this.s.run.time, over: -1, done }; this.turn(false); }
@@ -542,7 +542,7 @@ export class GameScreens implements Screens {
   private async go(demo: boolean, from: unknown = null, seed?: number, past: Past | null = null): Promise<void> {
     if (this.busy || this.s.round) return; if (demo) this.couch.leave(); else if (this.s.settings.value.fullscreen && !this.left && !document.fullscreenElement) void this.input.fullscreen(); // in a round there is one world only, and when it is over nothing begins here any more
     this.busy = true; this.held = null; if (!demo) this.cut('stopped'); this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
-    this.veil.innerHTML = `${demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`}<div class="wait"></div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading'; const over = pageScreen()?.again(this.veil.querySelector<HTMLElement>('.wait')!);
+    this.veil.innerHTML = `${demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`}<div class="wait"></div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading'; const over = pageScreen()?.again(this.veil.querySelector<HTMLElement>('.wait')!, this.s.assets.waiting ? ['things'] : []);
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); this.s.drop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start; and the title's next scene, if it is being built, does not come up any more
     try { if ((await this.s.begin(demo, seed, from, past)) !== false) this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; over?.(); }

@@ -73,7 +73,7 @@ function renderer(card: Card): any {
     if (!k) (t.renderTarget ?? t).addEventListener?.('dispose', () => { known.get(t)?.destroy(); known.delete(t); }); k?.destroy();
     known.set(t, (k = card.device.createTexture({ label: `three ${t.name}`, size: [w, h], format: FORMAT[t.name] ?? 'depth32float' }) as Texture)); return { texture: k };
   }, nothing = (): void => {};
-  return { hasFeature: () => true, backend: { isWebGPUBackend: true, get }, getRenderTarget: () => null, setRenderTarget: nothing, getMRT: () => null, setMRT: nothing, setRenderObjectFunction: nothing, lighting: null, transparent: false, getClearAlpha: () => 1, setClearAlpha: nothing, render: nothing, compileAsync: async () => {}, updateFrame: nothing, info: {}, initTexture: nothing };
+  return { hasFeature: () => true, backend: { isWebGPUBackend: true, get }, getRenderTarget: () => null, setRenderTarget: nothing, getMRT: () => null, setMRT: nothing, setRenderObjectFunction: nothing, lighting: null, transparent: false, getClearAlpha: () => 1, setClearAlpha: nothing, render: nothing, compileAsync: async () => {}, updateFrame: nothing, info: {}, initTexture: nothing, initRenderTarget: nothing };
 }
 /** The real engine on such a card, in a window of 1920 x 1080. `quality: 'low'` is a weak computer, 'phone' a phone, and `small` a card with the chip of one. */
 export function engineOn(card: Card, o: { model?: keyof typeof MODELS; quality?: 'high' | 'low' | 'phone' } = {}): Engine {

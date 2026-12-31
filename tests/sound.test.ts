@@ -9,14 +9,15 @@ import { MODELS } from '../engine/src/camera/models.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { Scripts } from '../engine/src/core/script.ts';
 import { CAST, keyOf, plan, secondsOf, throatOf } from '../engine/src/sound/cast.ts';
-import { Clip } from '../engine/src/sound/clip.ts';
+import { Clip, type Heard, heard, namesIn, readEars, someEars, writeEars } from '../engine/src/sound/clip.ts';
 import { DROP, HIT, RUN, SCRAPE, STEP } from '../engine/src/sound/contacts.ts';
 import { createEngineCore } from '../engine/src/sound/engine-core.ts';
 import { Desk } from '../engine/src/sound/desk.ts';
 import { ENGINES } from '../engine/src/sound/engines.ts';
 import { handled, handling } from '../engine/src/sound/handling.ts';
 import { Sound } from '../engine/src/sound/index.ts';
-import { inRoom, LINKS, throughLink } from '../engine/src/sound/links.ts';
+import { through } from '../engine/src/sound/lines.ts';
+import { inRoom, LINKS, tape, throughLink } from '../engine/src/sound/links.ts';
 import { machineOf, MACHINES } from '../engine/src/sound/machines.ts';
 import { ENGINE_NAMES } from '../engine/src/sound/motors.ts';
 import { murmur } from '../engine/src/sound/murmur.ts';
@@ -49,6 +50,21 @@ describe('the studio', () => {
   test('plays at the right loudness, pitch and moment, and stops', () => {
     const r = rig(); r.core.mail({ buf: 1, x: tone(1000, 1), rate: 32000 }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: 32000, wait: 0.1 } }); r.step([[5, 1, 0.5, 20000, 1, 1, 0, 0]], [], 90);
     near(rms(r.L, SR * 0.3, SR * 0.9), 0.3536, 0.003, 'left'); near(rms(r.R, SR * 0.3, SR * 0.9), 0.1768, 0.002, 'right'); near(pitch(r.L, 0.3, 0.9), 1000, 0.5, 'pitch'); assert.equal(rms(r.L, 0, SR * 0.09), 0, 'silent while the sound is on its way'); assert.equal(rms(r.L, SR * 1.2, SR * 1.4), 0, 'silent afterwards');
+  });
+  test('a sound whose recording comes later begins when it is there, from its start; one that was stopped before that is never heard', () => {
+    const r = rig(), start = (id: number, buf: number): void => r.core.mail({ start: { id, buf, from: 0, to: 16000 } }); start(5, 1); start(6, 2); start(7, 2); r.step([[5, 1, 1, 20000, 1, 1, 0, 0], [6, 1, 1, 20000, 1, 1, 0, 0]], [], 30); assert.equal(rms(r.L), 0, 'there is nothing to hear yet'); r.core.mail({ stop: 6, fade: 0.1 });
+    r.core.mail({ buf: 2, x: tone(300, 0.5), rate: 32000 }); const at = r.L.length; r.step([[6, 1, 1, 20000, 1, 1, 0, 0]], [], 30); assert.equal(rms(r.L, at), 0, 'nobody wants this one any more, and the other is not placed'); r.core.mail({ buf: 1, x: tone(1000, 0.5), rate: 32000 }); const from = r.L.length; r.step([[5, 1, 1, 20000, 1, 1, 0, 0]], [], 45);
+    near(rms(r.L, from + SR * 0.05, from + SR * 0.45), 0.3536, 0.004, 'all of it, as loud as ever'); assert.ok(rms(r.L, from + SR * 0.52) < 1e-3, 'and it is over when it is over'); start(8, 3); r.core.mail({ forget: [3] }); r.core.mail({ buf: 3, x: tone(500, 0.5), rate: 32000 }); const last = r.L.length; r.step([[8, 1, 1, 20000, 1, 1, 0, 0]], [], 20); assert.equal(rms(r.L, last), 0, 'the run that wanted it is over');
+  });
+  test('a sound that is over for the game before its recording has come is heard all the same, as it was to be, and once; but not in the next world', () => {
+    const r = rig(), start = (id: number, buf: number): void => r.core.mail({ start: { id, buf, from: 0, to: 1600 } }); start(5, 1); r.step([[5, 0.2, 0.2, 20000, 1, 1, 0, 0]], [], 2); r.step([[5, 1, 0.5, 20000, 1, 1, 0, 0]]); r.step([], [], 10); assert.equal(rms(r.L), 0); r.core.mail({ buf: 1, x: tone(1000, 0.05), rate: 32000 }); const at = r.L.length; r.step([], [], 12);
+    near(rms(r.L, at + SR * 0.01, at + SR * 0.045), 0.3536, 0.01, 'as loud as it was last'); near(rms(r.R, at + SR * 0.01, at + SR * 0.045), 0.1768, 0.006, 'and on the other side'); assert.ok(rms(r.L, at + SR * 0.06) < 1e-3, 'only once'); assert.equal(r.core.shares().sounds.size, 0, 'it still lies there');
+    start(6, 2); r.step([[6, 1, 1, 20000, 1, 1, 0, 0]], [], 3); r.core.mail({ clear: true }); r.core.mail({ buf: 2, x: tone(1000, 0.05), rate: 32000 }); const next = r.L.length; r.step([], [], 12); assert.ok(rms(r.L, next) < 1e-5, 'the world it belonged to is gone');
+  });
+  test('a recording that comes more than a second late goes on where it would be by now, and one that is over is not heard: no door shuts that shut long ago', () => {
+    const r = rig(), rise = Int16Array.from({ length: 96008 }, (_, i) => (Math.sin((2 * Math.PI * (300 + (i / 32000) * 100) * i) / 32000) * 16384 * Number(i > 4 && i < 96004))), start = (id: number, buf: number, to: number, more: object = {}): void => r.core.mail({ start: { id, buf, from: 0, to, ...more } }), all = [[5, 1, 1, 20000, 1, 1, 0, 0], [6, 1, 1, 20000, 1, 1, 0, 0]]; start(5, 1, 32000); start(6, 2, 96000); r.step(all, [], 120); r.core.mail({ buf: 1, x: tone(1000, 1), rate: 32000 }); const at = r.L.length; r.step(all, [], 12); assert.ok(rms(r.L, at) < 1e-5, 'it is over');
+    r.core.mail({ buf: 2, x: rise, rate: 32000 }); const from = r.L.length; r.step([all[1]!], [], 90); assert.ok(rms(r.L, from + SR * 0.05, from + SR * 0.6) > 0.3); assert.ok(rms(r.L, from + SR * 0.9) < 1e-3, 'it ends when it was to end'); const hz = pitch(r.L, from / SR + 0.05, from / SR + 0.15); assert.ok(hz > 700, `it goes on at ${hz.toFixed(0)} Hz, and begins at 300`);
+    start(7, 3, 16000, { loop: [0, 16000] }); r.step([[7, 1, 1, 20000, 1, 1, 0, 0]], [], 200); r.core.mail({ buf: 3, x: tone(500, 0.5), rate: 32000 }); const round = r.L.length; r.step([[7, 1, 1, 20000, 1, 1, 0, 0]], [], 30); near(rms(r.L, round + SR * 0.1, round + SR * 0.45), 0.3536, 0.01, 'what goes round is heard');
   });
   test('what drives away sounds lower', () => { const r = rig(); r.core.mail({ buf: 1, x: tone(1000, 2), rate: 32000 }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: 64000 } }); r.step([[5, 1, 1, 20000, 1, 1 - 30 / 343, 0, 0]], [], 60); near(pitch(r.L, 0.3, 0.9), 912.5, 1); });
   test('loops without a click', () => { const r = rig(); r.core.mail({ buf: 1, x: tone(500, 1.2), rate: 32000 }); r.core.mail({ start: { id: 5, buf: 1, from: 3200, to: 35200, loop: [3200, 35200] } }); r.step([[5, 1, 1, 20000, 1, 1, 0, 0]], [], 200); let j = 0; for (let i = SR; i < SR * 3; i++) j = Math.max(j, Math.abs(r.L[i + 1] - r.L[i])); assert.ok(j < 0.034, `jump ${j}`); });
@@ -204,7 +220,7 @@ describe('g.sound', () => {
   function make(items: Record<string, any> = {}, more: object = {}) {
     const g: any = { scene: new THREE.Scene(), time: 0, rng: new Random(3), journal: [] as string[], log: (w: string) => g.journal.push(w), said: [] as string[] }; g.world = new World(g); const floor = new THREE.Mesh(new THREE.BoxGeometry(200, 1, 200), new THREE.MeshStandardMaterial()); floor.position.y = -0.5; g.world.add(floor, { surface: 'wood' });
     const all: Record<string, any> = { bell: { id: 'bell', kind: 'sound', data: { spl: 90, pa: 3 }, about: '' }, step_wood: { id: 'step_wood', kind: 'sound', data: { spl: 58, pa: 0.1, takes: [[0, 0.3], [0.4, 0.3]] } }, hum: { id: 'hum', kind: 'sound', data: { spl: 60, pa: 0.1, loop: [0.1, 1.1] } }, ...items }, ready = new Map<string, any>(Object.values(all).filter((i) => i.kind === 'sound').map((i) => [i.id, new Clip(i.id, i.data, noise(1.3), 32000)]));
-    g.assets = { source: { items: all }, used: new Set(), has: (id: string) => ready.has(id), get: (id: string, k: string, where: string) => { g.assets.item(id, k, where); return ready.get(id); }, item: (id: string, _k: string, where: string) => { if (!all[id]) throw new Error(`${where}: there is no "${id}"`); return all[id]; }, load: async () => undefined };
+    g.assets = { source: { items: all }, used: new Set(), has: (id: string) => ready.has(id), waits: () => false, get: (id: string, k: string, where: string) => { g.assets.item(id, k, where); return ready.get(id); }, item: (id: string, _k: string, where: string) => { if (!all[id]) throw new Error(`${where}: there is no "${id}"`); return all[id]; }, load: async () => undefined };
     g.sky = { wind: { speed: 1 }, falling: 0 }; g.player = { person: null, fear: 0, speed: 1, tired: 0 }; g.ui = { subtitle: (t: string) => g.said.push(t) }; g.cam = { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion(), holder: null }; g.engine = { view: { model: MODELS.hi8, electronics: { zoom: 1, damage: 0 } } }; g.after = () => undefined; Object.assign(g, more);
     const s = new Sound(g); g.sound = s; return { g, s, run: (secs: number, each?: (i: number) => void) => { for (let i = 0; i < Math.round(secs * 60); i++) { g.time += 1 / 60; g.engine.scripts?.step(1 / 60); s.step(1 / 60); each?.(i); } } };
   }
@@ -415,6 +431,11 @@ describe('g.sound', () => {
   test('any number of sounds is heard, and none of them breaks the others', () => {
     const { s, run } = make(); s.listen(); for (let i = 0; i < 600; i++) s.play('hum', { at: [i % 10, -3 - (i % 7)], loop: true, gain: 0.3 }); run(0.5); s.play('bell', { at: [0, -2] }); run(0.5); const t = s.heard(); assert.ok(t.curve.every((c) => Number.isFinite(c[1]))); assert.ok(t.heard.some((h) => h.what === 'bell'));
   });
+  test('the scene of a title does without a sound that is still being unpacked, and nobody hears of it; once that has come it is heard', () => {
+    const { g, s, run } = make({ thunder: { id: 'thunder', kind: 'sound', data: { spl: 90, pa: 1 } } }); const get = g.assets.get; let late = true; g.demo = true; g.assets.waits = (id: string) => id === 'thunder' && late; g.assets.get = (id: string, ...a: any[]) => { if (id === 'thunder' && late) throw new Error('still being unpacked'); return get(id, ...a); };
+    const p = s.play('thunder', { at: [0, -4] }); s.contact('step', 'wood', V(0, 0, -1), 0.5); run(0.2); assert.equal(p.done, true); assert.equal((s as any).need('thunder'), false, 'whoever can do without it asks first'); const quiet = s.level2; late = false; assert.equal((s as any).need('thunder'), true); const q = s.play('thunder', { at: [0, -4] }); run(0.2); assert.equal(q.done, false); assert.ok(s.level2 > quiet + 10, `${quiet.toFixed(0)} and ${s.level2.toFixed(0)} dB`);
+    late = true; g.demo = false; assert.throws(() => s.play('thunder', { at: [0, -4], loop: true }), /still being unpacked/, 'the world of a player is built once more then: what goes round in it would be silent for good');
+  });
   test('a broken number for rate or loudness is named where it is set, and silences nobody', () => {
     const { s, run } = make(); s.listen(); s.play('hum', { at: [0, -2], loop: true }); const b = s.play('bell', { at: [0, -2] }); for (const x of [-1, NaN]) assert.throws(() => { b.rate = x; }, /the rate is set to/); assert.throws(() => { b.gain = Infinity; }, /the gain is set to Infinity/); b.gain = -1; assert.equal(b.gain, 0); b.stop(NaN); run(0.2); assert.equal(b.done, true); run(0.5); assert.ok(s.level2 > 35, `${s.level2}`);
   });
@@ -470,5 +491,24 @@ describe('g.sound', () => {
   test('where the browser lets no sound code in, nothing piles up', async () => { const d = Object.create(Desk.prototype) as any; Object.assign(d, { context: { audioWorklet: { addModule: () => Promise.reject(new Error('blocked')) } }, waiting: [], studio: null, mute: false }); d.send({ a: 1 }); await assert.rejects(() => d.load('x', 'y')); for (let i = 0; i < 60; i++) d.send({ i }); assert.equal(d.waiting.length, 0); });
   test('mistakes explain themselves', () => {
     const { s } = make(); assert.throws(() => s.speak('Hi there', { voice: 'man_gravle' }), /man_gravel/); assert.throws(() => s.speak('', { voice: 'man' }), /what is said/); assert.throws(() => s.speak('[whisper]', { voice: 'man' }), /stage direction/); assert.throws(() => s.speak('Hi', { voice: 'man', radio: 'polcie' as any }), /police/); assert.throws(() => s.speak('Hi', { voice: 'man', interrupt: true }), /over: true/); assert.throws(() => s.speak('Hi', { voice: 'man', at: [0, 1], over: true, interrupt: true }), /commentary booth/); assert.throws(() => s.engine('truk', { position: V(0, 0, 0) }), /truck/); assert.throws(() => s.engine('truck', undefined as any), /vehicle/); assert.throws(() => s.contact('stepp' as any, 'wood', V(0, 0, 0)), /step/); assert.throws(() => s.contact('step', 'woood' as any, V(0, 0, 0)), /wood/); assert.throws(() => s.play('bell', { volume: 2 } as any), /unknown option "volume"/);
+  });
+});
+
+describe('a recording that is known by ear', () => {
+  test('is as long and as loud as when somebody unpacks it, and comes when it is asked for: once, and as long as everybody has been told', async () => {
+    const x = Float32Array.from({ length: 40000 }, (_, i) => Math.sin(i * 0.05) * Math.sin(i / 9000) * 0.7), whole = new Clip('knock', { spl: 70, pa: 0.1 }, x, 32000), known: Heard = { n: 40000, loud: whole.loud as Heard['loud'], top: whole.top, mean: whole.mean }, file = writeEars([['knock', known], ['line a', { ...known, n: 7 }], ['bell', { n: 3, loud: new Float32Array([0.1, 1e-7]), top: 0.1, mean: 0.05 }]]);
+    assert.deepEqual([...namesIn(file)], ['knock', 'line a', 'bell']); readEars(someEars(file, (id) => id !== 'line a')); assert.equal(heard('line a'), null); assert.deepEqual(heard('bell'), { n: 3, loud: new Float32Array([0.1, 1e-7]), top: 0.1, mean: 0.05 }); assert.deepEqual(heard('knock'), known, 'to the last bit');
+    for (const [keep, n] of [[false, 40000], [true, 39990], [true, 40025]] as const) { // another browser may come to a few samples more or less
+      let asked = 0; const samples = new Int16Array(n + 8).fill(5, 4, n + 4), c = new Clip('knock', { spl: 70, pa: 0.1 }, heard('knock')!, 32000, keep, async () => { asked++; return samples; }); assert.deepEqual([c.seconds, c.top, c.mean, c.at(0.3), c.samples], [whole.seconds, whole.top, whole.mean, whole.at(0.3), null]); assert.equal(asked, 0);
+      const [a, b] = await Promise.all([c.come(), c.come()]); assert.equal(asked, 1); assert.equal(a, b); assert.equal(a!.length, 40008); assert.deepEqual([a![3], a![4], a![39000], a![40007]], [0, 5, 5, 0]); assert.equal(c.samples, keep ? a : null, 'only what may still go over a radio is kept here');
+    }
+    assert.equal(new Clip('x', { spl: 1, pa: 1 }, known, 32000).come(), null, 'nobody knows where it is');
+  });
+  test('goes over a radio when it has come, and what is said of it until then is close to what comes', async () => {
+    const say = (f: number): Int16Array<ArrayBuffer> => { const s = new Int16Array(24008); for (let i = 0; i < 24000; i++) s[i + 4] = 9000 * Math.sin(i * f) * Math.sin(i / 800) ** 2; return s; }, clip = (id: string, f: number, late: boolean): Clip => { const x = tape.wave(say(f)), m = tape.measure(x, 24000, 60), i = { spl: 63, pa: 0.1 }; return late ? new Clip(id, i, { n: 24000, loud: m.loud, top: m.top, mean: m.mean }, 24000, true, async () => m.samples) : new Clip(id, i, m, 24000, true); };
+    for (const link of ['police', 'phone', 'booth'] as const) {
+      for (const f of [0.07, 0.09, 0.1, 0.12, 0.13, 0.15, 0.16]) through(clip(`over ${link} at ${f}`, f, false), link); // those who went over it before tell how loud it makes a voice: the one in the middle, for one alone may have whispered
+      const now = through(clip('there', 0.11, false), link), later = clip('on its way', 0.11, true), r = through(later, link); assert.equal(later.samples, null); assert.equal(r.samples, null); assert.equal(r.seconds, now.seconds, link); assert.ok(Math.abs(20 * Math.log10(r.top / now.top)) < 6, `${link}: ${(20 * Math.log10(r.top / now.top)).toFixed(1)} dB off`); assert.equal(through(later, link), r); const [a, b] = [(await r.come())!, now.samples!]; assert.deepEqual([a.length, a.findIndex((v, i) => v !== b[i])], [b.length, -1], `${link}: the same as if it had been there`);
+    }
   });
 });

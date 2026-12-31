@@ -28,7 +28,7 @@ export function sources(gameDir) {
 /** Every plain string on one line of a source. */
 const strings = (text) => [...text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]);
 /** The code of a file as the bundler reads it, without comments, and each text in quotes of its own on its line: longer ones are taken apart where they have blanks. What does not compile the build itself will say. */
-const apart = (text) => { try { return createRequire(import.meta.url)('esbuild').transformSync(text, { loader: 'ts', supported: { 'template-literal': false }, minifyWhitespace: true, legalComments: 'none', charset: 'utf8' }).code; } catch { return ''; } };
+const apart = (text) => { let code = read.get(text); if (code === undefined) { try { code = createRequire(import.meta.url)('esbuild').transformSync(text, { loader: 'ts', supported: { 'template-literal': false }, minifyWhitespace: true, legalComments: 'none', charset: 'utf8' }).code; } catch { code = ''; } if (read.size > 400) read.clear(); read.set(text, code); } return code; }, read = new Map(); // a build asks five times about the same files
 const CIVILIANS = ['man_blue_shirt', 'man_denim_cap', 'woman_long_hair', 'woman_cardigan', 'man_balding', 'woman_pink_blouse'];
 /** Every plain word or text in quotes that a game's sources have, read as they stand and as code. */
 export function quoted(gameDir) { const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'); return { text, words: new Set([text, bare(text), ...all.map(apart)].flatMap(strings)) }; }

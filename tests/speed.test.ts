@@ -5,7 +5,7 @@ import { test } from 'node:test';
 // No browser here: whoever starts one gets what `launches` gives.
 registerHooks({ resolve: (what, from, next) => (what === './chrome.mjs' && /tools\/lib\/speed\.mjs/.test(from.parentURL ?? '') ? { url: 'data:text/javascript,export const launch = (o) => globalThis.launches(o);', shortCircuit: true } : next(what, from)) });
 // @ts-ignore a plain module of the command line
-const { compared, low, share, speedOf, stands } = await import('../tools/lib/speed.mjs');
+const { compared, low, share, speedOf, stands, works } = await import('../tools/lib/speed.mjs');
 
 test('how low it falls is told by the slowest hundredth of the pictures, and by the slowest thousandth', () => {
   const ms = Array.from({ length: 1000 }, (_, i) => (i < 990 ? 16 : i < 999 ? 40 : 200)); assert.equal(Math.round(low(ms, 0.01)), Math.round(1000 / ((9 * 40 + 200) / 10))); assert.equal(low(ms, 0.001), 5); assert.equal(low([20], 0.01), 50, 'of a few pictures it is the slowest'); assert.ok(Number.isNaN(low([], 0.01)));
@@ -13,6 +13,9 @@ test('how low it falls is told by the slowest hundredth of the pictures, and by 
 });
 test('a refresh of the screen without a new picture counts for the one that still stands there', () => {
   assert.deepEqual(stands([[16, 1], [17, 1], [17, 0], [16, 0], [17, 1], [16, 1]]), [17, 50, 16], 'the first one began before anybody looked'); assert.deepEqual(stands([]), []);
+});
+test('what the page did in a refresh without a new picture counts for the next one: a film camera takes 24 a second, and none of them looks cheaper for it', () => {
+  assert.deepEqual(works([[16, 1, 5], [17, 1, 6], [17, 0, 2], [16, 0, 3], [17, 1, 7], [16, 1, 4]]), [5, 6, 12, 4]); assert.deepEqual(works([]), []); assert.deepEqual(works([[16, 0, 5]]), [], 'none was finished');
 });
 test('of the same page measured twice it says nothing, and of the lows nothing if the screen slept', () => {
   const at = (k: number, more: object = {}): any => ({ load: { title: 2.8 * k, again: 2 * k, play: 1 }, live: { fps: 58.6, low1: 17.5 / k, low01: 7.5 / k ** 3, longest: 133 * k ** 3, page: 7 * k }, weak: { fps: 45.2 * k, low1: 6.8 / k }, costs: { card: 11.5, could: 89 }, ...more }), said = (a: object, b: object): string => (compared(b, a) as string[]).filter((r) => /better|WORSE/.test(r)).join('\n');

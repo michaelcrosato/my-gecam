@@ -93,7 +93,7 @@ export class Pair implements Done {
   private comes(): void {
     const { a, b, duet: d } = this, down = rests; this.fixed = d.wakes !== undefined ? 'b' : down(a, d.own?.seat) ? (down(b, d.seat) ? 'both' : 'a') : down(b, d.seat) ? 'b' : null; this.stage = 'comes'; this.t = 0; this.place();
     if (this.fixed === 'b' && b.sits && !d.then && d.wakes === undefined && !this.on && this.strays(b.position.y, b.position) > 2) { // at a table, in a car: nobody can be pulled out of there, over it or through it
-      this.g.log(`${a.name} cannot ${this.name} ${b.name}, who sits at something: there is no room before the seat; ${b.name} gets up by himself`); this.done = true; a.lookAt(b); b.stop(); return; }
+      this.g.log(`${a.name} cannot ${this.name} ${b.name}, who sits at something: there is no room before the seat; ${b.name} gets up by himself`); this.done = true; for (const p of [a, b]) p.through(this, undefined); a.lookAt(b); b.stop(); return; }
     const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.outside(this.at), 0.12, undefined, this.on || this.shared ? undefined : goes === a ? this.ha : this.hb) : null; if (this.fixed === null && !this.goesToo) stays.turnTo(this.hb); /* while the other one comes */
   }
 

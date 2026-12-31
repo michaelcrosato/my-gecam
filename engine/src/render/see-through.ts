@@ -1,6 +1,7 @@
 import { AdditiveBlending, type Camera, CustomBlending, DepthTexture, FloatType, HalfFloatType, Lighting, type Material, type Mesh, NearestFilter, type Object3D, OneFactor, RenderTarget, RGBAFormat, type Scene, SrcAlphaFactor, UnsignedByteType, type WebGPURenderer, ZeroFactor } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { everywhere } from './gbuffer.ts';
+import { drawListed } from './listed.ts';
 import { wrapTexture } from './interop.ts';
 
 const { mrt, vec4, vec3, float, uniform, diffuseColor, emissive, normalWorld, roughness, packNormalToOctahedral, positionView, screenUV, texture, texture3D, log, max, clamp } = TSL as any;
@@ -52,24 +53,25 @@ export class SeeThrough {
     r.setRenderTarget(target); r.setMRT(out); r.lighting = common.noLights; scene.background = null; camera.layers.set(layer); r.setClearAlpha(0); r.depth = target.depthBuffer; // compiling goes by the last, drawing by the target
     try { return fn(r); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; scene.background = old[3]; camera.layers.mask = old[4]; r.setClearAlpha(old[5]); r.depth = old[6]; }
   }
-  private draw(scene: Scene, camera: Camera, layer: number): void { this.within(scene, camera, layer, (r) => r.render(scene, camera)); }
+  private draw(scene: Scene, camera: Camera, layer: number, list: readonly Mesh[] | null): void { this.within(scene, camera, layer, (r) => drawListed(r, scene, list, () => r.render(scene, camera))); }
   /** Compiles what will be drawn here, so that the first picture need not wait for it: of all there is, or only `of` this. Both are gathered at once: what is shown for that may be hidden again right after the call. */
   async compile(scene: Scene, camera: Camera, of: Object3D = scene): Promise<void> { await Promise.all([LAYER.glass, LAYER.haze].map((layer) => everywhere(of, () => this.within(scene, camera, layer, (r) => r.compileAsync(of, camera, scene))))); }
   /** The same panes for a picture of another size; what lies behind them is told by another texture then. */
-  resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.wraps.get(this.motion)?.dispose(); this.wraps.delete(this.motion); this.motion = motion; this.dirty = true; }
+  resize(w: number, h: number, motion: GPUTexture): void { for (const t of [this.glass, this.haze]) { t.setSize(w, h); this.renderer.initRenderTarget(t); } /* at once: see GBuffer.resize */ this.wraps.get(this.motion)?.dispose(); this.wraps.delete(this.motion); this.motion = motion; this.dirty = true; }
   dispose(): void { this.glass.dispose(); this.haze.dispose(); for (const w of this.wraps.values()) w.dispose(); this.wraps.clear(); }
   private motion: GPUTexture;
   private air: GPUTexture;
   private wraps = new Map<GPUTexture, any>();
   private wrapped(t: GPUTexture): any { let w = this.wraps.get(t); if (!w) this.wraps.set(t, (w = wrapTexture(t))); return w; }
-  render(scene: Scene, camera: Camera, list: readonly Mesh[], exposed: number, air: GPUTexture): { glass: boolean; haze: boolean } {
+  /** `whole`: some of it may be hidden for this camera, so three.js has to look for itself. */
+  render(scene: Scene, camera: Camera, list: readonly Mesh[], exposed: number, air: GPUTexture, whole = true): { glass: boolean; haze: boolean } {
     exposure.value = exposed;
     this.air = air;
     let glass = false, haze = false;
     for (const o of list) if (o.layers.mask === 1 << LAYER.glass) glass = true;
     haze = smoky(list);
-    if (glass) this.draw(scene, camera, LAYER.glass);
-    if (haze || this.dirty) this.draw(scene, camera, LAYER.haze);
+    if (glass) this.draw(scene, camera, LAYER.glass, whole ? null : list);
+    if (haze || this.dirty) this.draw(scene, camera, LAYER.haze, whole ? null : list);
     this.dirty = haze;
     return { glass, haze };
   }
