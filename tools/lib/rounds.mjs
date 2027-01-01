@@ -108,7 +108,7 @@ const unfair = (r, beside = false) => (beside || busy()) && ((!r.pass && r.check
 const crowded = (r, others) => others > 0 && r.checks.some((c) => !c.pass && /OUT_OF_DEVICE_MEMORY|OutOfMemoryError/.test(c.detail ?? ''));
 
 /** So many rounds at once at most. Each copy of the game draws sixty pictures a second, and the harness judges nobody who gets less than twenty. */
-const ROUNDS = 3;
+const ROUNDS = 3, /** A page larger than this, letters, takes a gigabyte and a half for every copy: its rounds come one after the other, or the computer runs out of memory. */ LARGE = 6e7;
 /** The command. */
 export async function hub(c) {
   const dir = c.gameDir(), file = finishedPage(dir), { flags } = c, { width, height } = c.size(), size = width && { width, height }; if (!file) c.oops(`${c.rel(dir)} has no finished page yet`, `./gecam package ${c.rel(dir)}, then this again`);
@@ -134,7 +134,7 @@ export async function hub(c) {
   const free = await takeSlot(); let browser;
   try {
     browser = await start(); if (!browser.gpu.hardware && !flags.soft) say(`(${browser.gpu.summary})`); if (!browser.gpu.hardware && !blind) { blind = true; say('(without a graphics card the rounds are played without pictures, as with --blind)'); }
-    const helpers = [...Array(Math.max(0, Math.min(ROUNDS, todo.length) - 1))].map(() => more().catch((e) => { broke ??= e; })), alone = one && !(flags.failed && failed.has('own')) ? null : onItsOwn(browser, server.url, { blind }).then((own) => { now_.own = !own.length; if (own.length) { bad++; say(`FAIL  on its own, without 52in1\n${own.map((x) => `      - ${x}`).join('\n')}`); } else say('ok    on its own, without 52in1'); });
+    const helpers = [...Array(Math.max(0, Math.min(html.length > LARGE ? 1 : ROUNDS, todo.length) - 1))].map(() => more().catch((e) => { broke ??= e; })), alone = one && !(flags.failed && failed.has('own')) ? null : onItsOwn(browser, server.url, { blind }).then((own) => { now_.own = !own.length; if (own.length) { bad++; say(`FAIL  on its own, without 52in1\n${own.map((x) => `      - ${x}`).join('\n')}`); } else say('ok    on its own, without 52in1'); });
     await alone; await lane(browser, () => true); first(false); await Promise.all(helpers); if (broke) throw broke;
     for (const run of again.splice(0)) {
       // Waits for a calmer minute and plays it again, twice at most, and four times if the card was full; a game that is too slow by itself stays too slow.
