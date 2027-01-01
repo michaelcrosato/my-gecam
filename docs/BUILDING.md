@@ -31,7 +31,7 @@ node tools/gecam.mjs film tests/labs/<part> --from 2 --to 6   # a strip of frame
 node tools/gecam.mjs play tests/labs/<part> --seconds 60      # the autopilot plays; errors, timings and events
 ```
 
-All tests: `./gecam test` (with a graphics card), `./gecam test --soft` (without). `--part 2/6` runs a sixth of them, as GitHub does; the parts are cut by
+All tests: `./gecam test` (with a graphics card), `./gecam test --soft` (without). `--part 2/8` runs an eighth of them, as GitHub does; the parts are cut by
 `tests/times.json`, seconds per file without a card, which `GC_TIMES=$PWD/tests/times.json ./gecam test --soft` writes anew. A change to the light or the
 camera shows in games that were made before it: play a few of them again (`gecam play`) and look, before and after.
 
