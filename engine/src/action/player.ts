@@ -1,4 +1,4 @@
-import { Box3, Object3D, Vector3 } from 'three/webgpu';
+import { BackSide, Box3, Matrix4, type Mesh, Object3D, Ray, Vector3 } from 'three/webgpu';
 import { type Holder, Operator } from '../camera/holders.ts';
 import type { Cam } from '../camera/index.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
@@ -22,7 +22,15 @@ const SWING = 3;
 const around = (d: number) => (((d % 360) + 540) % 360) - 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 /** Has it a door that is heard? Not so a golf cart, an open jeep and whatever one straddles. */
-const shuts = (v: Vehicle): boolean => { const q = v as unknown as { data?: { doors?: { gaps?: unknown } }; spec?: { bike?: boolean } }; return !q.data?.doors?.gaps && !q.spec?.bike; };
+/** A boat: at its wheel one stands on the deck, one takes it and lets go of it at any speed, and has no door to shut. */
+const STANDS = new Vector3(), DOWN = new Vector3(0, -1, 0);
+/** What he asks of a boat beside him, and of water he swims in. */
+interface Rail { readonly gone: boolean; readonly object: Object3D; readonly heading: number; readonly deck: number; holds(p: Vector3): boolean; over(p: Vector3): { to: Vector3; rail: Vector3; aboard: boolean } | null; /** Its side holds whoever only walks. */ keeps?(p: Vector3, v: Vector3, stands: boolean): void }
+export interface Pool { /** Metres of water where no floor has been built. */ readonly depth?: number; covers(x: number, z: number): boolean; swims(who: { readonly position: Vector3 }): boolean; height(x: number, z: number): number; wet(p: Vector3): boolean }
+/** A part of that vehicle, or somebody who rides in it. */
+const partOf = (w: any, v: Object3D): boolean => { if (w.riding) return w.riding === v; for (let o: Object3D | null = w.isObject3D ? w : w.object ?? null; o; o = o.parent) if (o === v) return true; return false; };
+const afloat = (v: Vehicle | null): v is Vehicle & { readonly helm: Vector3 } => !!v && 'helm' in v;
+const shuts = (v: Vehicle): boolean => { if (afloat(v)) return false; const q = v as unknown as { data?: { doors?: { gaps?: unknown } }; spec?: { bike?: boolean } }; return !q.data?.doors?.gaps && !q.spec?.bike; };
 /** Something to use. There is one list for everybody who plays; how far each has got with it is in his own hands. */
 export interface Usable { what: Object3D | Person | Vector3; label: string; use: (who: PlayerPart) => void; reach: number; hold: number; when: ((who: PlayerPart) => boolean) | null; weak: boolean; gaze: number; for: PlayerPart | null }
 /** Where something to use is, in the world. Null once it has been taken away: a thing, a person, a car or an aircraft, a door handle or a hand of one of them, somebody who has left. */
@@ -30,10 +38,19 @@ function placeOf(w: any, out: Vector3, scene: Object3D): Vector3 | null {
   if (w instanceof Vector3) return out.copy(w); if (w.gone) return null; let o = (w.isObject3D ? w : w.object ?? null) as Object3D | null;
   if (o) { while (o.parent) o = o.parent; if (o !== scene) return null; } return w.isObject3D ? w.getWorldPosition(out) : out.copy(w.position);
 }
+const sight = new Ray(), toLeaf = new Matrix4(), leafBox = new Box3();
+/**
+ * Where a line of sight meets the leaf of a cupboard, a drawer, a big door, wherever it stands now; null if it goes past it. `level`: whoever stands right before a chest of drawers looks over it, and has it before him all
+ * the same: the same line as high as the middle of the leaf.
+ */
+function meets(leaf: { object: Object3D; face: Box3 }, eye: Vector3, look: Vector3, out: Vector3, level = false): Vector3 | null {
+  const o = leaf.object; o.updateWorldMatrix(true, false); leafBox.copy(leaf.face); sight.set(eye, look); if (level) { sight.origin.y = leafBox.getCenter(out).applyMatrix4(o.matrixWorld).y; leafBox.expandByScalar(0.1); } // as broad as he is
+  return sight.applyMatrix4(toLeaf.copy(o.matrixWorld).invert()).intersectBox(leafBox, out)?.applyMatrix4(o.matrixWorld) ?? null;
+}
 /** How long he has held the button there, whether a wall is between, when that was looked up, and how far to either side of its middle it reaches. */
 interface Grip { held: number; free?: boolean; asked?: number; near?: boolean; half?: number }
 /** A vehicle one may take: its door, and what the way out is called. */
-interface Boarding { v: Vehicle; door: { remove(): void }; out: string; views: readonly any[] | null; gears: 'automatic' | 'manual' }
+interface Boarding { v: Vehicle; door: { remove(): void }; /** What the way out is called; null: nobody offers it. */ out: string | null; views: readonly any[] | null; gears: 'automatic' | 'manual' }
 /** How he held the camera before he got into one, and the camera of whoever else filmed that. */
 interface Before { how: HoldId; film: object | null }
 /** What a library person offers when the player wears its body (see people/). */
@@ -89,7 +106,7 @@ export class Player implements PlayerPart {
   /** What the game has said about jumping; null: nothing. Then keys and pads can, and a phone has no button for it. */
   leaps: boolean | null = null;
   private o = { speed: 1.75, run: 4.6, jump: true, stamina: 14, health: 100, mercy: 0, heals: 0, hits: 0 };
-  private feet = { position: this.position, velocity: this.velocity, radius: 0.27, height: 1.78 };
+  private feet: { position: Vector3; velocity: Vector3; radius: number; height: number; lift?: number } = { position: this.position, velocity: this.velocity, radius: 0.27, height: 1.78 };
   private left = false;
   /** One list for all who play. */
   private readonly uses: { list: Usable[]; boarding: Map<Vehicle, Boarding> };
@@ -150,6 +167,7 @@ export class Player implements PlayerPart {
     for (const k of ['mercy', 'heals']) if (v[k] < 0) fail('player.walk', `"${k}" is ${v[k]}`, 'give seconds, or 0 for none.');
     if (v.sleeves !== undefined) sleevesOf(v.sleeves, 'player.walk');
     if ((v.sleeves !== undefined || v.gloves) && dressed) fail('player.walk', 'sleeves and gloves are for a player without a body', 'leave them out: a body comes in its own clothes. Choose another with ./gecam find <words> --kind person.');
+    if (v.health !== undefined && this.who && this.who.out !== null) (this.g as any).root.back(this); // he was out, and gets another life
     if (v.hits !== undefined && !Number.isInteger(v.hits)) fail('player.walk', `"hits" is ${v.hits}`, 'give a whole number: 2 = the second bullet is the last.');
     if (v.jump !== undefined) this.leaps = v.jump;
     for (const k of ['speed', 'run', 'jump', 'stamina', 'health', 'mercy', 'heals', 'hits'] as const) if (v[k] !== undefined) (o as any)[k] = v[k];
@@ -157,13 +175,15 @@ export class Player implements PlayerPart {
     o.run = Math.max(o.run, o.speed); if (v.health !== undefined || !this.started) this.health = o.health;
     if ((v.sleeves ?? this.wear.sleeves) !== this.wear.sleeves || (v.gloves ?? this.wear.gloves) !== this.wear.gloves) this.wear = { sleeves: v.sleeves ?? this.wear.sleeves, gloves: v.gloves ?? this.wear.gloves };
     if (this.several && v.name) this.who!.called(v.name);
-    this.mode = 'walk'; this.sit(null); this.vehicle = null; this.started = true; this.hands('foot');
+    const left = this.vehicle, his = !!left && (this.g.cam as any).holder?.on === left.mount('driver');
+    this.lets(null); this.mode = 'walk'; this.sit(null); this.vehicle = null; this.started = true; this.hands('foot'); this.tether = null;
     this.warp(v.at, v.facing);
     const was = this.person as { id: string; name: string; voice: string } | null, same = v.as !== undefined && was?.id === v.as; // the same body put somewhere else keeps its name and voice as well
     if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: v.name ?? (same ? was!.name : this.several ? this.name : 'you'), voice: v.voice ?? (same ? was!.voice : undefined) }); this.bare = false; }
     else if (was) { was.name = v.name ?? was.name; was.voice = v.voice ?? was.voice; } else if (v.name !== undefined || v.voice !== undefined) fail('player.walk', 'a name and a voice belong to a body', "give him one: g.player.walk({ as: 'man_checked_shirt', name: 'Dale', voice: 'man_gravel' }).");
     if (this.several) this.together(opts);
     if (!(this.g.cam as any).holder) if (this.outside) this.g.cam.film((this.shares ? this.g.players : this) as unknown as Target[], { style: 'documentary' }); else this.g.cam.held(this.person ? 'chest' : 'hand');
+    else if (his) { const cam = this.g.cam as any, how = this.before.get(left!)?.how ?? (this.person ? 'chest' : 'hand'); cam.cut(() => cam.held(how)); } // he has looked out of its window: now he holds it in his hand again
   }
   /** Which figure of a list is his. On a screen everybody shares nobody can do without one: then it is one of those the game has anyway. */
   private figureOf(as: unknown): string | undefined {
@@ -175,9 +195,11 @@ export class Player implements PlayerPart {
     const all = (this.g.people as unknown as { ordinary(): string[] }).ordinary(); if (!all.length) fail('player.walk', `${this.name} needs a body, because others see him`, "name one for each player: g.player.walk({ as: ['man_denim_jacket', 'woman_brown_jacket'] }).");
     return all[(this.n - 1) % all.length]!;
   }
+  /** Whoever has no body of his own gets a figure for the others; in a car he had none. */
+  private stands({ x, y, z }: Vector3): void { if (this.several && !this.told && !this.person && !this.double) this.double = this.g.people.add(this.stranger(), { at: [x, y, z], facing: this.heading, name: this.name }); }
   /** Among several: whoever has no body of his own gets a figure for the others, and the first one brings along everybody who has not been put anywhere yet. */
   private together(opts: NonNullable<Parameters<PlayerPart['walk']>[0]>): void {
-    if (this.told) return; const g = this.g, all = playersOf(g); if (this.person) { this.double?.remove(); this.double = null; } else if (!this.double) { this.double = g.people.add(this.stranger(), { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: this.name }); }
+    if (this.told) return; const g = this.g, all = playersOf(g); if (this.person) { this.double?.remove(); this.double = null; } else this.stands(this.position);
     if (this.n > 1) return; const { name, voice, ...rest } = opts, taken = (x: number, y: number, z: number): boolean => all.some((p) => p.started && Math.hypot(p.position.x - x, p.position.z - z) < 0.75 && Math.abs(p.position.y - y) < 1.5) || (g.people.all as readonly Person[]).some((p) => Math.hypot(p.position.x - x, p.position.z - z) < 0.55 && Math.abs(p.position.y - y) < 1.5);
     for (const p of g.players as readonly Player[]) if (!p.started && !p.vehicle) { const at = beside(g, g.world as World, this.position, this.heading, taken); (g as any).as(p, () => p.walk({ ...rest, at: [at.x, at.y, at.z], facing: this.heading })); }
   }
@@ -185,14 +207,14 @@ export class Player implements PlayerPart {
     if (!car?.controls) fail('player.drive', 'that is not a vehicle', "pass what g.vehicles.add('sedan_us', { at: [0, 0] }) returned.");
     this.manual = options('player.drive', opts, { gears: ['automatic|manual', 'automatic'] }).gears === 'manual';
     this.need(['steer', 'throttle', 'brake'], 'player.drive', ['drive']); this.vacant(car, 'player.drive');
-    car.driver = null; this.vehicle = car; this.mode = 'drive'; this.sit(car); this.hands('car'); if (this.manual && !this.g.auto) car.controls.gear = Math.max(1, car.gear); // or it would shift by itself until he has done so once; a bot that knows no lever may leave it to the car
-    if (!(this.g.cam as any).holder) this.seat(car);
+    this.lets(car); car.driver = null; if (afloat(car)) (car as unknown as { parked: boolean }).parked = false; /* whoever takes the wheel has started it */ this.crossing = null; /* in the middle of a climb: that is over, or he would hang at that rail and steer nothing */ this.vehicle = car; this.mode = 'drive'; this.sit(car); this.hands('car'); if (this.manual && !this.g.auto) car.controls.gear = Math.max(1, car.gear); // or it would shift by itself until he has done so once; a bot that knows no lever may leave it to the car
+    this.turns(car);
   }
   fly(plane: Vehicle): void {
     if (!plane?.controls) fail('player.fly', 'that is not an aircraft', "pass what g.vehicles.add('bush_plane', { at: [0, 0] }) returned.");
     this.need(['stick', 'throttle', 'rudder'], 'player.fly', ['fly']); this.vacant(plane, 'player.fly');
-    plane.driver = null; this.vehicle = plane; this.mode = 'fly'; this.lever = null; this.fits = fittings(plane); this.sit(plane); this.hands('plane');
-    if (!(this.g.cam as any).holder) this.seat(plane);
+    this.lets(plane); plane.driver = null; this.crossing = null; this.vehicle = plane; this.mode = 'fly'; this.lever = null; this.fits = fittings(plane); this.sit(plane); this.hands('plane');
+    this.turns(plane);
   }
   /** Two at one wheel both steer: whoever plays besides the first needs a vehicle of his own. */
   private vacant(v: Vehicle, where: string): void { const by = driverOf(this.g, v); if (by && by !== this) fail(where, `${by.name} drives it already`, 'give each player one of his own: g.players.forEach((p, i) => p.drive(cars[i])).'); }
@@ -206,10 +228,13 @@ export class Player implements PlayerPart {
   }
   /** In a game with two sets of controls the hands change over with the body. What is held down at that moment means nothing in the other set. */
   private hands(mode: Mode): void { this.stood = 0; if (this.sets.length > 1) { this.g.input.setMode(mode); this.crouching = false; } }
+  /** From the wheel of a boat, on foot or straight into something else: his hands come off it, and its engine idles. */
+  private lets(next: Vehicle | null): void { if (afloat(this.vehicle) && this.vehicle !== next) (this.vehicle as unknown as { leave(): void }).leave(); }
   /** A body of his own goes along into the seat, and out of it. */
   private sit(v: Vehicle | null): void {
+    const p = this.person as (Person & { riding: Object3D | null }) | null, me = this.figure; if (!v && me && afloat(this.vehicle)) me.object.visible = true; if (afloat(v)) { if (p?.riding) void (p as any).ride(null); this.stands(v.helm); return; } // he stands at the wheel of a boat (`helms`), and everybody sees him there
     if (v && this.double && !this.told) { this.double.remove(); this.double = null; } // in a car the others see whoever comes with it at the wheel
-    const p = this.person as (Person & { riding: Object3D | null }) | null; if (!p || (v && !p.alive)) return;
+    if (!p || (v && !p.alive)) return;
     if (v) { // first to the car, then into it: a cameraman who comes in the same moment begins where the body is
       (p as unknown as Puppet).drive?.({ position: v.position, heading: v.heading, pitch: 0, velocity: v.velocity, crouch: 0, grounded: true, aiming: false }, 1 / 60); (p as any).ride(v, 'driver');
     } else if (p.riding) { (p as any).ride(null); p.object.visible = true; }
@@ -218,27 +243,35 @@ export class Player implements PlayerPart {
   private before = new Map<Vehicle, Before>();
   /** Seconds the vehicle has stood, and whether the way out is on offer. */
   private stood = 0;
+  /** Seconds for which the way out comes first, since he has used something from the seat: or whoever has something at hand there that can be used again and again would never get out. */
+  private outFirst = 0;
   /** He has pulled the handbrake because he cannot drive. */
   private parks = false;
   private leaving: string | null = null;
-  boards(v: Vehicle, opts: { in?: string; out?: string; when?: () => boolean; views?: readonly any[]; gears?: 'automatic' | 'manual' } = {}): { remove(): void } {
+  boards(v: Vehicle, opts: { in?: string; out?: string | null; when?: () => boolean; views?: readonly any[]; gears?: 'automatic' | 'manual' } = {}): { remove(): void } {
+    for (const [q, old] of this.boarding) if ((q as unknown as { gone?: boolean }).gone) { old.door.remove(); this.boarding.delete(q); this.before.delete(q); } /* of those that have been taken away since nothing stays behind */
     if (!v?.controls) fail('player.boards', 'that is not a vehicle', "pass what g.vehicles.add('police_us', { at: [6, 20] }) returned.");
-    const o = options('player.boards', opts, { in: ['string', 'Get in'], out: ['string', 'Get out'], when: 'function?', views: 'array?', gears: ['automatic|manual', 'automatic'] }), plane = 'flight' in v;
+    const o = options('player.boards', opts.out === null ? { ...opts, out: undefined } : opts, { in: ['string', afloat(v) ? 'Take the wheel' : 'Get in'], out: ['string', afloat(v) ? 'Let go of the wheel' : 'Get out'], when: 'function?', views: 'array?', gears: ['automatic|manual', 'automatic'] }), plane = 'flight' in v;
     this.need(['move', 'look', 'interact'], 'player.boards', FEET); this.need(plane ? ['stick', 'throttle', 'rudder'] : ['steer', 'throttle', 'brake'], 'player.boards', [plane ? 'fly' : 'drive']);
     const taken = (): boolean => { const by = driverOf(this.g, v); return !!by && by.alive && !by.out; }; // whoever is dead or out keeps nobody from it
-    const free = (who: PlayerPart): boolean => !who.vehicle && !(v as any).gone && !v.driver && !taken() && !v.wrecked && Math.abs(v.speed) < 1.2 && (!o.when || !!o.when()), had = this.boarding.get(v); had?.door.remove(); // called again: other words for the same door
-    const b: Boarding = { v, door: this.usable(v.mount('driver'), { label: o.in, reach: 2.4, use: (who) => (who as Player).enter(b), when: free }), out: o.out, views: o.views ?? null, gears: o.gears }; this.boarding.set(v, b); tells(this.g, 'boards', v, { out: b.out, views: b.views, gears: b.gears });
+    const free = (who: PlayerPart): boolean => !who.vehicle && !(v as any).gone && !v.driver && !taken() && !(v as { skipper?: Person | null }).skipper && !v.wrecked && (afloat(v) || Math.abs(v.speed) < 1.2) && (!o.when || !!o.when()), had = this.boarding.get(v); had?.door.remove(); // called again: other words for the same door
+    const b: Boarding = { v, door: this.usable(v.mount('driver'), { label: o.in, reach: 2.4, use: (who) => (who as Player).enter(b), when: free }), out: opts.out === null ? null : o.out, views: o.views ?? null, gears: o.gears }; this.boarding.set(v, b); tells(this.g, 'boards', v, { out: b.out, views: b.views, gears: b.gears });
     if (b.views && this.vehicle === v && this.own(v)) this.seat(v); // he sits in it already
     return { remove: () => { b.door.remove(); if (this.boarding.get(v) === b) { this.boarding.delete(v); tells(this.g, 'boards', v, null); } } };
   }
   /** The copy that decides has opened this vehicle to whoever plays, or closed it: the way out of it. The door itself has come as a thing to use. @internal */
-  opened(v: Vehicle, o: { readonly out: string; readonly views: readonly any[] | null; readonly gears: 'automatic' | 'manual' } | null): void {
-    if (!o) { this.boarding.delete(v); return; } this.boarding.set(v, { v, door: { remove() {} }, out: `${o.out}`, views: Array.isArray(o.views) ? o.views : null, gears: o.gears === 'manual' ? 'manual' : 'automatic' }); if (o.views && this.vehicle === v && this.own(v)) this.seat(v);
+  opened(v: Vehicle, o: { readonly out: string | null; readonly views: readonly any[] | null; readonly gears: 'automatic' | 'manual' } | null): void {
+    if (!o) { this.boarding.delete(v); return; } this.boarding.set(v, { v, door: { remove() {} }, out: o.out === null ? null : `${o.out}`, views: Array.isArray(o.views) ? o.views : null, gears: o.gears === 'manual' ? 'manual' : 'automatic' }); if (o.views && this.vehicle === v && this.own(v)) this.seat(v);
   }
+  /** Put into a seat by the game: the camera he has held while he walked goes along, as when he gets in himself; a cameraman goes on filming. */
+  private turns(v: Vehicle): void { const cam = this.g.cam as any, h = cam.holder; this.pitch = 0; if (!h) this.seat(v); else if (this.carries(h) || h === this.seats) cam.cut(() => this.seat(v)); }
+  /** The camera he has got with his last seat: from one into another it goes along as well. */
+  private seats: unknown = null;
   /** What he sees from the seat: his own eyes, or the views the game has named for the camera button. */
   private seat(v: Vehicle): void {
     const cam = this.g.cam, views = this.boarding.get(v)?.views; if (views) cam.views(v, views); else if (!this.outside) cam.mount(v, 'driver');
     else cam.helicopter((this.shares ? this.g.players : v) as unknown as Target[], 'flight' in v ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); // who shares a picture sees his car from outside, together with the others
+    this.seats = (cam as any).holder;
   }
   /** Into the seat. A camera of his own changes over with a cut; whoever else films goes on filming. Somebody who sits there dead, or is out, is pulled out of it, to where he who wants it has stood. */
   private enter(b: Boarding): void {
@@ -264,6 +297,7 @@ export class Player implements PlayerPart {
   }
   /** Free ground next to a vehicle where somebody can stand: the driver's side first, the other one, behind, in front. Never on the far side of a wall. */
   exit(v: Vehicle): Vector3 | null {
+    if (afloat(v)) return v.helm;
     const W = this.g.world, seat = v.mount('driver').getWorldPosition(new Vector3()), h = v.heading * RAD, c = Math.cos(h), s = Math.sin(h), off = (seat.x - v.position.x) * c + (seat.z - v.position.z) * s, side = off > 0.05 ? 1 : -1, low = v.position.y, people = ((this.g as any).made?.get('people')?.all ?? []) as readonly Person[];
     const at = new Vector3(), d = new Vector3(), hit = (from: Vector3, x: number, y: number, z: number, far: number, ignore?: unknown[]): boolean => !!W.ray(from, d.set(x, y, z), far, { people: false, ignore });
     for (const [x, z] of [[1.25, 0], [1.6, 0.7], [1.3, 1.3], [-1.25, 0], [-1.6, 0.7], [2.2, 0], [-2.2, 0], [2.9, 1], [-2.9, 1], [0, 3.3], [1.4, 3.6], [0, -3.6], [-1.4, 3.6]]) {
@@ -273,13 +307,19 @@ export class Player implements PlayerPart {
       at.copy(seat); const far = at.distanceTo(p.clone().setY(p.y + 1.1)); if (hit(at, p.x - seat.x, p.y + 1.1 - seat.y, p.z - seat.z, far, [v, v.object])) continue;
       if ((W as unknown as { roomy(p: Vector3): boolean }).roomy(p)) return p;
     }
+    // In deep water: out of the window on his side, and up to the air; on the other side, behind it or before it where a quay is in the way.
+    const seas = (((this.g as any).root ?? this.g).seas ?? []) as Iterable<Pool>, long = ((v as unknown as { half?: readonly number[] }).half?.[2] ?? 2.6) + 0.8, other = 1.35 + 2 * Math.abs(off), { x: X, z: Z } = v.position;
+    for (const sea of seas) for (const [x, z] of [[seat.x + c * side * 1.35, seat.z + s * side * 1.35], [seat.x - c * side * other, seat.z - s * side * other], [X - s * long, Z + c * long], [X + s * long, Z - c * long]] as const) {
+      if (!sea.covers(x, z)) continue; const y = sea.height(x, z), g = W.ground(x, z, y) as { y: number; none?: true }; if (y <= seat.y - 0.9 || (!g.none && y - g.y <= 1.4)) continue;
+      const up = y - 0.25 - seat.y; if (!hit(at.copy(seat), x - seat.x, up, z - seat.z, Math.hypot(x - seat.x, up, z - seat.z) + 0.35, [v, v.object])) return new Vector3(x, y - 1.45, z);
+    }
     return null;
   }
   /** At the wheel, once it stands: "Get out". A press that came just before it stood counts. A car may lie on its roof for that, an aircraft has to be down. */
-  private wayOut(b: Boarding, key: string, dt: number): void {
-    const i = this.g.input as any, v = b.v as any, still = Math.abs(v.speed) < 1.2 && (v.onGround !== false || (!('flight' in v) && v.velocity.lengthSq() < 1)); this.stood = still ? this.stood + dt : 0; if (!still) return;
-    if (this.stood > 0.7 && !(i.value('throttle') > 0.1 && this.mode === 'drive')) { this.leaving = b.out; (this.g.ui as any).offer?.(key, b.out); }
-    if (!i.consume(key, 0.25)) return; if ((this.g as any).follows) { this.link!.ask('leave', this.n); return; }
+  private wayOut(b: Boarding, key: string, tapped = false): void {
+    const i = this.g.input as any; if (!this.stood || b.out === null) return;
+    if (this.stood > 0.7 && !tapped && !(i.value('throttle') > 0.1 && this.mode === 'drive')) { this.leaving = b.out; (this.g.ui as any).offer?.(key, b.out); }
+    if (!i.consume(key, tapped ? 1 : 0.25)) return; if ((this.g as any).follows) { this.link!.ask('leave', this.n); return; }
     if (this.alight(b)) { this.g.log(`used: ${b.out}`); i.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); } else { this.g.log('no room to get out here'); (this.g.ui as any).tell?.('No room to get out here'); }
   }
 
@@ -287,12 +327,21 @@ export class Player implements PlayerPart {
   warp(at: Place, facing?: Facing): void {
     const to = this.g.world.point(at), near = (x: number, y: number, z: number): boolean => ((this.g as any).made?.get('people')?.all as readonly Person[] | undefined ?? []).some((p) => p !== this.figure && Math.hypot(p.position.x - x, p.position.z - z) < 0.6 && Math.abs(p.position.y - y) < 1);
     this.put(Array.isArray(at) && at.length === 2 ? footing(this.g, this.g.world as World, to, near) : to, facing); // [x, z] is the ground, not the roof of the car that is parked there
-    this.warps.add([this.position.x, this.position.y, this.position.z, this.heading]);
+    this.warps.add(this.aboard([this.position.x, this.position.y, this.position.z], this.heading));
   }
+  /** Places and a heading as other copies are told them: on the deck of a boat in the boat's own space, and its number as the last of them. By the time they hear of it it has gone on, and whoever was put on a fast one lay in the water behind it. */
+  private aboard(places: readonly number[], h: number): number[] {
+    const b = this.boats.find((q) => !q.gone && q.deck && q.holds(from.fromArray(places))), mm = (x: number): number => Math.round(x * 1000) / 1000; if (!b) return [...places, h, 0]; const o: number[] = []; for (let k = 0; k < places.length; k += 3) b.object.worldToLocal(from.fromArray(places, k)).toArray(o, k); return [...o.map(mm), mm(h - b.heading), b.deck];
+  }
+  /** Back from there; null: that boat is gone, and with it the place. */
+  private ashore(s: readonly number[]): number[] | null {
+    const n = s.at(-1)!, o = s.slice(0, -1), b = n ? this.boats.find((q) => q.deck === n) : null; if (!n) return o; if (!b) return null; for (let k = 0; k + 3 < o.length; k += 3) b.object.localToWorld(from.fromArray(o, k)).toArray(o, k); o[o.length - 1]! += b.heading; return o;
+  }
+  private get boats(): readonly Rail[] { return (this.g as any).made?.get('vehicles')?.boats ?? []; }
   /** How often he has been put somewhere: what is worn on the body, a lens on the chest, goes along at once. @internal */
   puts = 0;
   private put(at: Vector3 | [number, number, number], facing?: Facing): void {
-    this.puts++;
+    this.puts++; this.crossing = null; // on his way over a rail no longer
     if (Array.isArray(at)) this.position.set(...at); else this.position.copy(at);
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);
@@ -387,15 +436,15 @@ export class Player implements PlayerPart {
   /** What his hands have begun, one after the other (`DEEDS` in weapons.ts). @internal */
   readonly did = new Tally<string>();
   /** What he alone decides and changes seldom: what is in his hands; and how far he has got with something that is to be held down, for those who watch him do it. */
-  facts() { const c = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number; spare: number } | null | undefined, u = this.focus, far = u && u.hold > 0 ? Math.round((this.grip(u).held / u.hold) * 10) / 10 : 0; return { holds: far > 0 ? ([this.things!.of(u!), far] as const) : null, hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50, did: this.did.facts() }; }
+  facts() { const c = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number; spare: number } | null | undefined, u = this.focus, far = u && u.hold > 0 ? Math.round((this.grip(u).held / u.hold) * 10) / 10 : 0; return { holds: far > 0 ? ([this.things!.of(u!), far] as const) : null, hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50, did: this.did.facts(), eyes: (this.g.cam as unknown as { steered?: readonly [number, number, number] | null }).steered ?? null }; }
   /** What his page says of that, as far as it can be so. @internal */
-  credible(f: any): ReturnType<Player['facts']> { const h = f?.hand, was = this.heardOf; return { hand: Array.isArray(h) && typeof h[0] === 'string' ? [h[0].slice(0, 60), whole(h[1], 0, 9999), whole(h[2], 0, 9999)] : null, battery: within(f?.battery, 0, 1, was?.battery ?? 1), holds: Array.isArray(f?.holds) ? [whole(f.holds[0], 0, 1e6), within(f.holds[1], 0, 0.95, 0)] : null, did: Array.isArray(f?.did) && Array.isArray(f.did[1]) ? [whole(f.did[0], 0, 1e6), f.did[1].filter((x: unknown) => (DEEDS as readonly unknown[]).includes(x)).slice(-4)] : was?.did ?? [0, []] }; }
+  credible(f: any): ReturnType<Player['facts']> { const h = f?.hand, was = this.heardOf; return { hand: Array.isArray(h) && typeof h[0] === 'string' ? [h[0].slice(0, 60), whole(h[1], 0, 9999), whole(h[2], 0, 9999)] : null, battery: within(f?.battery, 0, 1, was?.battery ?? 1), holds: Array.isArray(f?.holds) ? [whole(f.holds[0], 0, 1e6), within(f.holds[1], 0, 0.95, 0)] : null, did: Array.isArray(f?.did) && Array.isArray(f.did[1]) ? [whole(f.did[0], 0, 1e6), f.did[1].filter((x: unknown) => (DEEDS as readonly unknown[]).includes(x)).slice(-4)] : was?.did ?? [0, []], eyes: Array.isArray(f?.eyes) ? [whole(f.eyes[0], 0, 9999), within(f.eyes[1], -180, 180, 0), within(f.eyes[2], -90, 90, 0)] as const : null }; }
   learn(f: ReturnType<Player['facts']>): void {
-    const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; const u = f.holds && this.things!.get<Usable>('use', f.holds[0]); if (this.focus && this.focus !== u) this.grip(this.focus).held = 0; this.focus = u || null; if (u && u.hold > 0) this.grip(u).held = f.holds![1] * u.hold; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand); for (const what of this.did.learn(f.did)) (this.g.weapons as any).does(what);
+    const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; const u = f.holds && this.things!.get<Usable>('use', f.holds[0]); if (this.focus && this.focus !== u) this.grip(this.focus).held = 0; this.focus = u || null; if (u && u.hold > 0) this.grip(u).held = f.holds![1] * u.hold; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand); for (const what of this.did.learn(f.did)) (this.g.weapons as any).does(what); (this.g.cam as unknown as { steers?(v: readonly [number, number, number] | null): void }).steers?.(f.eyes);
   }
   private heardOf: ReturnType<Player['facts']> | null = null;
   /** What the rules have made of him, said by the copy that decides: to all others, his own included. */
-  fate() { const s = this.who, t = this.things!; return { body: this.person ? t.of(this.person) : 0, double: this.double ? t.of(this.double) : 0, pace: [this.o.speed, this.o.run, this.o.jump ? 1 : 0, this.o.stamina, this.o.health, this.o.mercy, this.o.heals, this.o.hits, this.leaps] as const, health: Math.round(this.health * 100) / 100, frozen: this.frozen ? 1 : 0, out: s?.out ?? null, glow: this.glow, rides: this.vehicle ? this.things!.of(this.vehicle) : 0, blows: this.blows.facts(), warps: this.warps.facts(), arms: this.arms.facts() }; }
+  fate() { const s = this.who, t = this.things!; return { body: this.person ? t.of(this.person) : 0, double: this.double ? t.of(this.double) : 0, pace: [this.o.speed, this.o.run, this.o.jump ? 1 : 0, this.o.stamina, this.o.health, this.o.mercy, this.o.heals, this.o.hits, this.leaps] as const, health: Math.round(this.health * 100) / 100, frozen: this.frozen ? 1 : 0, swift: this.swift, tether: this.tether && { ...this.tether, ...(this.tether.line ? { line: this.aboard(this.tether.line, this.tether.from) } : {}) }, out: s?.out ?? null, glow: this.glow, rides: this.vehicle ? this.things!.of(this.vehicle) : 0, blows: this.blows.facts(), warps: this.warps.facts(), arms: this.arms.facts() }; }
   /** How the lamp on his camera flickers, and, where it is the rules' and not his own (`torch`), whether it is on and how bright: they may let it die. */
   private get glow(): readonly [flicker: number, on: number, level: number] { const l = (this.g.cam as unknown as { top?: { on: boolean; flicker: number; level: number } | null }).top; return !l ? [0, 0, 1] : [Math.round(l.flicker * 50) / 50, ...(this.torch.at === 'camera' ? [0, 1] as const : [l.on ? 1 : 0, Math.round(l.level * 50) / 50] as const)]; }
   private glowed = '0,0,1';
@@ -403,12 +452,15 @@ export class Player implements PlayerPart {
     if (String(f.glow) !== this.glowed) { this.glowed = String(f.glow); const l = this.g.cam.lampObject; l.flicker = f.glow[0]; if (this.torch.at !== 'camera') { this.g.cam.lamp = f.glow[1] > 0; l.level = f.glow[2]; } }
     const { person } = this, body = (n: number, was: Person | null): Person | null => (n ? this.things!.get<Person>('person', n) ?? was : null); this.person = body(f.body, person); this.double = body(f.double, this.double); if (this.person !== person) { this.bare = false; /* the new one still has its head */ if (this.vehicle) this.sit(this.vehicle); } // made there, and here as anybody else: now it is his
     { const [speed, run, jump, stamina, health, mercy, heals, hits, leaps] = f.pace; Object.assign(this.o, { speed, run, jump: !!jump, stamina, health, mercy, heals, hits }); this.leaps = leaps; }
-    this.frozen = !!f.frozen; const put = this.warps.learn(f.warps), car = f.rides ? this.things!.get<Vehicle>('vehicle', f.rides) : null;
-    if (car && car !== this.vehicle) { const b = this.boarding.get(car); if (b) this.enter(b); else if ('flight' in car) this.fly(car); else this.drive(car); } else if (!car && this.vehicle) { const at = put.pop() ?? this.warps.facts()[1].at(-1) ?? [this.position.x, this.position.y, this.position.z, this.heading], b = this.boarding.get(this.vehicle); if (b) this.stepOut(b, new Vector3(at[0], at[1], at[2]), at[3]!); else this.walk({ at: [at[0]!, at[1]!, at[2]!], facing: at[3] }); this.warps.learn(f.warps); }
+    this.swift = f.swift;
+    this.frozen = !!f.frozen; const put = this.warps.learn(f.warps).map((q) => this.ashore(q)).filter((q) => q !== null), car = f.rides ? this.things!.get<Vehicle>('vehicle', f.rides) : null;
+    if (car && car !== this.vehicle) { const b = this.boarding.get(car); if (b) this.enter(b); else if ('flight' in car) this.fly(car); else this.drive(car); } else if (!car && this.vehicle) { const last = this.warps.facts()[1].at(-1), at = put.pop() ?? (last && this.ashore(last)) ?? [this.position.x, this.position.y, this.position.z, this.heading], b = this.boarding.get(this.vehicle); if (b) this.stepOut(b, new Vector3(at[0], at[1], at[2]), at[3]!); else this.walk({ at: [at[0]!, at[1]!, at[2]!], facing: at[3] }); this.warps.learn(f.warps); }
     else for (const [x, y, z, h] of put) this.put([x!, y!, z!], h);
+    const tied = f.tether?.n ?? 0; if (tied !== this.tiedBy) { this.tiedBy = tied; if (!f.tether?.stay && !f.tether?.line) this.loosened(); const L = f.tether?.line && this.ashore(f.tether.line); this.tether = f.tether && (L ? { ...f.tether, line: L.slice(0, -1), from: L.at(-1)! } : { ...f.tether, line: null }); } // last of all, for whoever gets out of something is free; and only what is new: a deck that moves takes it along here as it does there
     for (const a of this.arms.learn(f.arms)) { (this.g.weapons as any).give(...a); this.arms.learn(f.arms); }
     for (const [d, x, y, z] of this.blows.learn(f.blows)) if (this.alive) this.suffers(d!, x === undefined ? undefined : new Vector3(x, y, z)); this.health = f.health;
     if (f.out !== null && this.who && this.who.out === null) (this.g as any).root.out(this, f.out);
+    else if (f.out === null && this.who && this.who.out !== null) (this.g as any).root.back(this);
   }
   private get things(): Things | null { return (this.g as any).things ?? null; }
   /** Here nothing is decided: bodies are made where it is, and come here with their number like everybody else's. */
@@ -423,12 +475,16 @@ export class Player implements PlayerPart {
     const p = placeOf(w, new Vector3(), this.g.scene); if (!p || Math.hypot(p.x - this.position.x, p.z - this.position.z) > u.reach + late) return false; this.fire(u); return true;
   }
   /** Out of what he drives. @internal */
-  leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || Math.abs((b.v as any).speed) > 2.5 || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
+  leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || b.out === null || (!afloat(b.v) && Math.abs((b.v as any).speed) > 2.5) || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
   /** One step of somebody who sits at another machine: his body goes where he has been said to be. */
+  private helms(boat: Vehicle & { readonly helm: Vector3; grasps?(m: Person | null, on: boolean): void }, dt: number): void { // at the wheel of a boat he stands on its deck, both hands on the wheel, whoever sees him
+    this.position.copy(boat.helm); const me = this.figure as unknown as (Puppet & { object: Object3D }) | null; if (!me) return; me.drive({ position: this.position, heading: this.heading, pitch: 0, velocity: STANDS, crouch: 0, grounded: true, aiming: false }, dt); boat.grasps?.(me as unknown as Person, true);
+    me.object.visible = this.far || !!(this.several && (this.g as any).apart) /* among several each lens leaves out its own (`unseen`) */ || this.g.cam.position.distanceTo(from.copy(this.position).setY(this.position.y + 1.62)) > 0.55;
+  }
   private shown(dt: number): void {
     if (this.focus) { const q = this.grip(this.focus); q.held = Math.min(this.focus.hold * 0.99, q.held + dt); } // goes on between two words of his; that it is done he says himself
     this.mends(dt); this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.at === 'camera') this.shines(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
-    if (this.vehicle) { this.leant = 0; this.position.copy(this.vehicle.position); this.heading = this.vehicle.heading; if (this.person) this.person.object.visible = true; }
+    if (this.vehicle) { this.leant = 0; this.position.copy(this.vehicle.position); this.heading = this.vehicle.heading; if (afloat(this.vehicle)) this.helms(this.vehicle, dt); else if (this.person) this.person.object.visible = true; }
     else if (this.mode === 'walk') {
       const h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h), side = this.leant * 0.2, me = this.figure as any, v = this.speed; if (me?.body?.lean) me.body.lean[1] = -0.5 * this.leant;
       (me as Puppet | null)?.drive?.({ position: from.set(this.position.x + c * side, this.position.y, this.position.z + s * side), heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
@@ -445,20 +501,23 @@ export class Player implements PlayerPart {
     this.fear = Math.max(0, this.fear - dt * 0.045); this.mends(dt);
     if (this.torch.at === 'camera') this.onCamera(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
     if (this.torch.on && this.torch.drain > 0 && !this.g.cheat.endless) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
-    if (this.mode === 'walk') this.onFoot(dt);
+    if (this.crossing) this.crosses(dt); else if (this.mode === 'walk') this.onFoot(dt);
     else if (this.vehicle) { this.leant = 0; this.atWheel(dt); }
     this.locate();
     // A lens on the forehead must not look at the inside of its own helmet. Where several pictures are taken here, only his own leaves it out (`through`).
     const bare = !!this.person && !((this.g.engine as any).panes?.length > 1) && this.alive && !this.vehicle && (this.g.cam as any).holder?.motion?.spec === HOLDS.head; if (bare !== this.bare) behead(this.person, (this.bare = bare));
-    if (this.mode !== 'none' && !this.frozen && this.alive) this.using(dt);
+    if (this.mode !== 'none' && !this.frozen && this.alive && !(this.g as { over?: unknown }).over) this.using(dt); else if (this.focus) { this.grip(this.focus).held = 0; this.focus = null; } // whom a scene holds still, or who falls, has let go of it
   }
 
   /** On a divided screen, before one of its cameras draws: a lens on his forehead must not look at the inside of his helmet, and all others see that he has a head. */
   through(view: unknown): void { if (!this.person) return; const off = view === this.g.engine.view && this.alive && !this.vehicle && (this.g.cam as any).holder?.motion?.spec === HOLDS.head; if (off !== this.bare) behead(this.person, (this.bare = off)); }
   /** What his own lens does not see, as long as he looks through it himself: the figure that stands for him among the others, and the body that sits where his eyes are. */
   unseen(view: unknown): (Object3D | null | undefined)[] {
-    if (view !== this.g.engine.view) return []; const own = this.g.cam.position.distanceTo(this.vehicle ? this.position : this.head) < (this.vehicle ? 2.6 : 0.9); return !own ? [] : this.vehicle ? [this.person?.object] : [this.double?.object];
+    if (view !== this.g.engine.view) return []; const own = this.g.cam.position.distanceTo(this.vehicle ? this.position : this.head) < (this.vehicle ? 2.6 : 0.9); return !own ? [] : this.vehicle ? [(afloat(this.vehicle) ? this.figure : this.person)?.object] : [this.double?.object];
   }
+  private tucked = 0;
+  /** He has a body, and holds the camera himself, in his hand, on his shoulder. What is strapped to him goes along with him. */
+  private films(): boolean { const h = (this.g.cam as any).holder; const how = h?.motion?.spec; return !!this.person && this.carries(h) && !!how && how !== HOLDS.head && how !== HOLDS.chest; }
   /** The small lamp on the camcorder: the same battery and the same button, but nothing in the hand. */
   private onCamera(): void {
     const t = this.torch, cam = this.g.cam as any, I = this.g.input as any;
@@ -537,6 +596,12 @@ export class Player implements PlayerPart {
     }
     return best;
   }
+  /** Does the floor decide where he is? @internal */
+  get afoot(): boolean { return this.mode === 'walk' && !this.vehicle && !this.crossing && !this.swims; }
+  /** In deep water: then no deck takes him along any more, however near it is. */
+  private get swims(): boolean { const seas = (((this.g as any).root ?? this.g).seas ?? []) as Iterable<Pool>; for (const s of seas) if (s.swims(this)) return true; return false; }
+  /** The floor he stands on has moved and takes him along (world/carry.ts): a deck, a lift. `turn`: degrees clockwise. @internal */
+  carried(m: Matrix4, turn: number): void { this.position.applyMatrix4(m); this.heading = (((this.heading + turn) % 360) + 360) % 360; const me = this.figure as { carried?(m: Matrix4, turn: number): void } | null; me?.carried?.(m, turn); (this.g.cam as unknown as { holder?: { carried?(m: Matrix4): void } | null }).holder?.carried?.(m); if (this.tether) this.towed(this.tether, m, turn); }
   private wedged = 0;
   private unwedge(toward: number): void {
     const W = this.g.world, p = this.position, dirs = [...Array(12)].map((_, i) => toward + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 6), at = new Vector3(), d = new Vector3(), free = (q: Vector3, far: number, heights: number[]) => dirs.filter((a) => heights.every((h) => !W.ray(at.set(q.x, q.y + h, q.z), d.set(Math.sin(a), 0, -Math.cos(a)), far, { people: false }))).length;
@@ -547,29 +612,69 @@ export class Player implements PlayerPart {
       p.copy(q); this.velocity.set(0, 0, 0); this.g.log('climbed out from between the furniture'); return;
     }
   }
+  /** Beside the rail of a boat: the way over it, from the water or a quay onto its deck, or ashore. It is there without the game having asked for it, or whoever falls in would never get out again. */
+  private rail: Usable | null = null; private railed = 0;
+  private atRail(): readonly Usable[] {
+    const { list } = this.uses, { boats } = this, seas = (((this.g as any).root ?? this.g).seas ?? []) as Iterable<Pool> & { size?: number }; if ((!boats.length && !seas.size) || this.mode !== 'walk' || this.crossing) { this.rail = null; return list; }
+    const now = this.g.time; if (now < this.railed && this.railed - now < 0.2) return this.rail ? [...list, this.rail] : list; this.railed = now + 0.1; this.rail = null;
+    let ahead = -Infinity; const s = Math.sin(this.heading * RAD), c = -Math.cos(this.heading * RAD), p = this.position; /* in a skiff between a ship and a jetty he means the one he looks at, or it would never be offered */
+    for (const b of boats) { if (b.gone) continue; const q = b.over(p); if (!q) continue; const x = q.rail.x - p.x, z = q.rail.z - p.z, on = (x * s + z * c) / (Math.hypot(x, z) || 1); if (on <= ahead) continue; const top = this.passes(q); if (top !== null) { ahead = on; this.rail = { what: q.rail, label: q.aboard ? 'Climb aboard' : 'Step ashore', use: () => this.climbs(b.object, { ...q, top }), reach: 2.2, hold: 0, when: null, weak: true, gaze: 0, for: this }; } }
+    if (!this.rail) for (const sea of seas) if (sea.swims(this)) { const q = this.edge(sea, boats); if (q) this.rail = { what: q.rail.clone().setY(Math.min(q.rail.y, this.position.y + 2)) /* of a ladder the rungs before his eyes */, label: 'Climb out', use: () => this.climbs(q.on, q), reach: 2.2, hold: 0, when: null, weak: true, gaze: 0, for: this }; } return this.rail ? [...list, this.rail] : list;
+  }
+  /** Out of the water: something firm and level before him, the rim of a basin, a quay, a jetty, a rock, up to a metre and a bit above it. */
+  private edge(sea: Pool, boats: readonly Rail[]): { on: Object3D; to: Vector3; rail: Vector3; top: number; aboard: boolean } | null {
+    const W = this.g.world as any, p = this.position, y = sea.height(p.x, p.z), from = new Vector3(), to = new Vector3();
+    for (const turn of [0, 35, -35, 70, -70]) {
+      const a = (this.heading + turn) * RAD, s = Math.sin(a), c = -Math.cos(a);
+      for (const far of [0.5, 0.75, 1, 1.3]) {
+        const h = W.solidRay(from.set(p.x + s * far, y + 1.5, p.z + c * far), DOWN, 1.55) as { point: Vector3; normal: Vector3; object: Object3D } | null; if (!h || h.normal.y < 0.7 || sea.wet(to.copy(h.point).setY(h.point.y + 0.04))) continue; let boat = false; for (let o: Object3D | null = h.object; o; o = o.parent) if (boats.some((b) => b.object === o)) boat = true; if (boat) continue; // over its rail leads another way
+        for (const more of [0.12, 0.35]) { to.set(h.point.x + s * more, h.point.y, h.point.z + c * more); const g = W.solidRay(from.copy(to).setY(to.y + 0.5), DOWN, 0.8) as { point: Vector3 } | null; const top = g && Math.abs(g.point.y - h.point.y) < 0.12 && W.roomy(to.copy(g.point)) ? this.passes({ to, rail: h.point }) : null; if (top !== null) return { on: h.object, to: to.clone(), rail: h.point.clone(), top, aboard: true }; } break;
+      }
+    }
+    const q = (((this.g as any).root ?? this.g).swimming as { landing(at: Vector3, heading: number, y: number): { on: Object3D; to: Vector3; rail: Vector3 } | null } | undefined)?.landing(p, this.heading, y); const top = q ? this.passes(q) : null; return q && top !== null ? { ...q, top, aboard: true } : null; // up a ladder, over the rail of a jetty: as our people do it
+  }
+  /** Is there room for him all the way: up beside it, over its edge and on to where he comes to stand? A low edge behind a wall is none, nor the planks over his head. Says how high he has to get for it, null if there is none. */
+  private passes({ to, rail }: { to: Vector3; rail: Vector3 }): number | null {
+    const W = this.g.world as World, p = this.position, low = Math.max(rail.y, to.y), dx = to.x - p.x, dz = to.z - p.z, l = Math.hypot(dx, dz) || 1, a = new Vector3(), b = new Vector3(); let y = low; for (let k = -0.04; k < 0.22; k += 0.04) y = Math.max(y, W.solidRay(from.set(rail.x + (dx / l) * k, low + 0.95, rail.z + (dz / l) * k), DOWN, 0.95)?.point.y ?? low); /* on a bulwark there may be a railing, a hand's breadth further in and no thicker than a thumb */ if (![0, 0.35].some((off) => W.sees(a.set(p.x - (dx / l) * off, p.y + 0.9, p.z - (dz / l) * off), b.set(p.x - (dx / l) * off, Math.max(y + 1, p.y + 1.6), p.z - (dz / l) * off)))) return null; /* a fender or the flare of the bow he comes round */
+    return [0.6, 1.1].every((up) => [0, 0.2, -0.2].some((s) => W.sees(a.set(p.x - (dz / l) * s, y + up, p.z + (dx / l) * s), b.set(to.x - (dz / l) * s, y + up, to.z + (dx / l) * s)))) ? y : null; // past a post or a lamp he gets, past a wall he does not
+  }
+  /** Going over it, in a second: up to the rail first, then across. On a deck the way goes along with the boat. */
+  private crossing: { on: Object3D; from: Vector3; to: Vector3; land: Vector3 | null; high: number; t: number; wet: boolean } | null = null;
+  private climbs(on: Object3D, q: { to: Vector3; rail: Vector3; top: number; aboard: boolean }): void {
+    const wet = this.surface === 'water', local = (v: Vector3): Vector3 => on.worldToLocal(v.clone()); this.crossing = { on, from: local(this.position), to: local(q.to), land: q.aboard ? null : q.to.clone(), high: local(q.rail.clone().setY(q.top)).y + 0.05, t: 0, wet }; this.rail = null; this.crouching = false; if (wet) (this.g.fx as any).sound?.('step_water', this.position, { gain: 1, rate: 0.8 });
+  }
+  private crosses(dt: number): void {
+    const c = this.crossing!, i = this.g.input as any; { let top: Object3D = c.on; while (top.parent) top = top.parent; if (top !== this.g.scene) { this.crossing = null; this.grounded = false; return; } } /* what he climbs onto is gone */ c.t = Math.min(1, c.t + dt / ((c.wet ? 1.15 : 0.75) + Math.max(0, c.high - c.from.y - 2.6) * 0.8 /* rung by rung */)); const k = c.t, ease = (x: number): number => { const q = clamp(x, 0, 1); return q * q * (3 - 2 * q); }, over = ease((k - 0.28) / 0.72), up = k < 0.55 ? ease(k / 0.55) : 1 - ease((k - 0.55) / 0.45), was = this.position.clone(), end = c.land ? c.on.worldToLocal(c.land.clone()) : c.to, y = k < 0.55 ? c.from.y + (c.high - c.from.y) * up : end.y + (c.high - end.y) * up;
+    this.position.set(c.from.x + (end.x - c.from.x) * over, y, c.from.z + (end.z - c.from.z) * over); c.on.localToWorld(this.position); if (dt > 0) this.velocity.subVectors(this.position, was).divideScalar(dt); if (!this.filmed) { const l = i.look('look'); this.heading = (((this.heading - l.yaw / RAD) % 360) + 360) % 360; this.pitch = clamp(this.pitch + l.pitch / RAD, -82, 82); }
+    const me = this.figure as unknown as Puppet | null; me?.drive?.({ position: this.position, heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: 0.5 * Math.sin(Math.PI * k), grounded: true, aiming: false }, dt); if (k < 1 && this.alive) return;
+    this.crossing = null; this.velocity.set(0, 0, 0); this.grounded = true; (this.g.fx as any).sound?.('land', this.position, { gain: 0.6 }); (this.g.cam as any).shake?.(0.25);
+  }
   private onFoot(dt: number): void {
     const i = this.g.input as any, have = (n: string) => i.has(n), can = !this.frozen && this.alive;
     // A longer lens turns more slowly, so aiming through it stays possible.
     const zoom = this.g.engine.view.electronics.zoom;
     if (zoom !== this.lens) { this.lens = zoom; i.lookScale = 1 / Math.max(1, zoom); }
     const filmed = this.filmed, seen = can && filmed ? this.fromOutside(i.vector('move'), i.look('look'), dt) : null, m = seen ?? (can ? i.vector('move') : { x: 0, y: 0 }), l = can && !filmed ? this.helped(i.look('look'), m, dt) : { yaw: 0, pitch: 0 };
-    this.heading = (((this.heading - l.yaw / RAD) % 360) + 360) % 360;
+    const tie = this.tether, h0 = this.heading, t0 = this.pitch; this.heading = (((this.heading - l.yaw / RAD) % 360) + 360) % 360;
     this.pitch = clamp(this.pitch + l.pitch / RAD, -82, 82);
-    const runKey = have('run') ? 'run' : have('sprint') ? 'sprint' : null;
-    if (can && have('crouch')) this.crouching = i.held('crouch'); else if (can && have('steady')) this.crouching = i.held('steady');
+    if (tie?.turn && !filmed) { const was = around(h0 - tie.from); this.heading = (((tie.from + inside(was, was - l.yaw / RAD, tie.turn, dt * 240)) % 360) + 360) % 360; } if (tie?.tilt && !filmed) this.pitch = inside(t0, this.pitch, tie.tilt, dt * 240);
+    const runKey = have('run') ? 'run' : have('sprint') ? 'sprint' : null, ducks = have('crouch') ? 'crouch' : have('steady') ? 'steady' : null;
+    if (can && ducks) this.crouching = i.held(ducks) || (this.crouching && !tie?.stay && !this.headroom());
     const wantsRun = !!runKey && i.held(runKey) && m.y > 0.3 && !this.crouching && !this.aiming && !(this.winded = this.tired >= 1 || (this.winded && this.tired > 0.6));
     // Out of breath: slows down first, then needs a while.
     this.tired = this.g.cheat.endless ? 0 : clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
-    const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.leant));
-    const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
-    let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); this.goes.x = wx; this.goes.z = wz; const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
+    const top = this.swift * (this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.leant)));
+    const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: this.surface === 'water' && this.swims ? 0.42 : 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
+    let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (tie?.stay) wx = wz = 0; else if (tie?.line) [wx, wz] = this.along(tie.line, wx, wz); if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); this.goes.x = wx; this.goes.z = wz; const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
     this.velocity.x += (wx - this.velocity.x) * k; this.velocity.z += (wz - this.velocity.z) * k;
     this.velocity.y -= 9.81 * dt;
-    if (can && this.o.jump && have('jump') && this.grounded && !this.crouching) { i.quiet = !this.leaps; const hop = i.consume('jump', 0.12); i.quiet = false; if (hop) { this.velocity.y = 3.9; this.grounded = false; } }
-    this.feet.height = this.crouching ? 1.15 : this.height;
+    this.aloft = this.grounded ? 0 : this.aloft + dt; // a jump that comes a moment after the edge counts: the eye is behind the foot
+    if (can && this.o.jump && have('jump') && (this.grounded || (this.aloft < 0.1 && this.velocity.y < 0)) && !this.crouching && !tie?.stay && !tie?.line) { i.quiet = !this.leaps; const hop = i.consume('jump', 0.12); i.quiet = false; if (hop) { this.velocity.y = 3.9; this.grounded = false; this.leapt = true; } }
+    const floor = (this.g.world as World).carry?.under(this as never), deck = floor ? this.boats.find((b) => b.object === floor) ?? null /* not a raft or a lift of the game's own: its posts and edges are as they are for his usual size */ : null; this.feet.height = this.crouching ? 1.15 : this.height; this.feet.radius = deck ? 0.19 /* on a deck one goes sideways where it is narrow: between the console and the tube of an inflatable there are 42 cm, and a broad body is pressed into one of the two */ : 0.27; this.feet.lift = deck ? 0.42 /* and over the bench of a skiff */ : undefined;
     if (!filmed && !this.g.auto) this.stopShort(dt);
-    const wish = Math.hypot(wx, wz), x0 = this.position.x, z0 = this.position.z, r = this.g.world.walk(this.feet, dt);
-    this.grounded = r.grounded; this.surface = r.surface;
+    const tied = !!tie && (tie.stay || !!tie.line), wish = tied ? 0 : Math.hypot(wx, wz), x0 = this.position.x, z0 = this.position.z, r = tied ? this.held(tie!, dt) : this.g.world.walk(this.feet, dt);
+    this.grounded = r.grounded; this.surface = r.surface; if (r.grounded || !deck) this.leapt = false;
+    if (deck && !this.leapt && !tied) deck.keeps?.(this.position, this.velocity, r.grounded); // over the low side of a skiff one gets by jumping, or with the button that is offered there, and not by walking about
     // Wedged between furniture: whoever pushes for a while and has no way out in any direction climbs over what is low enough.
     this.wedged = wish > 0.6 && Math.hypot(this.position.x - x0, this.position.z - z0) < 0.12 * dt ? this.wedged + dt : Math.max(0, this.wedged - dt * 3); if (this.wedged > 1.4) { this.wedged = 0; this.unwedge(Math.atan2(wx, -wz)); }
     this.bend(can && this.grounded && !wantsRun ? clamp((have('lean') ? i.value('lean') : 0) || this.wish, -1, 1) : 0, dt);
@@ -579,7 +684,61 @@ export class Player implements PlayerPart {
     if (this.grounded && v > 0.4) { this.stride += v * dt; const len = 0.62 + 0.19 * v; if (this.stride > len) { this.stride -= len; this.g.sound.contact('step', this.surface, this.position, (this.crouching ? 0.25 : 0.4) + v * 0.11); const e = (this.left = !this.left) ? -0.1 : 0.1; (this.g as any).fx?.tread?.(this.surface, { x: this.position.x + c * e, y: this.position.y, z: this.position.z + s * e }, this.heading); } }
     // A worn body bends at the waist and puts its weight on the outer leg.
     const me = this.figure as any, side = this.leant * 0.2; if (me?.body?.lean) me.body.lean[1] = -0.5 * this.leant;
-    if (me) (me as Puppet).drive?.({ position: from.set(this.position.x + c * side, this.position.y, this.position.z + s * side), heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
+    // Bent over he would have his own head and sleeves before the camera he holds, and before his torch: he sits further back on his heels.
+    this.tucked += ((this.crouching && this.films() ? 0.4 : 0) - this.tucked) * Math.min(1, dt * 9); const back = this.tucked;
+    if (me) (me as Puppet).drive?.({ position: from.set(this.position.x + c * side - s * back, this.position.y, this.position.z + s * side + c * back), heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
+  }
+
+  /** Is there room over him to stand up? What he has crept under stays over him until he has crept out again. */
+  private headroom(): boolean { const p = this.position; for (const [x, z] of ROUND) if ((this.g.world as World).solidRay(from.set(p.x + x!, p.y + 0.9, p.z + z!), UP, this.height - 0.88)) return false; return true; }
+  /** Seconds since he had something under his feet. */
+  private aloft = 0; /** He has jumped, and has not come down yet. */ private leapt = false;
+  private swift = 1;
+  get pace(): number { return this.swift; }
+  set pace(x: number) { if (!(x >= 0 && x <= 20)) fail('player.pace', `it would be ${x}`, 'give a factor on how fast walk() has him go: 1 as it says, 0.6 under a load, 0 not at all.'); this.swift = x; }
+  /** What holds him, in words that can be told to other copies: he stays; the middle of what he sees, and how far to either side of it, and down and up, he can turn; the line he goes along, three numbers a point. */
+  private tether: { stay: boolean; from: number; turn: readonly [number, number] | null; tilt: readonly [number, number] | null; line: readonly number[] | null; /** Which of all limits these are. */ n: number } | null = null; private tiedBy = 0; private ties = 0;
+  /** Nothing holds him in his place any more. Whoever was put lower than the floor, on a chair (`at: [2, -0.4, 3]`), stands on it again and does not fall through it. Not who has a floor under his feet and only something over him, the table he hid under, the roof of a duct. */
+  private loosened(): void {
+    const t = this.tether, p = this.position, W = this.g.world as World; this.tether = null; if (!t || (!t.stay && !t.line) || this.mode !== 'walk') return;
+    const foot = W.solidRay(from.set(p.x, p.y + 0.15, p.z), DOWN, 0.3); if (foot && (!W.back /* not the underside of the floor he sits in */ || [(foot.object as Mesh | null)?.material ?? []].flat().some((m) => m.side === BackSide))) return; for (const high of [0.65, 1.25]) { const g = W.ground(p.x, p.z, p.y + high); if (!g.none && g.y > p.y + 0.02 && g.y - p.y < 1.2) { p.y = g.y; this.velocity.y = 0; return; } }
+  }
+  limits(opts?: Parameters<PlayerPart['limits']>[0]): void {
+    if (!opts || !Object.keys(opts).length) { this.loosened(); return; } const W = 'player.limits', v = options(W, opts, { stay: ['boolean', false], along: 'array?', turn: 'number|array?', tilt: 'number|array?', from: 'number|point?' }), w = this.g.world;
+    if (this.mode !== 'walk') fail(W, 'he is not on foot', 'call g.player.walk({ at, facing }) first: it puts him there and frees him of all limits.'); if (v.stay && v.along) fail(W, 'he cannot stay where he is and go along a line', 'leave out stay or along.');
+    const span = (what: 'turn' | 'tilt', most: number): [number, number] | null => { const x = v[what] as number | number[] | undefined; if (x === undefined) return null; const s = typeof x === 'number' ? [-Math.abs(x), Math.abs(x)] : x; if (s.length !== 2 || !s.every(Number.isFinite) || s[0]! > s[1]! || s[0]! < -most || s[1]! > most) fail(W, `"${what}" is ${JSON.stringify(x)}`, what === 'turn' ? 'give degrees to either side of `from`, turn: 60, or to the left and to the right, turn: [-90, 30].' : 'give degrees up and down, tilt: 20, or down and up, tilt: [-30, 10].'); return [s[0]!, s[1]!]; };
+    const line: Vector3[] | null = v.along ? (v.along as Place[]).map((q) => w.point(q)) : null; if (line && (line.length < 2 || line.every((q) => q.distanceTo(line[0]!) < 0.01))) fail(W, '"along" needs at least two different places', 'along: [[-2.6, 0], [2.6, 0]] is a line of 5.2 m.');
+    if (!v.stay && !line) this.loosened(); this.tether = { stay: v.stay, from: v.from === undefined ? this.heading : w.heading(v.from, this.position), turn: span('turn', 180), tilt: span('tilt', 82), line: line ? line.flatMap((q) => [q.x, q.y, q.z]) : null, n: ++this.ties };
+    if (line) { this.metres = this.lineAt(this.tether.line!, this.nearestOn(this.tether.line!)); this.roll = 0; this.position.copy(onLine); this.was.copy(onLine); this.locate(); } this.surface = this.g.world.ground(this.position.x, this.position.z, this.position.y + 0.5).surface;
+  }
+  /** How far along his line he is, how fast he goes there, how fast he would; and where that was: whoever has been put somewhere else since then goes on at the nearest place of it. */
+  private metres = 0; private roll = 0; private would = 0; private readonly was = new Vector3(NaN, 0, 0);
+  /** The place so many metres along the line, in `onLine`, and which way it goes there, in `lineTo`. One that ends where it begins goes round. */
+  private lineAt(L: readonly number[], s: number): number {
+    const n = L.length - 3, long = (k: number): number => Math.hypot(L[k + 3]! - L[k]!, L[k + 4]! - L[k + 1]!, L[k + 5]! - L[k + 2]!); let all = 0; for (let k = 0; k < n; k += 3) all += long(k);
+    s = Math.hypot(L[n]! - L[0]!, L[n + 1]! - L[1]!, L[n + 2]! - L[2]!) < 0.01 ? ((s % all) + all) % all : clamp(s, 0, all); let i = 0, left = s; while (i < n - 3 && left > long(i)) { left -= long(i); i += 3; }
+    const l = long(i) || 1, t = Math.min(1, left / l); onLine.set(L[i]! + (L[i + 3]! - L[i]!) * t, L[i + 1]! + (L[i + 4]! - L[i + 1]!) * t, L[i + 2]! + (L[i + 5]! - L[i + 2]!) * t); lineTo.set((L[i + 3]! - L[i]!) / l, (L[i + 4]! - L[i + 1]!) / l, (L[i + 5]! - L[i + 2]!) / l); return s;
+  }
+  private nearestOn(L: readonly number[]): number {
+    const p = this.position; let best = Infinity, at = 0, all = 0; for (let k = 0; k + 5 < L.length; k += 3) { const x = L[k + 3]! - L[k]!, y = L[k + 4]! - L[k + 1]!, z = L[k + 5]! - L[k + 2]!, l2 = x * x + y * y + z * z, t = l2 ? clamp(((p.x - L[k]!) * x + (p.y - L[k + 1]!) * y + (p.z - L[k + 2]!) * z) / l2, 0, 1) : 0, d = (L[k]! + x * t - p.x) ** 2 + (L[k + 1]! + y * t - p.y) ** 2 + (L[k + 2]! + z * t - p.z) ** 2; if (d < best) { best = d; at = all + t * Math.sqrt(l2); } all += Math.sqrt(l2); }
+    return at;
+  }
+  /** What is left of a wish on a line: which of its two ways it means. A stick held half across it still means it in full, one held straight across means neither. At a corner both sides of it are asked. */
+  private along(L: readonly number[], wx: number, wz: number): [number, number] {
+    if (!(this.position.distanceToSquared(this.was) < 1e-6)) { this.metres = this.nearestOn(L); this.roll = 0; } const w = Math.hypot(wx, wz); let best = 0, x = 0, z = 0; this.would = 0; if (w < 1e-6) return [0, 0];
+    for (const way of [1, -1]) { this.lineAt(L, this.metres + way * 0.06); const flat = Math.hypot(lineTo.x, lineTo.z), on = flat ? ((wx * lineTo.x + wz * lineTo.z) / flat / w) * way : 0; if (on > best) { best = on; x = (lineTo.x / flat) * way; z = (lineTo.z / flat) * way; this.would = way; } }
+    const k = clamp((best - 0.15) / 0.45, 0, 1) * w; this.would *= k; return [x * k, z * k];
+  }
+  /** His line and the middle of his view lie on the floor that carries him. */
+  private towed(t: NonNullable<Player['tether']>, m: Matrix4, turn: number): void {
+    const L = t.line && [...t.line]; if (L) { for (let k = 0; k < L.length; k += 3) from.fromArray(L, k).applyMatrix4(m).toArray(L, k); this.was.applyMatrix4(m); } this.tether = { ...t, from: t.from + turn, line: L };
+  }
+  /** From world/carry.ts: the floor he stood on has been taken away, and with it what held him there: he would hang in the air for ever. @internal */
+  lost(): void { if (this.tether?.stay || this.tether?.line) this.loosened(); }
+  /** One step of somebody who is held: no floor, no wall. He stays, or goes along his line to its end. */
+  private held(t: NonNullable<Player['tether']>, dt: number): { grounded: boolean; surface: Surface; fell: number } {
+    const v = this.velocity; if (!t.line) v.set(0, 0, 0); else { this.roll += (this.would - this.roll) * (1 - Math.exp(-dt * 11)); const s = this.lineAt(t.line, this.metres + this.roll * dt); if (Math.abs(s - this.metres) < Math.abs(this.roll) * dt * 0.5) this.roll = 0; this.metres = s; this.position.copy(onLine); this.was.copy(onLine); v.copy(lineTo).multiplyScalar(this.roll); }
+    return { grounded: true, surface: this.surface, fell: 0 };
   }
 
   /**
@@ -613,13 +772,13 @@ export class Player implements PlayerPart {
 
   private atWheel(dt: number): void {
     const i = this.g.input as any, car = this.vehicle!, can = !this.frozen && this.alive && !car.wrecked, c = car.controls;
-    this.position.copy(car.position); this.heading = car.heading;
-    if (this.person) { // with his own eyes one sees the arms the vehicle brings along; whoever films from the seat behind sees him
+    this.position.copy(car.position); this.heading = car.heading; if (afloat(car)) this.helms(car, dt);
+    else if (this.person) { // with his own eyes one sees the arms the vehicle brings along; whoever films from the seat behind sees him
       const eye = (car as any).data?.points?.eye_driver as [number, number, number] | undefined, at = eye && this.mode === 'drive' ? from.fromArray(eye).applyQuaternion(car.object.quaternion).add(car.object.position) : car.mount('driver').getWorldPosition(from);
       const own = this.g.cam.position.distanceTo(at) < (eye && this.mode === 'drive' ? 0.32 : 1.3); const hide = own && !(this.several && (this.g as any).apart); if (this.person.object.visible === hide) this.person.object.visible = !hide; // among several each lens leaves out its own (unseen)
     }
     if (this.mode === 'drive') {
-      c.steer = can ? i.value('steer') : 0; c.throttle = can ? i.value('throttle') : 0; c.brake = can ? i.value('brake') : 0.3;
+      c.steer = can ? i.value('steer') : 0; c.throttle = can ? i.value('throttle') : 0; c.brake = can ? i.value('brake') : afloat(car) ? 0 : 0.3;
       if (i.has('handbrake')) c.handbrake = can && i.held('handbrake');
       // Whoever cannot drive lets it roll to a stand and pulls the handbrake: a pedal that is held any longer asks for reverse, and the car would drive off backwards by itself.
       const parks = !can && !car.wrecked && car.speed < 0.6; if (parks) { c.brake = 0; c.handbrake = true; } else if (this.parks && !i.has('handbrake')) c.handbrake = false; this.parks = parks;
@@ -642,27 +801,30 @@ export class Player implements PlayerPart {
 
   /** The nearest usable thing in front gets a prompt; pressing or holding the button uses it. */
   private using(dt: number): void {
-    const i = this.g.input as any, key = i.has('interact') ? 'interact' : null, b = this.vehicle ? this.boarding.get(this.vehicle) : undefined; this.leaving = null;
-    const { list } = this.uses; if (!key || (!list.length && !b)) { this.focus = null; return; }
-    const eye = this.mode === 'walk' ? new Vector3(this.position.x, this.position.y + (this.crouching ? 0.9 : 1.5), this.position.z) : this.position.clone(), dir = new Vector3(Math.sin(this.heading * RAD), 0, -Math.cos(this.heading * RAD)), p = new Vector3();
-    i.quiet = true; const filmed = this.filmed, aims = i.has('aim') && !!i.held('aim'); i.quiet = false; let best: Usable | null = null, score = Infinity;
+    const i = this.g.input as any, key = i.has('interact') ? 'interact' : null, v = this.vehicle as any, b = v ? this.boarding.get(v) : undefined; this.leaving = null; this.outFirst = Math.max(0, this.outFirst - dt);
+    this.stood = v && (afloat(v) || (Math.abs(v.speed) < 1.2 && (v.onGround !== false || (!('flight' in v) && v.velocity.lengthSq() < 1)))) ? this.stood + dt : 0;
+    const list = this.atRail(), rail = this.rail; if (!key || (!list.length && !b)) { this.focus = null; return; }
+    const eye = this.mode === 'walk' ? new Vector3(this.position.x, this.position.y + (this.crouching ? 0.9 : 1.5), this.position.z) : v ? v.mount('driver').getWorldPosition(new Vector3()) : this.position.clone(), dir = new Vector3(Math.sin(this.heading * RAD), 0, -Math.cos(this.heading * RAD)), p = new Vector3(), on3 = new Vector3(), look = new Vector3(dir.x * Math.cos(this.pitch * RAD), Math.sin(this.pitch * RAD), dir.z * Math.cos(this.pitch * RAD));
+    i.quiet = true; const filmed = this.filmed, aims = i.has('aim') && !!i.held('aim'); i.quiet = false; let best: Usable | null = null, score = Infinity, sees = -1, aimed: Usable | null = null, straight = -1, soft: Usable | null = null, least = Infinity, past = -1; // what he would take, what he looks at most directly, and of what gives way the best; and how directly he looks at each
     const letGo = (u: Usable): void => { const q = this.grips.get(u); if (q) q.held = 0; };
     for (const u of list) {
-      const w = u.what as any; if (u.for && u.for !== this) continue;
+      const w = u.what as any; if (u.for && u.for !== this) continue; if (v && (u.weak || (b && b.out !== null && this.outFirst && this.stood /* while it drives there is no way out, nor ever where the game keeps him in, and the radio can be turned on and on */))) { letGo(u); continue; } // nobody opens the door of a house from his seat
       if (!placeOf(w, p, this.g.scene)) { letGo(u); continue; } if (!(w instanceof Vector3) && !w.isObject3D) p.y += 1.2;
-      const d = Math.hypot(p.x - eye.x, p.z - eye.z), high = Math.abs(p.y - eye.y);
-      if (d > u.reach || high > 2.2 || (u.when && !u.when(this))) { letGo(u); continue; }
-      const facing = d < (u.weak ? 0.15 : 0.5) || filmed ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // what lies at his feet he reaches anyhow, but a door at his back is no door before him; seen from outside nobody has to look at it first: he turns to it
+      let d = Math.hypot(p.x - eye.x, p.z - eye.z); const leaf = u.weak && !filmed && d < u.reach + 4 ? w.userData?.leaf : undefined, hit = leaf && meets(leaf, eye, look, on3) && Math.hypot(on3.x - eye.x, on3.z - eye.z) <= u.reach, before = leaf && (hit || (meets(leaf, eye, dir, on3, true) && Math.hypot(on3.x - eye.x, on3.z - eye.z) < 0.6)); if (before) { p.copy(on3); d = Math.hypot(p.x - eye.x, p.z - eye.z); } // of furniture he looks at the door and not at the handle: that one is beside his face, or down at his belt, as soon as he stands right before it
+      const high = Math.abs(p.y - eye.y); if (d > u.reach || high > 2.2 || (u.when && !u.when(this))) { letGo(u); continue; }
+      const sits = !!v && !afloat(v); if (sits && d > 1.1 && partOf(w, v.object)) { letGo(u); continue; } // of the car itself he reaches the radio and whoever sits beside him, not the bonnet
+      const facing = before || d < (u.weak ? 0.15 : 0.5) || filmed || sits ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // what lies at his feet he reaches anyhow, but a door at his back is no door before him; seen from outside nobody has to look at it first: he turns to it; and in the seat of a car nobody turns round
       if (facing < 0.55 || (facing < 0.82 && d * Math.sqrt(1 - facing * facing) > this.half(u))) { letGo(u); continue; } // 35 degrees, or a part of it is nearer to the middle: what is not in the picture is not at hand
       // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
-      const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 + (1 - facing) * 6 : 0); // of two doors the one he stands before, not the nearer one beside it
-      if (u.gaze && !filmed && (on < u.gaze || aims)) { letGo(u); continue; }
-      if (q < score && this.within(u, eye, p, d)) { score = q; best = u; }
+      const on = hit ? 0.95 : p.clone().sub(eye).normalize().dot(look), q = hit ? d + 0.2 : d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 + (1 - facing) * 6 : 0); // of two doors the one he stands before, not the nearer one beside it
+      if (u.gaze && !filmed && ((on < u.gaze && !before) || aims)) { letGo(u); continue; }
+      if (u.weak ? q < least : q < score || on > straight) if (u === rail || this.within(u, eye, p, d, sits)) { if (u.weak) { least = q; soft = u; past = on; } else { if (q < score) { score = q; best = u; sees = on; } if (on > straight) { straight = on; aimed = u; } } }
     }
+    if (soft && (!best || sees < past - 0.005)) best = straight >= past - 0.005 ? aimed : score <= least ? best : soft; // a door gives way to whatever he looks at as straight as at the door itself, however near the door is
     this.focus = best; for (const u of list) if (u !== best) letGo(u); // a hold begun at one thing is not finished at the next
-    if (!best) { if (b) this.wayOut(b, key, dt); return; }
+    if (!best) { if (b) this.wayOut(b, key); return; }
     const at = this.grip(best); (this.g.ui as any).offer?.(key, best.label, best.hold > 0 ? at.held / best.hold : undefined);
-    if (best.hold > 0) { at.held = i.held(key) && !this.spent ? at.held + dt : 0; if (at.held >= best.hold) { at.held = 0; this.spent = true; this.fire(best); } } else if (i.consume(key)) this.fire(best);
+    if (best.hold > 0) { const was = at.held; at.held = i.held(key) && !this.spent ? was + dt : 0; if (at.held >= best.hold) { at.held = 0; this.spent = true; i.consume(key, 1); /* this press has done what it was for, and leads nobody out of his seat */ this.fire(best); } else if (b && was && !at.held && was < 0.35) this.wayOut(b, key, true); /* only tapped: that is the way out */ } else if (i.consume(key)) this.fire(best);
   }
   /** Metres from the middle of something to its side: a car is in the picture while its middle is not. */
   private half(u: Usable): number {
@@ -674,9 +836,9 @@ export class Player implements PlayerPart {
    * Can he put his hand on it, or is a wall between? What it lies in or on does not count, nor grass and stones in front of it: one free look at it or just above it is enough. Somebody behind the corner is out of reach,
    * and so are a switch behind a cupboard and a door behind another one; the leaf of the door itself is in nobody's way. How near it is makes no difference to a wall.
    */
-  private within(u: Usable, eye: Vector3, p: Vector3, far: number): boolean {
+  private within(u: Usable, eye: Vector3, p: Vector3, far: number, sits: boolean): boolean {
     const own = this.grip(u), near = far < 0.6; if (own.free !== undefined && own.near === near && this.g.time - own.asked! < 0.2 && this.g.time >= own.asked!) return own.free;
-    const w = u.what as any, skip = [w, w.object, this.figure, this.figure?.object].filter(Boolean), to = new Vector3(), dir = new Vector3(), short = u.weak ? 0.12 : w.joint ? 0.22 : 0.45, ups = u.weak ? [0.05, 0.3] : [0.05, 0.3, 0.7]; own.asked = this.g.time; own.near = near;
+    const w = u.what as any, skip = [w, w.object, this.figure, this.figure?.object, ...(sits ? [this.vehicle, this.vehicle!.object] : []) /* out of its window */].filter(Boolean), to = new Vector3(), dir = new Vector3(), short = u.weak ? 0.12 : w.joint ? 0.22 : 0.45, ups = u.weak ? [0.05, 0.3] : [0.05, 0.3, 0.7]; own.asked = this.g.time; own.near = near;
     return (own.free = (near || ups.some((up) => {
       to.copy(p); to.y += up; dir.subVectors(to, eye); const l = dir.length(), hit = this.g.world.ray(eye, dir.multiplyScalar(1 / l), l - Math.min(short, l * 0.4), { people: false, vehicles: 'block', ignore: skip }), door = hit?.object?.userData.door as { position: Vector3 } | undefined;
       return !hit || (!!door && Math.hypot(door.position.x - p.x, door.position.z - p.z) < 0.3); })) && !this.walled(u, eye, p, ups, skip));
@@ -705,11 +867,16 @@ export class Player implements PlayerPart {
   /** He has hurt himself. */
   private harms(damage: number): void { if ((this.g as any).follows) this.link!.ask('hurt', this.n, damage); else this.hurt(damage); }
   private fire(u: Usable): void {
+    if (this.vehicle) this.outFirst = 3;
     if (this.filmed) { const w = u.what as any, p = w instanceof Vector3 ? w : w.isObject3D ? w.getWorldPosition(new Vector3()) : w.position; this.turnTo = Math.atan2(p.x - this.position.x, -(p.z - this.position.z)) / RAD; }
-    this.g.log(`used: ${u.label}`); this.g.input.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); if ((this.g as any).follows) this.link!.ask('use', this.n, this.things!.of(u)); else u.use(this); }
+    this.g.log(`used: ${u.label}`); this.g.input.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); if ((this.g as any).follows && u !== this.rail /* over the rail of a boat he gets by himself, as he walks by himself */) this.link!.ask('use', this.n, this.things!.of(u)); else u.use(this); }
   /** What the prompt is about right now. */
   get atHand(): string | null { return this.focus?.label ?? this.leaving; }
 }
 /** Metres one stops before a shut door. */
 const ARM = 0.62;
+/** Where room is needed over somebody who stands up: over his middle, and round it. */
+const ROUND = [[0, 0], [0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]], UP = new Vector3(0, 1, 0), onLine = new Vector3(), lineTo = new Vector3();
+/** From one angle to another, but no further out than these two; whoever is outside already comes in by at most `back`. */
+const inside = (was: number, now: number, [a, b]: readonly [number, number], back: number): number => (now > b ? Math.max(b, Math.min(now, was) - back) : now < a ? Math.min(a, Math.max(now, was) + back) : now);
 const from = new Vector3(), way = new Vector3();

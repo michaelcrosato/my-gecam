@@ -14,7 +14,7 @@ export class Robot extends Input<any> {
 export function separateHands(s: Session): { real: Input<any>; robot: Robot; demo: boolean } {
   const real = s.input, robot = new Robot({ actions: actionsOf(s.spec), controls: setsOf(s.spec.controls), env: DEAF }), hands = { real, robot, demo: true };
   const begin = s.begin.bind(s);
-  s.begin = (demo: boolean, ...rest: [seed?: number, from?: unknown, past?: Past | null]) => { hands.demo = demo; return begin(demo, ...rest); };
+  s.begin = (demo: boolean, ...rest: [seed?: number, from?: unknown, past?: Past | null]) => { hands.demo = demo; if (demo) real.named(); /* what the last run called its buttons is over with it */ return begin(demo, ...rest); };
   Object.defineProperty(s, 'input', { configurable: true, get: () => (hands.demo ? robot : real) });
   return hands;
 }

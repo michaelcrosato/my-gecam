@@ -1,7 +1,7 @@
 // Turns a game folder into one JavaScript file: three.js without its WebGL parts, only the engine parts in use, small shaders.
 import fs from 'node:fs'; import path from 'node:path';
 import { build, transformSync } from 'esbuild';
-import { ROOT, shown, sources } from './library.mjs';
+import { bare, placesIn, quoted, ROOT, shown, sources } from './library.mjs';
 const THREE = path.join(ROOT, 'node_modules/three'), SRC = path.join(ROOT, 'engine/src');
 
 const STUBS = {
@@ -37,14 +37,16 @@ const threeSmall = { name: 'three', setup(b) {
 const ALWAYS = ['fx', 'weapons', 'props', 'light'];
 /** Leaves out the engine parts a game neither mentions nor touched during its test run. */
 function slim(gameDir, only) {
-  const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), used = (n) => ALWAYS.includes(n) || only.has(n) || only.has(`kind:${{ vehicles: 'vehicle', people: 'person' }[n]}`) || new RegExp(`\\b${n}\\b`).test(text);
+  // A part is asked for as a field of something, g.vehicles, or taken out of it, { vehicles } = g. A function that is called `place`, or `vehicles: false` in a ray, asks for nothing: 860 kB of streets and cars once came into a page with these two.
+  const files = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = files.map(bare).join('\n'), asks = (n) => new RegExp(`[.]\\s*${n}\\b|\\[\\s*(['"\`])${n}\\1\\s*\\]|\\{[^{}]*\\b${n}\\b[^{}]*\\}\\s*(?:=(?!=)|:\\s*\\w*<?Game\\b|\\)|,\\s*[\\w$]+\\s*(?::[^)]*)?\\))`).test(text), used = (n) => ALWAYS.includes(n) || only.has(n) || only.has(`kind:${{ vehicles: 'vehicle', people: 'person' }[n]}`) || asks(n);
+  const { open } = placesIn(files.join('\n'), sources(gameDir).some((f) => f.endsWith('.js'))), words = open ? quoted(gameDir).words : new Set();
   return {
     parts(src) { for (const [, name, cls] of [...src.matchAll(/(\w+): ([A-Z]\w*)(?=[,\s])/g)]) if (!used(name)) src = src.replace(new RegExp(`import \\{ ${cls} \\} from '[^']+';\\n`), '').replace(`${name}: ${cls}`, `${name}: quiet()`); return src; },
     places(src) {
       const made = new Set([...only].filter((id) => id.startsWith('place:')).map((id) => id.split(':')[1])); // 'place:street:suburb' is g.place.street
       for (const [line, group, file] of [...src.matchAll(/import \{ (\w+) \} from '\.\/(\w+)\/index\.ts';\n/g)]) {
         const names = /export const \w+\s*(?::[^=]+)?=\s*\{([^}]*)\}/.exec(fs.readFileSync(path.join(SRC, 'place', file, 'index.ts'), 'utf8'))?.[1].match(/\w+/g) ?? [];
-        if (!names.some((n) => made.has(n) || used(n))) src = src.replace(line, `const ${group} = {};\n`).replace(new RegExp(`\\.\\.\\.${group}\\b,?\\s*`), '');
+        if (!names.some((n) => made.has(n) || asks(n) || words.has(n))) src = src.replace(line, `const ${group} = {};\n`).replace(new RegExp(`\\.\\.\\.${group}\\b,?\\s*`), '');
       }
       return src;
     },
@@ -63,6 +65,8 @@ const engine = (minify, thin, only, ownPad) => ({ name: 'gecam', setup(b) {
     if (thin && a.path === path.join(SRC, 'parts.ts')) s = thin.parts(s);
     if (thin && a.path === path.join(SRC, 'place/index.ts')) s = thin.places(s);
     if (thin && a.path === path.join(SRC, 'vehicles/aircraft.ts') && !only.has('kind:aircraft')) s = `export const makeAircraft = (): any => { throw new Error('This game was packed without aircraft. Fix: name the aircraft as a plain string in the source.'); };`;
+    if (thin && a.path === path.join(SRC, 'vehicles/boat.ts') && !only.has('kind:boat')) s = `export class Boat { constructor() { throw new Error('This game was packed without boats. Fix: name the boat as a plain string in the source.'); } }`;
+    if (thin && a.path === path.join(SRC, 'place/nature/sea.ts') && !only.has('place:sea')) s = `export const seasOf = (): Set<any> => new Set(); export const sea = (): any => { throw new Error('This game was packed without the sea. Fix: write g.place.sea(...) in the source as it is called.'); };`;
     return { loader: 'ts', contents: s.replace(/\/\* wgsl \*\/ `((?:\\[\s\S]|\$\{(?:[^{}]|\{[^{}]*\})*\}|[^`\\])*)`/g, (_, w) => '`' + w.replace(/^\s*\/\/\/?.*$/gm, '').replace(/(^|[\s;{}])\/\/[^\n]*$/gm, '$1').replace(/\/\*[\s\S]*?\*\//g, '').replace(/[ \t]+$/gm, '').replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n') + '`') };
   });
 } });

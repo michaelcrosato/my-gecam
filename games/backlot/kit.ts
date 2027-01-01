@@ -12,7 +12,7 @@ import type { Opening } from 'gecam/props/opens.ts';
 type Mat = THREE.MeshStandardMaterial;
 export type { Lamp, Mat, Rect, V3 };
 export type XZ = readonly [number, number];
-export const SETS = ['gate', 'lot', 'street', 'house', 'cars', 'bar', 'gym', 'workshop', 'police', 'stunt', 'wood', 'stand'] as const;
+export const SETS = ['gate', 'lot', 'street', 'house', 'cars', 'bar', 'gym', 'workshop', 'police', 'stunt', 'wood', 'stand', 'tank'] as const;
 export type SetName = (typeof SETS)[number];
 
 /** What the engine's own helpers take from the library here without its name standing anywhere in these files. */
@@ -39,6 +39,8 @@ export interface Spot {
   /** Movements it was made for. */
   readonly for: readonly string[];
 }
+/** Light things that stand in streets and yards: a car sends them flying. */
+const FLIES = new Set(['traffic_cone', 'cardboard_box', 'trash_can_metal', 'trash_can_rusty', 'trash_can_full', 'trash_bag', 'barrier_striped', 'wet_floor_sign', 'folding_chair_orange', 'saw_horse']);
 /** A thing that opens or that people work with, and where it stands: `kind` is what `g.props.opens` or the library calls it. */
 export interface LotThing { readonly kind: string; readonly at: THREE.Vector3; readonly facing: number; readonly size: V3; readonly object: THREE.Object3D; /** Of whatever opens: what it is opened by. */ readonly opening?: Opening }
 
@@ -226,6 +228,8 @@ export class Kit {
   tin(id: 'stop_sign' | 'speed_limit_30', x: number, z: number, facing: number): void { this.many(id, [[x, z, facing]]); const [w, h, d] = this.size(id), back = this.look.paint('#8d9294', { rough: 0.5, metal: 0.6, age: 0.5 }); this.at(x, z, facing, () => { if (id === 'stop_sign') this.b.with(at(tz(0, h - w / 2, -d * 0.5 + 0.02), rx(-90), ry(22.5)), () => this.b.lathe(back, 0, 0, 0, [[w * 0.535, 0], [0, 0.0005]], 8)); else this.b.box(back, -w * 0.5, h - w * 1.26, -d * 0.5 - 0.004, w * 0.5, h, -d * 0.5, 'z'); }); }
   /** The same model at many places, `[x, z, facing, y?, scale?]`: drawn as one. */
   many(id: string, places: readonly (readonly [x: number, z: number, facing?: number, y?: number, scale?: number])[], o: { solid?: boolean; surface?: string } = {}): void {
+    // What stands about in the way of cars is a thing of its own each time, and flies; whatever is stacked, or stands where nobody drives, is drawn in one go.
+    if (FLIES.has(id) && o.solid !== false && places.every((p) => !p[3])) { for (const [x, z, f = 180, , s = 1] of places) this.g.props.add(id, { on: this.home, at: [x, this.y, z], facing: f, scale: s, ...(o.surface ? { surface: o.surface as 'wood' } : {}) }); return; }
     const c = this.copy(id, o); for (const [x, z, f = 180, y = 0, s = 1] of places) c.at.push(new THREE.Matrix4().compose(new THREE.Vector3(x, this.y + y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (180 - f) * RAD), new THREE.Vector3(s, s, s)));
   }
   /** One of them lying or leaning: any matrix. */

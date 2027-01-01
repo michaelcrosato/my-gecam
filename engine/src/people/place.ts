@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import type { Body, Layer, Worker } from './body.ts';
+import { type Body, joined, type Layer, overlap, type Worker } from './body.ts';
 import { swing } from './keys.ts';
 import { axisOf, J, N, PARENT, qmul } from './rig.ts';
 
@@ -12,6 +12,16 @@ const LEAD = 0.34, TAIL = 0.36, HELP = 0.4, SIDES = ['left', 'right'] as const;
 /** The body all recordings lie on, joint by joint up to the hands, metres (library/make/people, its hips 0.895 m high). A hand that works at something goes where that body's hand went, whoever plays it. */
 const REST: Record<string, readonly [number, number, number]> = { hips: [0, 0, 0], spine: [0, 0.1203, -0.0016], chest: [0, 0.153, -0.0069], upperChest: [0, 0.1528, -0.0111], leftShoulder: [0.0728, 0.1382, -0.0039], leftUpperArm: [0.1375, -0.0313, -0.0018], leftLowerArm: [0.2858, 0, 0], leftHand: [0.2709, 0, 0], rightShoulder: [-0.0728, 0.1382, -0.0039], rightUpperArm: [-0.1375, -0.0313, -0.0018], rightLowerArm: [-0.2858, 0, 0], rightHand: [-0.2709, 0, 0] };
 const WAY = Object.keys(REST).map((n) => J[n]!), OFF = Object.values(REST), q = new Float32Array(N * 4), Q = new Float32Array(N * 4), P = new Float32Array(N * 3), hips = new Float32Array(3), root = [0, 0, 0], v = new Vector3(), none = new Float64Array(3), way = new Float64Array(3), own = new Float64Array(7);
+const there = (t: number, a: number, b: number, lead: number, tail: number): number => swing((t - a + lead) / lead) * (1 - swing((t - b) / tail));
+/** How much a hand counts that is somewhere from second `a` to `b` of a recording, 0..1. One that goes round goes over into its beginning; and what a hand has kept to its end (a receiver at the ear) it keeps for all rounds. */
+export class Rounds {
+  private last = 0; private again = false;
+  share(l: Layer, a: number, b: number, lead: number, tail: number): number {
+    const t = l.t, k = joined(l), w = there(t, a, b, lead, tail); if (l.loop && t < this.last - 0.2) this.again = true; this.last = t; if (l.loop && b >= l.until && (this.again || k > 0)) return Math.max(w, there(l.until, a, b, lead, tail));
+    return k > 0 ? w * (1 - k) + there(t - l.until + overlap(l) + l.from, a, b, lead, tail) * k : w;
+  }
+  on(l: Layer, a: number, b: number, lead: number, tail: number): boolean { return (l.t > a - lead && l.t < b + tail) || (this.again && l.loop && b >= l.until); }
+}
 export interface Hand { at: Float64Array; turn: Float64Array; w: number }
 export const hand = (): Hand => ({ at: new Float64Array(3), turn: new Float64Array(4), w: 0 });
 
@@ -38,11 +48,12 @@ export class AtPlace implements Worker {
   constructor(layer: Layer, spot: SpotAt, place: (out: Vector3) => Vector3, along?: readonly Along[], travels = true) { this.travels = travels; this.layer = layer; this.spot = spot; this.place = place; const to = layer.until - 0.45; this.along = along ?? [[layer.from + 0.5, to, 'left'], [layer.from + 0.5, to, 'right']]; }
   leave(): void { this.leaving = true; }
   step(dt: number): boolean { if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.3); return this.gone > 0; }
-  private share(s: Side): number { const t = this.layer.t; let w = 0; for (const a of this.along) if (a[2] === s) w = Math.max(w, swing((t - a[0] + LEAD) / LEAD) * (1 - swing((t - a[1]) / TAIL))); return w * this.gone; }
+  private readonly rounds = new Rounds();
+  private share(s: Side): number { let w = 0; for (const a of this.along) if (a[2] === s) w = Math.max(w, this.rounds.share(this.layer, a[0], a[1], LEAD, TAIL)); return w * this.gone; }
   busy(s: Side): boolean { return this.share(s) > 0.3; }
   private work(b: Body): void {
     const n = this.now, l = this.layer, [L, R] = [n.left, n.right]; L.w = this.share('left'); R.w = this.share('right'); if (L.w < 0.003 && R.w < 0.003) return; for (const h of [L, R]) { h.at.fill(0); h.turn.fill(0); }
-    const o = l.loop && l.clip.cut ? Math.min(0.8, (l.until - l.from) / 3) : 0, u = o ? Math.min(1, Math.max(0, (l.t - l.until + o) / o)) : 0, k = u * u * (3 - 2 * u); recorded(l, l.t, n, 1 - k); if (k > 0) recorded(l, l.t - l.until + o + l.from, n, k); // where its end goes over into its beginning
+    const k = joined(l); recorded(l, l.t, n, 1 - k); if (k > 0) recorded(l, l.t - l.until + overlap(l) + l.from, n, k); // where its end goes over into its beginning
     l.clip.root(l.t, l.clip.hip, root); const half = this.travels ? 0 : root[2]! / 2, yaw = b.root.rotation.y - (this.travels ? root[2]! : 0), c = Math.cos(yaw), s = Math.sin(yaw), [X, Y, Z] = this.spot, { P } = b.sk; this.place(this.on);
     for (const side of SIDES) { const h = n[side], x = h.at[0]! - (X ?? 0), y = h.at[1]! - (Y ?? 0), z = h.at[2]! - (Z ?? 0), m = Math.hypot(...h.turn) || 1, j = J[side + 'Hand']! * 3; for (let i = 0; i < 4; i++) h.turn[i]! /= m; if (half) { const si = Math.sin(half), co = Math.cos(half), [qx, qy, qz, qw] = h.turn as unknown as [number, number, number, number]; h.turn[0] = co * qx + si * qz; h.turn[1] = co * qy + si * qw; h.turn[2] = co * qz - si * qx; h.turn[3] = co * qw - si * qy; }
       v.set(this.on.x + x * c + z * s, this.on.y + y, this.on.z - x * s + z * c).applyMatrix4(b.back); own[0] = P[j]!; own[1] = P[j + 1]!; own[2] = P[j + 2]!; own[6] = 1; b.bow.straight(b, own); /* where his own hand would be if he did not bow to it: else he would bow to the hand he has just taken down with him, and on and on */ h.at[0] = X === null ? own[0]! : v.x; h.at[1] = Y === null ? own[1]! : v.y; h.at[2] = Z === null ? own[2]! : v.z; axisOf(h.turn, 0, PALM[0]! * (side === 'left' ? -1 : 1), PALM[1]!, PALM[2]!, way); for (let i = 0; i < 3; i++) if (this.spot[i] !== null) h.at[i]! += way[i]! * (1 / b.scale[i]! - 1); }

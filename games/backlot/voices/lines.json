@@ -1,5 +1,5 @@
 {
- "source": "19d14345dbae",
+ "source": "4da2ff5e4f47",
  "lines": [
   {
    "voice": "old_woman",
@@ -2339,65 +2339,6 @@
    "named": true
   },
   {
-   "voice": "woman_young",
-   "how": "scared",
-   "text": "Don't shoot, please!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "scared",
-   "text": "Please, don't!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "scared",
-   "text": "Okay, okay!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "scared",
-   "text": "Okay! Okay!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "scared",
-   "text": "I didn't do anything!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "scared",
-   "text": "I'm putting it down!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "scared",
-   "text": "Don't shoot!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "loud",
-   "text": "Get out of here!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "loud",
-   "text": "Don't come any closer!",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "On the ground!"
-  },
-  {
    "voice": "woman",
    "how": "calm",
    "text": "Thirty-eight.",
@@ -3241,6 +3182,342 @@
    "how": "loud",
    "text": "Not yet, Gerald.",
    "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "A flying saucer.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "A happier one.",
+   "radio": "police",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "A rocket.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "And now?",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "And what else?",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Are my shoes in it?",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Can you do that again?",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Captain! What do you see?",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Help!",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "calm",
+   "text": "I fall into the sea in two minutes.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Is that acting?",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "calm",
+   "text": "Is that the cold one?",
+   "named": true
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "It says: end of the world.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "It's a bed sheet.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Keep him.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Lose the cloud on the left, please.",
+   "radio": "police",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Lovely. Keep that face.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "loud",
+   "text": "More!",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "No!",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Not yet.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Not yet.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Now the sky looks empty.",
+   "radio": "police",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Now they are.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Now they want you dry.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Now!",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Oh.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "One eye.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Shark!",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Shark?",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Stand here.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "loud",
+   "text": "Storm, please!",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "That was the back of it.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "The hurricane is on Thursday.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "The open sea.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "The same cloud?",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "You were wet yesterday.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "He's getting better.",
+   "named": true
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "He's the electrician.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "It's an iceberg! Turn round!",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Swim! That's America over there!",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "The next one's in a minute.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "The one in the middle's overdoing it.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Then you've gone too far.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "There's a ship.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "There's always a ship.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "There's only one.",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "We're tied to the jetty.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "You're all very seasick. And action!",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "She's all yours. I'm only an actor.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "On the ground!",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "I am not an animal.",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "It does that.",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "One moment, please.",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "You could have walked round it.",
+   "named": true
   }
  ],
  "cast": {
@@ -3265,7 +3542,7 @@
    "mood": "calm"
   },
   "woman_navy_suit": {
-   "voice": "woman_reporter",
+   "voice": "woman_young",
    "mood": "calm"
   },
   "man_checked_shirt": {
@@ -3277,7 +3554,7 @@
    "mood": "calm"
   },
   "man_beige_sweater": {
-   "voice": "man",
+   "voice": "man_young",
    "mood": "calm"
   },
   "woman_cardigan": {
@@ -3301,7 +3578,7 @@
    "mood": "calm"
   },
   "police_patrol": {
-   "voice": "man_southern",
+   "voice": "man_gravel",
    "mood": "calm"
   },
   "man_dark_shirt 2": {
@@ -3318,12 +3595,11 @@
   },
   "police_patrol 2": {
    "voice": "man_gravel",
-   "mood": "angry"
+   "mood": "calm"
   },
   "woman_long_hair": {
    "voice": "woman_young",
-   "mood": "calm",
-   "fears": true
+   "mood": "calm"
   },
   "police_blue_shirt": {
    "voice": "man_latino",
@@ -3358,7 +3634,7 @@
    "mood": "calm"
   },
   "woman_blue_blouse": {
-   "voice": "woman_reporter",
+   "voice": "woman",
    "mood": "calm"
   },
   "man_feed_cap": {
@@ -3382,7 +3658,7 @@
    "mood": "calm"
   },
   "woman_blue_blouse 2": {
-   "voice": "woman_young",
+   "voice": "woman_warm",
    "mood": "calm"
   },
   "woman_leather_jacket 4": {
@@ -3410,7 +3686,7 @@
    "mood": "calm"
   },
   "man_sports_jacket 2": {
-   "voice": "man_young",
+   "voice": "man",
    "mood": "calm"
   },
   "woman_blue_blouse 3": {
@@ -3446,7 +3722,7 @@
    "mood": "calm"
   },
   "soldier_olive 2": {
-   "voice": "soldier",
+   "voice": "man_young",
    "mood": "calm"
   },
   "man_feed_cap 3": {
@@ -3454,7 +3730,7 @@
    "mood": "calm"
   },
   "man_blue_shirt 2": {
-   "voice": "man_young",
+   "voice": "man",
    "mood": "calm"
   },
   "woman_pink_blouse": {
@@ -3486,7 +3762,7 @@
    "mood": "calm"
   },
   "woman_navy_suit 2": {
-   "voice": "woman",
+   "voice": "woman_young",
    "mood": "calm"
   },
   "grandfather 2": {
@@ -3528,27 +3804,89 @@
   "man_black_suit 2": {
    "voice": "man_deep",
    "mood": "calm"
+  },
+  "man_denim_cap": {
+   "voice": "man_gravel",
+   "mood": "calm"
+  },
+  "police_detective": {
+   "voice": "man_southern",
+   "mood": "calm"
+  },
+  "man_denim_jacket 2": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "woman_long_cardigan 3": {
+   "voice": "woman_warm",
+   "mood": "calm"
+  },
+  "woman_long_cardigan 4": {
+   "voice": "woman_warm",
+   "mood": "calm"
+  },
+  "woman_long_cardigan 5": {
+   "voice": "woman_warm",
+   "mood": "calm"
+  },
+  "man_beige_sweater 3": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "police_patrol 3": {
+   "voice": "man_southern",
+   "mood": "calm"
+  },
+  "man_dark_shirt 3": {
+   "voice": "man_russian",
+   "mood": "calm"
+  },
+  "man_sports_jacket 3": {
+   "voice": "pilot",
+   "mood": "calm"
+  },
+  "woman_leather_jacket 2": {
+   "voice": "woman",
+   "mood": "calm"
+  },
+  "man_dark_tshirt": {
+   "voice": "man_latino",
+   "mood": "calm"
+  },
+  "man_track_jacket 2": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "woman_wool_coat 2": {
+   "voice": "old_woman",
+   "mood": "calm"
   }
  },
  "past": [
-  "man_beige_sweater",
-  "man_beige_sweater 2",
-  "man_checked_shirt 2",
+  "grandfather 2",
+  "grandfather 3",
+  "man_black_suit 2",
+  "man_diamond_sweater",
   "man_diamond_sweater 2",
   "man_down_jacket",
   "man_down_jacket 2",
   "man_down_jacket 3",
-  "man_feed_cap 3",
-  "man_sports_jacket 2",
+  "man_grey_jacket 2",
+  "man_waistcoat",
+  "man_waistcoat 2",
+  "man_waistcoat 3",
+  "man_waistcoat 4",
+  "man_waistcoat 5",
+  "man_waistcoat 6",
+  "man_white_shirt",
   "man_white_shirt 2",
-  "mechanic",
-  "soldier_olive 2",
-  "woman_cardigan 2",
+  "soldier_cap_woodland",
+  "soldier_desert",
   "woman_leather_jacket 3",
   "woman_leather_jacket 4",
-  "woman_long_cardigan 2",
   "woman_navy_suit 3",
   "woman_navy_suit 4",
+  "woman_pink_blouse 2",
   "woman_skirt_suit"
  ]
 }

@@ -9,6 +9,7 @@ import type { Random } from '../core/random.ts';
 import { driverOf, handsOf, lensesOf, looksOf, nearestEye } from '../core/seats.ts';
 import type { Lamp } from '../light/lamps.ts';
 import type { Hittable, World } from '../world/index.ts';
+import { empties } from './car.ts';
 import { hexOf } from './colors.ts';
 import { Air } from './flight-air.ts';
 import { autofly, autoland, worked } from './flight-bot.ts';
@@ -42,7 +43,7 @@ export interface AircraftOptions { /** A place, or a strip: ready to take off th
 export interface Engineroom { /** Runs, or is switched on and off. */ on: boolean; /** Loses power over some seconds and coughs until it stops; `power` is what is left. */ fail(o?: { seconds?: number; power?: number; which?: number }): void; /** As good as new, and running. */ fix(): void; /** Share of its power it can still give, and ice in the carburettor, 0..1. */ readonly health: number; readonly carbIce: number; readonly rpm: number }
 export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 2 costs a little, over 3.3 bends something. */ verticalSpeed: number; /** Metres beside the centre line of the nearest strip, right positive, and behind its start. Both 0 where no strip is known. */ centre: number; distance: number; /** Whether it was on that strip. */ onStrip: boolean; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
 /** All the ways in which one comes to its end, in the words of this engine. */
-const ENDS = /^(?:(?:the (?:left |right )?(?:propeller|nose|roof|belly|tail|fin|wing|rotor)|it) hit (?:the|a|an) [a-z]{2,16}|it (?:flew too fast and came apart|was pulled about until it came apart|tipped over|came down without wheels|came down too hard, \d{1,3} m\/s|broke|came apart))$/;
+const ENDS = /^(?:(?:the (?:left |right )?(?:propeller|nose|roof|belly|tail|fin|wing|rotor)|it) hit (?:the|a|an) [a-z]{2,16}|it (?:flew too fast and came apart|was pulled about until it came apart|tipped over|came down without wheels|came down in the water|came down too hard, \d{1,3} m\/s|broke|came apart))$/;
 type Flying = Aircraft;
 declare module '../contract.ts' {
   /** An aeroplane or helicopter: what `add` gives for their ids. For a game's own state: `import { game, type Aircraft } from 'gecam'`. */
@@ -91,11 +92,15 @@ function airOf(g: Game): Air {
   return s.air;
 }
 const from = new Vector3(), way = new Vector3(), DOWN = new Vector3(0, -1, 0), NONE: Floor = { y: 0, normal: { x: 0, y: 1, z: 0 }, surface: 'dirt' };
-/** First solid thing under a point, without the aircraft itself. */
+/** First solid thing under a point, without the aircraft itself; or the sea, if that lies higher: nobody flies under it. */
 function below(g: Game, x: number, y: number, z: number, ignore: readonly unknown[] | null): Floor {
   const h = g.world.ray(from.set(x, y, z), DOWN, 12000, { people: false, vehicles: 'block', ignore: ignore ?? undefined });
-  return h ? { y: h.point.y, normal: h.normal, surface: h.surface } : { ...NONE };
+  const f: Floor = h ? { y: h.point.y, normal: h.normal, surface: h.surface } : { ...NONE }, seas = (((g as unknown as { root?: object }).root ?? g) as { seas?: Iterable<{ covers(x: number, z: number): boolean; height(x: number, z: number): number }> }).seas;
+  if (seas) for (const s of seas) if (s.covers(x, z)) { const w = s.height(x, z); if ((w > f.y || !h) && w < y) { f.y = w; f.normal = NONE.normal; f.surface = 'water'; } } return f;
 }
+
+/** How high the water stands over this place, null where it does not: what is called [x, z] out at sea is its bed. */
+function drowned(g: Game, p: Vector3): number | null { const seas = (((g as unknown as { root?: object }).root ?? g) as { seas?: Iterable<{ wet(p: Vector3): boolean; height(x: number, z: number): number }> }).seas; let y: number | null = null; if (seas) for (const s of seas) if (s.wet(p)) y = Math.max(y ?? -Infinity, s.height(p.x, p.z)); return y; }
 
 /** An aeroplane in the world: flown by the player, by a pilot of its own, or parked. */
 export class Aircraft implements Vehicle {
@@ -360,8 +365,9 @@ export class Aircraft implements Vehicle {
   place(at: Place, facing: Facing, speed = 0): void {
     const w = this.g.world, flat = Array.isArray(at) && at.length === 2, p = w.point(at), h = w.heading(facing, p), f = this.flight;
     if (![p.x, p.y, p.z, h, speed].every(Number.isFinite)) fail('aircraft.place', `the place is ${p.x}, ${p.y}, ${p.z}, heading ${h}, speed ${speed}`, 'a calculation before this call produced a broken number.');
-    const g0 = below(this.g, p.x, p.y + 4, p.z, this.self); if (speed > 1 && !flat && p.y < g0.y + 3) fail('aircraft.place', `it is to fly ${speed} m/s at ${p.y.toFixed(0)} m, but the ground there is at ${g0.y.toFixed(0)} m`, 'give a greater height: at: [x, 300, z], speed: 50.');
-    if (speed > 1) f.place(p.x, flat ? g0.y + 300 : p.y, p.z, h, speed); else f.place(p.x, g0.y, p.z, h, 0, g0);
+    const g0 = below(this.g, p.x, p.y + 4, p.z, this.self), sea = drowned(this.g, p); if (speed <= 1 && (sea !== null || g0.surface === 'water')) fail('aircraft.place', `at ${p.x.toFixed(0)}, ${p.z.toFixed(0)} there is nothing but water`, 'an aircraft stands on land or on a deck. To begin in the air it needs a height and a speed: at: [x, 120, z], speed: 40.');
+    if (speed > 1 && !flat && sea !== null) fail('aircraft.place', `it is to fly ${speed} m/s at ${p.y.toFixed(0)} m, but the water there stands at ${sea.toFixed(0)} m`, 'give a greater height: at: [x, 120, z], speed: 40.'); if (speed > 1 && !flat && p.y < g0.y + 3) fail('aircraft.place', `it is to fly ${speed} m/s at ${p.y.toFixed(0)} m, but the ground there is at ${g0.y.toFixed(0)} m`, 'give a greater height: at: [x, 300, z], speed: 50.');
+    if (speed > 1) f.place(p.x, flat ? (sea ?? g0.y) + 300 : p.y, p.z, h, speed); else f.place(p.x, g0.y, p.z, h, 0, g0);
     this.moved++; this.controls.throttle = f.sticks.throttle; this.controls.steer = this.controls.pitch = this.controls.rudder = 0; this.stand = f.onGround ? f.position.y - g0.y : this.stand; this.down = null; this.brain?.restart();
     if (this.air.floor === 0 && !this.floored) { this.floored = true; let low = Infinity; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) low = Math.min(low, below(this.g, p.x + i * 1500, 6000, p.z + j * 1500, this.self).y); this.air.floor = low; }
     this.pose();
@@ -432,7 +438,7 @@ export class Aircraft implements Vehicle {
     if (!q.there && q.walk?.done) { q.there = true; const eye = { position: this.position.clone().add(spot.set(...(this.craft.eye ?? [0, 0, 0])).applyQuaternion(this.flight.quaternion)) }; q.who.face(eye); q.who.lookAt(this.pilot ?? eye); } if (!q.who.alive || (q.there && (this.speed > 2 || q.who.position.distanceToSquared(p) > 25))) this.guest = null;
   }
   remove(): void {
-    this.gone = true; this.hush(); this.metered(null); goneFrom(this.g, this); this.shell.remove(); this.voice?.stop(); if (this.pilot?.riding === this.object && !follows(this.g)) this.pilot.remove?.(); /* whoever has just got out stays, and a copy that is told hears of him by himself */ (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1);
+    if (!this.gone) empties(this.g, this); this.gone = true; this.hush(); this.metered(null); goneFrom(this.g, this); this.shell.remove(); this.voice?.stop(); if (this.pilot?.riding === this.object && !follows(this.g)) this.pilot.remove?.(); /* whoever has just got out stays, and a copy that is told hears of him by himself */ (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1);
   }
 
   // ---------------------------------------------------------------------------------------------- every step
@@ -501,7 +507,8 @@ export class Aircraft implements Vehicle {
       const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: 0, distance: 0, onStrip: false, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); let least = Infinity;
         for (const r of this.fields) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx, far = Math.hypot(b, Math.max(0, -a, a - p.length)); if (!(far < least)) continue; least = far; const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; this.down.onStrip = Math.abs(b) < (r.lanes * r.laneWidth) / 2 + 2 && a > -5 && a < p.length + 5; } // a wheel may roll beside it
         this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
-      const safe = this.mine && g.cheat.safe; if (k.speed > FIRM && !safe) f.damage = Math.min(1, f.damage + (Math.min(k.speed, TOUGH) - FIRM) * 0.04 + Math.max(0, k.speed - TOUGH) * 0.14); if (k.speed > TOUGH && !safe) { if (k.speed > TOUGH * 1.9) f.wreck(`it came down too hard, ${k.speed.toFixed(0)} m/s`); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
+      const safe = this.mine && g.cheat.safe; if (k.surface === 'water' && !safe) { if (!f.wrecked) f.wreck('it came down in the water'); any.fx?.burst?.('splash', at, { size: 2 + s * 2, count: 40 }); any.fx?.sound?.('body_splash', at, { gain: 1 + s, rate: 0.5 }); } // wheels are no floats
+      if (k.speed > FIRM && !safe) f.damage = Math.min(1, f.damage + (Math.min(k.speed, TOUGH) - FIRM) * 0.04 + Math.max(0, k.speed - TOUGH) * 0.14); if (k.speed > TOUGH && !safe) { if (k.speed > TOUGH * 1.9) f.wreck(`it came down too hard, ${k.speed.toFixed(0)} m/s`); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
       any.sound?.contact?.('hit', k.surface, at, 0.25 + s * 0.75); if (this.mine) handsOf(g, driverOf(g, this)).rumble({ strong: 0.25 + s * 0.75, weak: 0.4, seconds: 0.12 + s * 0.2 });
       if (DUSTY.has(k.surface)) any.fx?.burst?.('dust', at, { size: 0.8 + s * 2, surface: k.surface });
     } else { any.sound?.contact?.(k.speed > 3 ? 'hit' : 'scrape', k.surface, at, Math.min(1, 0.3 + s)); any.fx?.burst?.(k.speed > 5 ? 'dust' : 'sparks', at, { size: 1 + s * 3, surface: k.surface }); if (this.mine) handsOf(g, driverOf(g, this)).rumble({ strong: 1, weak: 1, seconds: 0.3 }); if (this.flight.wrecked && !this.crashed) { this.crashed = true; this.log(`wrecked, ${k.part.replace(/_/g, ' ')} first`); any.fx?.burst?.('smoke', at, { size: 4 }); } }

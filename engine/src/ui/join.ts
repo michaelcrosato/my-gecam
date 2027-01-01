@@ -2,7 +2,7 @@ import { COLORS, type Seat } from '../core/seats.ts';
 import type { Session } from '../core/session.ts';
 import { isLocal, type Way, waysOf } from '../core/together.ts';
 import { show, tongue } from '../core/tongue.ts';
-import { gamepads, PS } from '../input/controls.ts';
+import { gamepads, inOrder, PS } from '../input/controls.ts';
 import { glyph, type PadStyle } from '../input/glyphs.ts';
 import type { Input } from '../input/input.ts';
 import { padStyle } from '../input/prompts.ts';
@@ -10,6 +10,7 @@ import type { Genre } from '../input/sets.ts';
 import { type Device, inputFor, sharesKeys, sideOf } from '../input/share.ts';
 import { escape } from './art.ts';
 
+const NOBODY: readonly Seat[] = [];
 type Sound = (what: 'move' | 'select' | 'back' | 'change') => void;
 interface JoinOptions { way: Way; controls: Genre | readonly Genre[]; root: HTMLElement; style: PadStyle; /** What the page was opened with: the way back is named for that until something else is used. */ device: Input<any>['device']; start(devices: Device[]): void; back(): void; sound: Sound }
 interface Place { device: Device; name: string; /** The side of the keyboard he pressed first: it is his when somebody else comes to the other one. */ side: 'left' | 'right' }
@@ -24,7 +25,7 @@ const FREE = {
   whole: ['Player {number}: press a button on a controller, or any key.', 'Player {number}: press a button on a controller.'],
 };
 const own = (text: string): string => escape(show('engine', text));
-const pads = (): Gamepad[] => Array.from(gamepads()).filter((p): p is Gamepad => !!p?.connected && p.mapping === 'standard');
+const pads = (): Gamepad[] => Array.from(gamepads()).filter((p): p is Gamepad => !!p?.connected && inOrder(p));
 /**
  * What has just been pressed on a controller, for whoever listens to all of them. The browser may show one only with its first press, so that one counts. PS is 52in1's, and so are Create and
  * Options together, which open its bar: PS never counts, and either of these two counts when it comes up again, if it was down alone.
@@ -57,7 +58,10 @@ export class Couch {
   /** By number. */
   private devices: Device[] = [];
   private readonly taps = new Taps();
-  private missed: Seat | null = null;
+  /** Who has no controller any more, by number, and everybody has been told. Whoever goes on without him is not asked again. */
+  private told: number[] = [];
+  /** Whom the pause page names as such right now; 0: nobody. */
+  private named = 0;
   constructor(s: Session, input: Input<any>, demo: () => boolean) {
     this.s = s; this.input = input; this.demo = demo;
     // Another window is in front. The keyboard notices that, controllers do not.
@@ -66,6 +70,8 @@ export class Couch {
   }
   /** Do several play now? Their inputs are their own then, and `input` works the menus. */
   get on(): boolean { const { run } = this.s; return !!run && run.seats.length > 1 && !this.demo(); }
+  /** Two sit at one keyboard: each side of it has keys of its own, and nobody can change those. */
+  get halves(): boolean { return this.on && this.devices.some((d) => d.kind === 'keys' && d.part !== 'all'); }
   /** One of them plays with the input that works the menus as well: whoever tries a game from the command line (`gecam keys --together`) sits beside bots. */
   get shares(): boolean { return this.on && this.s.run.seats.some((p) => p.input === this.input); }
   /** Out of a question or a letter somebody asks for a pause. Of several his hands are read before those that work the menus, for which the same press counts: the menu opens when it is over. */
@@ -84,21 +90,26 @@ export class Couch {
       s.sit(way.key, { count: devices.length, plan: devices.map((d) => ({ input: inputFor(s.spec, d, { like: input }) })) }); o.start();
     }) });
   }
+  /** The page on which they take their seats goes without a word, as when somebody who films asks for a scene of the title: it would keep every key to itself. */
+  shut(): void { this.page?.close(); this.page = null; }
   /** One plays alone again, and his controller has its extras back: always where he has allowed them once for all games, otherwise if he has switched them on here. */
   leave(): void { this.s.sit(null); if (!this.devices.length) return; this.devices = []; const { settings, dualsense: d } = this.input; if (settings.dualsense ?? !d.asks) void d.restore(); }
 
-  private get lost(): Seat | null { if (!this.on) return null; const here = pads(), i = this.devices.findIndex((d) => d.kind === 'pad' && !here.some((p) => p.index === d.pad)); return i < 0 ? null : this.s.run.seats[i] ?? null; }
+  /** Everybody whose controller is gone. Who has one again is missed anew when it goes once more. */
+  private missing(): readonly Seat[] { if (!this.on) return NOBODY; const here = pads(), all = this.s.run.seats.filter((_, i) => { const d = this.devices[i]; return d?.kind === 'pad' && !here.some((p) => p.index === d.pad); }); if (this.told.length) this.told = this.told.filter((n) => all.some((s) => s.n === n)); return all; }
+  /** Whom it is about: first somebody of whom nobody has been told, then whoever was told of last. Somebody who has left for good is in nobody's way. */
+  private first(all: readonly Seat[]): Seat | null { return all.find((s) => !this.told.includes(s.n)) ?? all.find((s) => s.n === this.told.at(-1)) ?? null; }
   /** For the pause page: whose controller is gone, or who has stopped the game. Nothing for somebody who plays alone. */
-  word(): string { const who = (this.missed = this.lost) ?? this.s.pausedBy; return who ? `<p class="waits${this.missed ? ' lost' : ''}" style="--who:${who.color}">${own(tongue.line(this.missed ? '{name}: the controller is gone. Plug it in again, or press a button on another one.' : '{name} has stopped the tape.', { name: who.name }))}</p>` : ''; }
+  word(): string { const lost = this.first(this.missing()), who = lost ?? this.s.pausedBy; this.named = lost?.n ?? 0; if (lost) this.told = [...this.told.filter((n) => n !== lost.n), lost.n]; return who ? `<p class="waits${lost ? ' lost' : ''}" style="--who:${who.color}">${own(tongue.line(lost ? '{name}: the controller is gone. Plug it in again, or press a button on another one.' : '{name} has stopped the tape.', { name: who.name }))}</p>` : ''; }
   /** While the game runs, before every picture: somebody has no controller any more, and nobody has been told. A letter was up when it went, or the results. Whoever goes on without him is not asked again, and he may come in at any time. */
-  watch(): void { if (this.s.phase !== 'play' || this.s.round) return; const { lost } = this; if (!lost) this.missed = null; else if (lost.n !== this.missed?.n) { this.s.pausedBy = null; this.s.pause(true); } else this.claim(lost); }
+  watch(): void { if (this.s.phase !== 'play' || this.s.round) return; const all = this.missing(); if (all.length > this.told.length) { this.s.pausedBy = null; this.s.pause(true); } else if (all.length) this.claim(this.first(all)); }
   /** Somebody presses a button on a controller that is nobody's: it belongs to whoever has lost his. */
   private claim(lost: Seat | null): void { for (const p of pads()) if (this.taps.of(p).length && lost && !this.devices.some((d) => d.kind === 'pad' && d.pad === p.index)) { this.devices[lost.n - 1]!.pad = p.index; return; } }
   /** While the game waits: a controller that was unplugged comes back, or somebody presses a button on one that is nobody's. */
   seek(root: HTMLElement): void {
-    if (!this.on) return; this.claim(this.lost);
-    const next = this.lost, text = root.querySelector<HTMLElement>('.pause .waits'); if (next === this.missed) return;
-    if (text && next) text.outerHTML = this.word(); else if (text && this.missed) text.textContent = show('engine', tongue.line('{name} has a controller again.', { name: this.missed.name })); this.missed = next;
+    if (!this.on) return; const { told } = this, waits = (all: readonly Seat[]): Seat | undefined => all.find((s) => s.n === this.named), before = this.missing(); this.claim(waits(before) ?? this.first(before)); const all = this.missing(); if (waits(all)) return; // the one on the page comes first
+    const text = root.querySelector<HTMLElement>('.pause .waits'), back = this.s.run.seats.find((s) => told.includes(s.n) && !all.includes(s)); this.named = 0; if (!text) return;
+    if (all.length > this.told.length) text.outerHTML = this.word(); else if (back) text.textContent = show('engine', tongue.line('{name} has a controller again.', { name: back.name }));
   }
 }
 
@@ -151,7 +162,7 @@ export class Join {
   private sort(): void { const mine = this.at('keys'); for (const p of mine) { p.device = { kind: 'keys', part: mine.length > 1 ? p.side : 'all' }; p.name = this.shares ? 'Keyboard' : 'Keyboard and mouse'; } this.paint(); }
   private begin(): void { if (!this.ready || this.closed) return; this.close(); this.o.sound('select'); this.o.start(this.places.map((p) => p.device)); }
   private back(): void { this.close(); this.o.sound('back'); this.o.back(); }
-  private close(): void { this.closed = true; removeEventListener('keydown', this.key, true); this.el.remove(); }
+  close(): void { this.closed = true; removeEventListener('keydown', this.key, true); this.el.remove(); }
 
   private paint(): void {
     const { places, o, shares, hand } = this, keys = (p: Place): string => (p.device.kind === 'pad' || p.device.part === 'all' ? '' : `<em>${(p.side === 'left' ? ['KeyW', 'KeyA', 'KeyS', 'KeyD'] : ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']).map((k) => glyph(k)).join('')}</em>`);
@@ -163,7 +174,7 @@ export class Join {
 }
 export const JOIN_CSS = `
 .title-menu [data-id^=way]{grid-column:1/-1;justify-self:start}
-.art .player{display:flex;gap:.7em;align-items:baseline}.art .player .name{color:var(--who);font-weight:400}.art .player:has(span) .name{min-width:7.5em;text-align:start}.art .player span{min-width:4em;text-align:end}
+.art .player{display:flex;gap:.7em;align-items:baseline}.art .player .name{color:var(--who);font-weight:400}.art .player:has(span) .name{min-width:7.5em;text-align:start}.art .player span{min-width:4em;text-align:end}.art.film .player{justify-content:center}
 .art .paper .player .name{color:color-mix(in srgb,var(--who) 58%,#1b1430)}
 .pause .waits{color:var(--who)!important}.pause .waits.lost~p{display:none}
 .screen.join{display:grid;grid-template-rows:minmax(0,1fr);place-items:center;background:#060709e8;font:400 max(calc(var(--u)*3.9),16px)/1.2 var(--sans);color:var(--ink)}

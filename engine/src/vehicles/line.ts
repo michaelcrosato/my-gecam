@@ -69,6 +69,9 @@ export class Line {
     return this;
   }
 
+  /** Metres a point that was found right at the end of a road lies beyond it; below 0: before its beginning. */
+  beyond(p: { x: number; z: number }, d: number): number { if (this.closed || (d > 0 && d < this.length)) return 0; this.at(d); return (p.x - this.x) * this.hx + (p.z - this.z) * this.hz; }
+
   /** The fast way round: pulls a string through the bends, staying `margin` metres off the edges. */
   private pull(): Float32Array { while (!this.racing) this.ready(); return this.racing; }
   private pulling: Generator<undefined, void, void> | null = null;

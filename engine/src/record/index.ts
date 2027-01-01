@@ -48,7 +48,7 @@ export class ClipSaver {
   }
   /** The window has another shape, and a video cannot change its own: another one begins, and the one of before can be saved until this is long enough. Of two from before, turned twice in a row, the longer one. */
   private async turn(shape: Shape): Promise<void> {
-    this.turning = true; const was = this.r, r = await this.make(shape); this.aspect = shape.aspect; // where it cannot be made the old one goes on, trimmed
+    this.turning = true; const was = this.r, r = await this.make(shape); if (this.closed) { r?.close(); return; } this.aspect = shape.aspect; // where it cannot be made the old one goes on, trimmed
     if (r) { void was.end(); if (!this.old || was.seconds > Math.min(WORTH, this.old.seconds)) { this.old?.close(); this.old = was; } else was.close(); this.r = r; } this.turning = false;
   }
   private get best(): Recorder { return this.old && this.old.seconds > this.r.seconds ? this.old : this.r; }
@@ -57,5 +57,6 @@ export class ClipSaver {
   async take(seconds = KEEP + AFTER): Promise<SavedClip> { const { best } = this; if (best === this.r) await best.flush(); return best.clip(seconds, this.name); }
   async save(seconds = KEEP + AFTER): Promise<void> { Recorder.download(await this.take(seconds)); }
   /** Nobody will save it any more: the encoders stop, and the card gets back what it was read with. */
-  close(): void { this.old?.close(); this.old = null; this.r.close(); }
+  close(): void { this.closed = true; this.old?.close(); this.old = null; this.r.close(); }
+  private closed = false;
 }

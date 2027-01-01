@@ -1,8 +1,10 @@
 import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Controls, Driver, Facing, Game, Person, Place, Surface, Vehicle } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
-import { type Shape, SHAPES, Tally, whole, within } from '../core/link.ts';
+import { follows, type Shape, SHAPES, Tally, whole, within } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
+import { playersOf } from '../core/seats.ts';
+import type { Sole } from '../world/carry.ts';
 import type { World } from '../world/index.ts';
 import type { Plan } from './bump.ts';
 import { type Sleeves, sleevesOf } from './cloth.ts';
@@ -10,6 +12,7 @@ import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot
 import { Chassis, type Wheel } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
 import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData, type Gap, type P3 } from './doors.ts';
+import type { RoadVehicle } from './index.ts';
 import type { Livery } from './livery.ts';
 import { loadOf, stow } from './luggage.ts';
 import { PROPPED, UPRIGHT } from './stand.ts';
@@ -46,11 +49,24 @@ export interface VehicleData extends ShapeSpec {
   /** What opens on it: doors, boot, bonnet. */ doors?: DoorsData;
 }
 /** One dent: where, which way, how deep, all in the vehicle's own space. */
-const hundredths = (x: number): number => Math.round(x * 100) / 100;
+const hundredths = (x: number): number => Math.round(x * 100) / 100, tens = (x: number): number => Math.round(x / 10) * 10;
 export interface Dent { x: number; y: number; z: number; nx: number; ny: number; nz: number; speed: number }
 export type Help = 'easy' | 'normal' | 'off';
 /** How much the car helps: steering that catches slides, feet that feel the grip, a calming hand on the turning. */
 export const HELP: Record<Help, { hands: number; care: number; calm: number }> = { easy: { hands: 0.85, care: 0.97, calm: 0.75 }, normal: { hands: 0.62, care: 0.8, calm: 0.25 }, off: { hands: 0, care: 0, calm: 0 } };
+
+/**
+ * A vehicle is taken away. Whoever still is in it in the next step stands where it was; not at once, for most games put him into another one right away (`car.remove(); g.player.drive(other)`), and then nothing of his changes. Where nobody can
+ * walk, in a game with `controls: 'drive'`, he stays in what is gone until the game gives him something else to drive.
+ */
+export function empties(g: Game, v: { readonly object: Object3D; readonly position: Vector3; readonly heading: number }): void {
+  if (follows(g)) return; type Who = { vehicle: unknown; exit(v: unknown): Vector3 | null; stepOut(b: { v: unknown }, at: Vector3, facing: number): void }; type Rider = { riding: Object3D | null; ride(on: null, seat?: 'driver', o?: { climbs: boolean }): unknown };
+  const all = playersOf(g) as unknown as readonly Who[], people = ((g as unknown as { made?: Map<string, { all?: readonly Rider[] }> }).made?.get('people')?.all ?? []); if (!all.some((p) => p.vehicle === v) && !people.some((p) => p.riding === v.object)) return;
+  g.after(0, () => {
+    if ((g.input as unknown as { actionNames(): string[] }).actionNames().includes('move')) for (const p of playersOf(g) as unknown as readonly Who[]) if (p.vehicle === v) p.stepOut({ v }, p.exit(v) ?? v.position.clone(), v.heading);
+    for (const p of [...people]) if (p.riding === v.object) void p.ride(null, 'driver', { climbs: false });
+  });
+}
 
 export class Car implements Vehicle {
   readonly id: string;
@@ -109,10 +125,10 @@ export class Car implements Vehicle {
   away = 0;
   /** Engine off. Whoever takes the wheel starts it, unless the game stops it again after that: an engine that will not start. */
   get parked(): boolean { return this.cold; }
-  set parked(x: boolean) { this.cold = !!x; this.told = true; }
+  set parked(x: boolean) { this.cold = !!x; this.told = true; this.drowned = false; }
   private cold = false; private told = false;
   /** Somebody new sits at the wheel. @internal */
-  start(): void { if (!this.told) this.cold = false; }
+  start(): void { if (!this.told || this.drowned) this.cold = this.drowned = false; }
   /** He gets out: off the pedals, and the brake on as he goes, until it stands or somebody presses the throttle. @internal */
   leave(): void { this.controls = { steer: 0, throttle: 0, brake: 0 }; this.empty = true; }
   private empty = false;
@@ -208,25 +224,26 @@ export class Car implements Vehicle {
   }
 
   place(at: Place, facing: Facing, speed = 0): void {
-    const w = this.g.world, p = Array.isArray(at) ? w.point(at) : new Vector3(at.x, at.y, at.z), h = w.heading(facing, p), W = w as unknown as World;
+    const w = this.g.world, p = w.point(at), h = w.heading(facing, p), W = w as unknown as World;
     if (![p.x, p.y, p.z, h, speed].every(Number.isFinite)) fail('vehicle.place', `the place is ${p.x}, ${p.y}, ${p.z}, heading ${h}, speed ${speed}`, 'a calculation before this call produced a broken number.');
     // Stand on whatever is under the four corners.
     const sn = Math.sin(h * RAD), cs = Math.cos(h * RAD), b = this.body, y = (x: number, z: number) => (floorBelow(W, p.x + x * cs - z * sn, p.y + 1.2, p.z + x * sn + z * cs, 4) ? spot.y : p.y), [fl, fr, rl, rr] = b.wheels, a0 = y(fl.x, fl.z), a1 = y(fr.x, fr.z), a2 = y(rl.x, rl.z), a3 = y(rr.x, rr.z);
     const long = (a2 + a3 - a0 - a1) / 2 / (rl.z - fl.z), across = (a1 + a3 - a0 - a2) / 2 / (fr.x - fl.x), nx = -(across * cs - long * sn), nz = -(across * sn + long * cs), l = 1 / Math.hypot(nx, 1, nz), mid = (a0 + a1 + a2 + a3) / 4 - ((fl.z + rl.z) / 2) * long;
     b.put(p.x, mid, p.z, nx * l, l, nz * l, h * RAD, speed); this.wheel = 0; this.reversing = false; this.idle = 0; this.pose(); if (this.asked !== undefined && this.controls.gear === this.asked) this.controls.gear = this.asked = b.gear; // the gear he had asked for is another one now: the next lever counts from this
-    this.jumped = true; this.moved++;
+    this.jumped = true; this.moved++; this.soaked = 0; this.putAt = this.g.time;
   }
+  /** When it was last put somewhere. */ private putAt = -9;
   /** Nobody is on it: it stands on its stand as it did before anybody looked. @internal */
   props(): void { if (this.spec.bike && this.rests < UPRIGHT) { this.lean = this.rests; this.stand = 1; this.pose(); } }
   /** Off its rail and onto its own tyres: it stands on the road as the road really lies there, or the springs would throw it. */
-  loose(): void { if (!this.rail || this.given) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
+  loose(): void { if (!this.rail || this.given) return; this.rail = null; const p = this.position, { soaked } = this; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.soaked = soaked; this.jumped = false; this.moved--; }
   // ---------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
   /** Middle of its mass, speed, attitude, turning (rad/s); angle of the front wheels, throttle, brake, revs, gear; switches (see `take`); how often it was put somewhere. */
   static readonly SHAPE: Shape = SHAPES.vehicle;
   private readonly said = [0, 0, 0, 1];
   take(): number[] {
-    const b = this.body, c = this.controls, q = this.said, s = q[0]! * b.qx + q[1]! * b.qy + q[2]! * b.qz + q[3]! * b.qw < 0 ? -1 : 1, lights = this.lights, i = this.indicator; q[0] = b.qx * s; q[1] = b.qy * s; q[2] = b.qz * s; q[3] = b.qw * s; // never the other sign for the same attitude: one can count between two of them
-    return [b.px, b.py, b.pz, b.vx, b.vy, b.vz, ...q, b.wx, b.wy, b.wz, this.wheel / RAD, this.foot, b.brake, b.rpm, b.gear, (c.handbrake ? 1 : 0) | (this.honk > 0 ? 2 : 0) | (lights === 'low' ? 4 : lights === 'high' ? 8 : 0) | (i === 'left' || i === 'both' ? 16 : 0) | (i === 'right' || i === 'both' ? 32 : 0) | (this.wail ? 64 : 0) | (this.beacon ? 128 : 0) | (this.flashing ? 256 : 0) | (this.reversing ? 512 : 0) | (this.cold ? 1024 : 0) | (this.braking ? 2048 : 0) | this.slips, this.moved];
+    const b = this.body, c = this.controls, by = (this.g.world as unknown as World).carry?.pace(this) /* other copies have to know where it goes, and not only how it drives about on the deck of a ferry */, q = this.said, s = q[0]! * b.qx + q[1]! * b.qy + q[2]! * b.qz + q[3]! * b.qw < 0 ? -1 : 1, lights = this.lights, i = this.indicator; q[0] = b.qx * s; q[1] = b.qy * s; q[2] = b.qz * s; q[3] = b.qw * s; // never the other sign for the same attitude: one can count between two of them
+    return [b.px, b.py, b.pz, b.vx + (by?.x ?? 0), b.vy + (by?.y ?? 0), b.vz + (by?.z ?? 0), ...q, b.wx, b.wy, b.wz, this.wheel / RAD, this.foot, b.brake, b.rpm, b.gear, (c.handbrake ? 1 : 0) | (this.honk > 0 ? 2 : 0) | (lights === 'low' ? 4 : lights === 'high' ? 8 : 0) | (i === 'left' || i === 'both' ? 16 : 0) | (i === 'right' || i === 'both' ? 32 : 0) | (this.wail ? 64 : 0) | (this.beacon ? 128 : 0) | (this.flashing ? 256 : 0) | (this.reversing ? 512 : 0) | (this.cold ? 1024 : 0) | (this.braking ? 2048 : 0) | this.slips, this.moved];
   }
   /**
    * What its tyres and its sides do that one cannot see from how it moves, for other copies: the front wheels slide because it brakes 4096, the back ones 8192, wheels spin 16384; it scrapes along something
@@ -238,12 +255,13 @@ export class Car implements Vehicle {
     const b = this.body, v = Math.abs(b.speed), k = this.knock, R = this.slipped, until = this.g.time + 0.1; if (k.scrape > 1.5) R[(k.x - b.px) * b.rx + (k.z - b.pz) * b.rz < 0 ? 3 : 4] = until;
     for (const w of b.wheels) if (w.load > 0 && w.slide > 1.05 && w.vs > 2) { const r = Math.abs(w.spin * w.radius); if (r > v + 1) R[2] = until; else if (r < v * 0.9) { R[w.front ? 0 : 1] = until; if (r < v * 0.25) R[5] = until; } }
   }
+  /** How fast the deck goes on which it stands at another copy, over a third of a second. */ private readonly under_ = new Vector3();
   /** Of a car that another copy moves: its brake lights are on. */
   private stops = false;
   /** Held where another copy says it is, and nothing here throws it off: no springs, no drivers, no blows. */
   give(n: readonly number[], dt: number): void {
     const b = this.body, f = n[18]!, l = Math.hypot(n[6]!, n[7]!, n[8]!, n[9]!) || 1; this.rail = GIVEN; b.asleep = 0; if (n[19] !== this.put) { this.put = n[19]!; this.jumped = true; this.moved++; }
-    b.px = n[0]!; b.py = n[1]!; b.pz = n[2]!; b.vx = n[3]!; b.vy = n[4]!; b.vz = n[5]!; b.qx = n[6]! / l; b.qy = n[7]! / l; b.qz = n[8]! / l; b.qw = n[9]! / l; b.wx = n[10]!; b.wy = n[11]!; b.wz = n[12]!; b.axes();
+    b.px = n[0]!; b.py = n[1]!; b.pz = n[2]!; b.vx = n[3]!; b.vy = n[4]!; b.vz = n[5]!; b.qx = n[6]! / l; b.qy = n[7]! / l; b.qz = n[8]! / l; b.qw = n[9]! / l; b.wx = n[10]!; b.wy = n[11]!; b.wz = n[12]!; b.axes(); { const on = (this.g.world as unknown as World).carry; if (on) { const e = this.under_, by = on.goes(this.sole(null)?.owner, this.position); e.multiplyScalar(Math.exp(-dt * 3)); if (by) e.addScaledVector(by, 1 - Math.exp(-dt * 3)); b.vx -= e.x; b.vy -= e.y; b.vz -= e.z; } } // its wheels turn only as fast as it goes over that deck, which itself goes by fits and starts here, as word of it comes
     this.wheel = n[13]! * RAD; this.foot = b.pull = n[14]!; b.brake = n[15]!; b.engine = (n[16]! * Math.PI) / 30; b.gear = n[17]!; b.hand = f & 1; this.controls = { steer: 0, throttle: n[14]!, brake: n[15]!, handbrake: !!(f & 1) };
     if (f & 2) this.honk = Math.max(this.honk, 0.1); else if (this.honk > 0) this.honk -= dt; this.lamps = f & 8 ? 'high' : f & 4 ? 'low' : 'off'; this.indicator = (f & 48) === 48 ? 'both' : f & 16 ? 'left' : f & 32 ? 'right' : 'off'; this.wail = !!(f & 64); this.beacon = !!(f & 128); this.flashing = !!(f & 256); this.reversing = !!(f & 512); this.cold = !!(f & 1024); this.stops = !!(f & 2048);
     const v = b.speed, W = this.g.world as unknown as World, side = Math.abs(b.slip), near = this.away < 60, k = this.knock;
@@ -256,12 +274,12 @@ export class Car implements Vehicle {
     this.pose();
   }
   get given(): boolean { return this.rail === GIVEN; }
-  /** What the rules say of a car that somebody else drives: no faster than this, held, engine off, grip, how easily it breaks, how strong it is; its lamps and signals; petrol, tread, a burst tyre, and how far both last. */
-  terms(): (number | string | null)[] { const top = (x: number): number | null => (Number.isFinite(x) ? x : null); return [top(this.limit), this.stay ? 1 : 0, this.cold ? 1 : 0, this.slick, this.fragile, this.stronger, this.lamps, this.indicator, this.wail ? 1 : 0, this.beacon ? 1 : 0, hundredths(this.fuel), hundredths(this.tyres), this.flat, this.life.tyres, this.life.fuel]; }
+  /** What the rules say of a car that somebody else drives: no faster than this, held, engine off, grip, how easily it breaks, how strong it is; its lamps and signals; petrol, tread, a burst tyre, and how far both last; what pushes it. */
+  terms(): (number | string | null)[] { const top = (x: number): number | null => (Number.isFinite(x) ? x : null); return [top(this.limit), this.stay ? 1 : 0, this.cold ? 1 : 0, this.slick, this.fragile, this.stronger, this.lamps, this.indicator, this.wail ? 1 : 0, this.beacon ? 1 : 0, hundredths(this.fuel), hundredths(this.tyres), this.flat, this.life.tyres, this.life.fuel, ...this.wind]; }
   /** On the copy that drives it: only what is new, by its place in that list. */
   obey(t: Readonly<Record<string, any>>): void {
     if ('0' in t) this.limit = t[0] ?? Infinity; if ('1' in t) this.stay = !!t[1]; if ('2' in t) this.parked = !!t[2]; if ('3' in t) this.grip = t[3]; if ('4' in t) this.fragile = t[4]; if ('5' in t) this.stronger = t[5]; if ('6' in t) this.lamps = t[6]; if ('7' in t) this.indicator = t[7]; if ('8' in t) this.wail = !!t[8]; if ('9' in t) this.beacon = !!t[9];
-    if ('10' in t) this.fuel = t[10]; if ('11' in t) this.tyres = t[11]; if ('12' in t) { this.flat = t[12]; if (this.flat >= 0) this.burst = true; } if ('13' in t) this.life.tyres = t[13]; if ('14' in t) this.life.fuel = t[14];
+    if ('10' in t) this.fuel = t[10]; if ('11' in t) this.tyres = t[11]; if ('12' in t) { this.flat = t[12]; if (this.flat >= 0) this.burst = true; } if ('13' in t) this.life.tyres = t[13]; if ('14' in t) this.life.fuel = t[14]; for (let i = 0; i < 3; i++) if (`${15 + i}` in t) this.wind[i] = t[15 + i];
   }
   /** Its driver sits at another copy, and there it has run into something: for the rules, which look at `contact`. It holds for one step. @internal */
   bumped(speed: number, surface: Surface, car: unknown): void { if (!this.given || speed < this.contact.speed) return; this.contact.speed = speed; this.contact.surface = surface; this.contact.car = car instanceof Car ? car : null; }
@@ -270,8 +288,8 @@ export class Car implements Vehicle {
    * stands at rest.
    */
   mine(): void {
-    if (!this.given) return; const b = this.body, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine } = b, { wheel } = this; this.rail = NOBODY; this.loose();
-    if (Math.abs(b.py - py) < 0.08 && Math.abs(b.qx * qx + b.qy * qy + b.qz * qz + b.qw * qw) > 0.9994) { Object.assign(b, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine }); b.axes(); this.wheel = wheel; this.pose(); } // 4 degrees
+    if (!this.given) return; const b = this.body, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine } = b, { wheel } = this; this.rail = NOBODY; this.loose(); this.wind.fill(0); this.drowned = this.cold && this.soaked > 0.08;
+    if (this.wet /* it floats, and no floor is meant for it */ || Math.abs(b.py - py) < 0.08 && Math.abs(b.qx * qx + b.qy * qy + b.qz * qz + b.qw * qw) > 0.9994) { Object.assign(b, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine }); b.axes(); this.wheel = wheel; this.pose(); } // 4 degrees
   }
   private put = -1;
   private readonly blows = new Tally<Dent>();
@@ -292,7 +310,7 @@ export class Car implements Vehicle {
   jumped = true;
   /** How often it was put somewhere: traffic makes room there. @internal */
   moved = 0;
-  remove(): void { this.gone = true; this.object.removeFromParent(); (this.g.vehicles as any)?.blocks?.drop(this); }
+  remove(): void { if (!this.gone) empties(this.g, this); this.gone = true; this.object.removeFromParent(); (this.g.vehicles as any)?.blocks?.drop(this); }
 
   // ---------------------------------------------------------------------------------- hands and feet
   /** Steering input that gives this angle of the front wheels (rad): the way back through the shaping below, for drivers. */
@@ -313,16 +331,46 @@ export class Car implements Vehicle {
     return m;
   }
 
+  /** In deep water it floats for a moment, nose down, and then goes under slowly; the engine has died long before. Whoever drives off a quay has time to get out. How full it is, whether it has splashed, and whether the water has put its engine out: on dry land it runs again. */
+  private soaked = 0; private wet = false; private drowned = false;
+  /** Every copy of the run reckons that for itself, or it would come up again when its driver has got out and another copy goes on with it; only the one that moves it pushes it. @internal */
+  soaks(dt: number): void {
+    const seas = (((this.g as unknown as { root?: object }).root ?? this.g) as { seas?: ReadonlySet<{ wet(p: Vector3): boolean; height(x: number, z: number): number }> }).seas; if (!seas?.size && !this.drowned) return; /* the last sea may have been taken away with it in there */ const b = this.body, p = this.position, v = this.velocity; let y = -Infinity; for (const s of seas ?? []) if (s.wet(p)) y = Math.max(y, s.height(p.x, p.z));
+    const s = clamp((y - p.y) / (this.half[1]! * 2), 0, 1); if (s <= 0) { this.soaked = Math.max(0, this.soaked - dt * 0.1); this.wet = false; if (this.drowned && this.soaked < 0.08) this.cold = this.drowned = false; return; }
+    if (!this.wet) { this.wet = true; const hard = -v.y; if (hard > 1.5) { const fx = this.g.fx as any, at = new Vector3(p.x, y, p.z); fx.sound?.('body_splash', at, { gain: clamp(hard * 0.25, 0.5, 2), rate: 0.55 }); fx.burst?.('splash', at, { size: clamp(hard * 0.5, 1.5, 4), count: 40 }); } }
+    if (s > 0.3) this.soaked = Math.min(1, this.soaked + dt / 22); if (this.given) return; if (this.soaked > 0.08 && !this.cold) this.cold = this.drowned = true; const k = b.mass * s, drag = (x: number, a: number, q: number): number => -x * k * (a + q * Math.abs(x)); this.push(drag(v.x, 0.5, 0.25), b.mass * G * s * (1.45 - 0.62 * this.soaked) + drag(v.y, 1.3, 0.9), drag(v.z, 0.5, 0.25));
+    const h = this.heading * RAD, calm = Math.exp(-dt * 1.8 * s), down = Math.asin(clamp(-b.by, -1, 1)) + 0.4 * Math.min(1, this.soaked * 4), t = -down * dt * 2.2 * s; b.wx = b.wx * calm + Math.cos(h) * t; b.wy *= calm; b.wz = b.wz * calm + Math.sin(h) * t; // the engine is the heaviest of it
+  }
+  // ---- on a floor that moves, the deck of a ferry, a car lift (world/carry.ts). What its body reckons with there is its way over that floor: its tyres, brakes and clocks know no other.
+  /** Nothing else says where it is. @internal */ get afoot(): boolean { return !this.gone && !this.rail; }
+  /** At least one wheel carries it, or it stands and sleeps. @internal */ get grounded(): boolean { return this.body.asleep > 0 || this.body.grounded > 0; }
+  /** What most of its wheels stand on; of two axles on two floors the one it has come from. @internal */
+  sole(now: Object3D | null): Sole | null {
+    let best: Sole | null = null, most = 0; const W = this.body.wheels, of = (q: Wheel): Object3D | null => { const s = q.on as (Sole & { moves: boolean }) | null; return s?.moves ? s.owner ?? null : null; };
+    for (const q of W) { if (!q.hit) continue; const o = of(q); let n = 0; for (const p of W) if (p.hit && of(p) === o) n++; if (n > most || (n === most && o === now)) { most = n; best = q.on as Sole; } } return best;
+  }
+  /** @internal */
+  carried(m: Matrix4): void {
+    const b = this.body; m.decompose(at, turn, dir); at.set(b.px, b.py, b.pz).applyMatrix4(m); b.px = at.x; b.py = at.y; b.pz = at.z; at.set(b.vx, b.vy, b.vz).applyQuaternion(turn); b.vx = at.x; b.vy = at.y; b.vz = at.z; at.set(b.wx, b.wy, b.wz).applyQuaternion(turn); b.wx = at.x; b.wy = at.y; b.wz = at.z;
+    for (const q of b.wheels) if (q.hit) { at.set(q.gx, q.gy, q.gz).applyMatrix4(m); q.gx = at.x; q.gy = at.y; q.gz = at.z; at.set(q.nx, q.ny, q.nz).applyQuaternion(turn); q.nx = at.x; q.ny = at.y; q.nz = at.z; }
+    turn.multiply(faced.set(b.qx, b.qy, b.qz, b.qw)).normalize(); b.qx = turn.x; b.qy = turn.y; b.qz = turn.z; b.qw = turn.w; b.axes(); this.pose();
+  }
+  /** It has driven onto such a floor, or off it. @internal */
+  changes(by: Vector3): void { if (this.g.time - this.putAt < 0.1) return; /* whoever is put there, parked on a ferry under way or by the reset button, has the speed he was given over that deck, and has not driven onto it */ const b = this.body; b.vx += by.x; b.vy += by.y; b.vz += by.z; b.asleep = 0; this.idle = 0; }
+
   /** Before the physics of a step: hands and feet, gearbox, the road under the wheels, walls nearby. */
   prepare(dt: number, near: boolean): void {
+    this.soaks(dt);
+    const [fx, fy, fz] = this.wind; if (fx || fy || fz) this.push(fx!, fy!, fz!);
     if (this.life.tyres || this.life.fuel || this.flat >= 0 || this.draft > 0 || this.rubbed) { this.rubbed = this.draft > 0 || this.flat >= 0 || this.life.tyres > 0 || this.tyres < 1 || this.slick !== 1; this.rub(dt); }
     const b = this.body, d = this.spec, c = this.controls, v = b.speed, help = HELP[this.help], W = this.g.world as unknown as World;
     let gas = clamp(+c.throttle || 0, 0, 1), stop = clamp(+c.brake || 0, 0, 1); const steer = clamp(+c.steer || 0, -1, 1), manual = c.gear !== undefined;
-    // Without a clutch pedal the brake also asks for reverse once the car stands.
+    // Without a clutch pedal the brake also asks for reverse once the car stands: for whoever plays, who has no other pedal for it. A game that holds the brake of a car of its own wants it to stand (it used to drive off backwards, empty); backwards is `gear: -1` there.
     if (!manual) {
-      if (this.reversing) { if (gas > 0.1 && v > -0.6) this.reversing = false; else { const g0 = gas; gas = stop * 0.75; stop = g0; } } else if (stop > 0.15 && gas < 0.05 && Math.abs(v) < 0.5 && !this.driving && !this.waiting) { if ((this.back += dt) > 0.28) this.reversing = true; } else this.back = 0; if (this.waiting) this.reversing = false; // on the grid the brake holds him, and asks for nothing
+      if (this.reversing && !this.player && stop > 0 && (this.geared || !this.driving)) this.reversing = false; /* whoever had it in reverse has got out, or whoever drives it has let go of the gear lever: the brake is a brake again. Only let go of, it rolls out with that gear in */ if (!this.reversing) this.geared = false;
+      if (this.reversing) { if (gas > 0.1 && v > -0.6) this.reversing = false; else { const g0 = gas; gas = stop * 0.75; stop = g0; } } else if (stop > 0.15 && gas < 0.05 && Math.abs(v) < 0.5 && this.player && !this.driving && !this.waiting) { if ((this.back += dt) > 0.28) this.reversing = true; } else this.back = 0; if (this.waiting) this.reversing = false; // on the grid the brake holds him, and asks for nothing
       if (this.reversing && stop < 0.05 && gas < 0.02 && Math.abs(v) < 0.2) stop = 0.3;
-    } else this.reversing = b.gear < 0;
+    } else this.geared = this.reversing = b.gear < 0;
     if (!this.running) { gas = 0; stop = this.parked ? 1 : 0.25; }
     if (this.tank <= 0) gas = 0; else if (this.tank < 0.012 && Math.sin(this.tank * 9000 + this.position.x) > 0.2) gas = 0; // coughs, then rolls out
     const most = Math.min(this.limit, this.leash); if (v > most) { gas = 0; stop = Math.max(stop, clamp((v - most) * 0.12, 0.05, 0.6)); } else if (v > most - 1) gas = Math.min(gas, 0.35);
@@ -353,6 +401,7 @@ export class Car implements Vehicle {
   }
   /** Is what a wheel of a sleeping car stood on no longer there? One of them is asked four times a second. */
   private hollow(w: World, q: Wheel): boolean { return q.hit && !(floorBelow(w, q.gx, q.gy + 0.4, q.gz, 0.8) && Math.abs(spot.y - q.gy) < 0.05); }
+  /** It goes backwards because `controls.gear` has said so, and not because somebody has set `reversing` himself. */ private geared = false;
   /** High beam flashed by the player. */
   flashing = false;
   /** Toe knocked out by a crash, rad. */
@@ -398,7 +447,7 @@ export class Car implements Vehicle {
   }
   get boot(): CarDoor | null { return this.doors.find((d) => d.name === 'boot') ?? null; }
   /** What lies in its boot by now, the last thing first. */ get luggage(): Object3D[] { return loadOf(this); }
-  /** Lays something into its boot, as if it had been there all the time; false if there is no room for it (vehicles/boots.ts). By hand: `joe.act('load_boot', { on: car, thing: box })`. */ load(thing: Object3D): boolean { return stow(this, thing); }
+  /** Lays something into its boot, as if it had been there all the time; false if there is no room for it (vehicles/boots.ts). By hand: `joe.act('load_boot', { on: car, thing: box })`. */ load(thing: Object3D): boolean { const why = stow(this, thing, (o) => (this.g.world as unknown as World).lifts(o)); if (why) this.g.log(`car.load: ${why}`); return !why; }
   get bonnet(): CarDoor | null { return this.doors.find((d) => d.name === 'bonnet') ?? null; }
   /** Why nothing on it opens; empty if something does. */
   get doorless(): string { return this.data.doors?.leaves.length ? '' : this.data.doors?.none ?? 'its doors are painted on'; }
@@ -445,6 +494,12 @@ export class Car implements Vehicle {
   private slick = 1;
   /** An outside force in newtons for this step: wind, a tow rope, a push. Call it in every update for as long as it lasts. */
   push(x: number, y: number, z: number): void { if (![x, y, z].every(Number.isFinite)) fail('vehicle.push', `the force is ${x}, ${y}, ${z}`, 'give newtons along x, y and z: car.push(0, 0, -4000).'); const b = this.body; b.ox += x; b.oy += y; b.oz += z; b.asleep = 0; this.idle = 0; }
+  /** The same for a car whose driver sits at another copy of the run: the rules push it here, and there it is felt, in every step until they say something else. */
+  private readonly wind = [0, 0, 0];
+  /** Another copy moves it: what has pushed it in this step is for that one (`terms`), and must not wait here until the rules have the car again. @internal */
+  felt(): void { const b = this.body, w = this.wind; w[0] = tens(b.ox); w[1] = tens(b.oy); w[2] = tens(b.oz); b.ox = b.oy = b.oz = 0; }
+  /** Where the player's reset button puts it, if the game wants to say so. */
+  onReset: RoadVehicle['onReset'] = null;
   /** The hardest blow of this step: metres per second, what it was, and the other car if it was one. Speed 0: nothing touched it. */
   readonly contact: { speed: number; surface: Surface; car: Car | null } = { speed: 0, surface: 'metal', car: null };
   /** How well it sits in somebody's slipstream, 0..1. */
@@ -522,4 +577,4 @@ export class Car implements Vehicle {
 /** A car that another copy of the run drives is on this hook; the other one is for the moment it comes off. */
 const DOORS: readonly DoorName[] = ['driver', 'passenger', 'back_left', 'back_right', 'boot', 'boot_other', 'bonnet'];
 const GIVEN = { hold(): void {} }, NOBODY = { hold(): void {} };
-const NOSE = new Vector3(0, 0, -1), invert = new Matrix4(), one = new Vector3(1, 1, 1), at = new Vector3(), dir = new Vector3(), turn = new Quaternion();
+const NOSE = new Vector3(0, 0, -1), invert = new Matrix4(), one = new Vector3(1, 1, 1), at = new Vector3(), dir = new Vector3(), turn = new Quaternion(), faced = new Quaternion();

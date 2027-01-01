@@ -1,7 +1,7 @@
 // Furniture that opens (g.props.opens), in Node: the real models taken apart, the real leaves with their weight and their seals, somebody's hand on them, a second copy of the run. No browser.
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
-import { Box3, type Mesh, Object3D, Vector3 } from 'three/webgpu';
+import { Box3, BoxGeometry, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three/webgpu';
 import { FURNITURE, type Opening, type OpenPart } from '../engine/src/props/opens.ts';
 import { ALSO } from '../engine/src/props/taken.ts';
 import type { Grip } from '../engine/src/world/moving.ts';
@@ -27,6 +27,9 @@ describe('furniture that opens', () => {
     assert.equal(g.props.opens('oven', { at: [0, 0] }).kind, 'electric_stove'); assert.equal(g.props.add('refrigerator', { at: [2, 0], facing: 90 }).userData.opens.kind, 'fridge'); assert.throws(() => g.props.opens('frigde'), /did you mean "fridge"/); assert.throws(() => g.props.opens('fridge', { wide: 2 }), /wide/);
   });
 
+  test('put down at a place of a deck it goes along with it, doors and all, and is solid where one sees it', () => {
+    const l = stage(), { g } = l, at = (o: Object3D): Vector3 => o.getWorldPosition(new Vector3()), deck = new Mesh(new BoxGeometry(8, 0.4, 8), new MeshStandardMaterial()), spot = new Object3D(); deck.position.set(0, 1, 0); g.world.add(deck, { moves: true }); spot.position.set(1, 0.2, 1); deck.add(spot); for (const x of [g.props.opens('fridge', { at: spot }), g.props.add('wardrobe', { at: spot }).userData.opens] as Opening[]) { const o = x.object, was = deck.worldToLocal(at(o)); deck.position.x += 3; deck.rotation.y += 0.7; l.run(0.2); deck.updateMatrixWorld(true); assert.ok(deck.worldToLocal(at(o)).distanceTo(was) < 1e-3, `${x.kind} stays behind`); const p = at(o), hit = g.world.solidRay(V(p.x, p.y + 3, p.z), V(0, -1, 0), 2.9); assert.ok(hit && hit.point.y > p.y + 0.5, `${x.kind} is not solid where it stands now`); g.world.remove(o); }
+  });
   test('opens as far as it goes and shuts again, all of it, and the hand finds its handle in every place on the way', () => {
     for (const kind of KINDS) {
       const l = stage(), x: Opening = l.g.props.opens(kind, { at: [1, -2], facing: 140 }), a = new Vector3(), q = grip(); assert.ok(x.parts.length, kind);
@@ -92,5 +95,31 @@ describe('furniture that opens', () => {
     // The people's half has its own tests; here: that every part gives them what they ask for, at every height and from every side.
     for (const kind of KINDS) { const { g } = stage(), x: Opening = g.props.opens(kind, { at: [0, 0], facing: 0 }), q = grip(), r = grip(); for (const p of x.parts as OpenPart[]) for (const from of [V(0, 0, -3), V(2, 0, -2), V(-2, 0, -2)]) { const s = p.stand(from); assert.ok([s.at.x, s.at.y, s.at.z, s.facing].every(Number.isFinite), `${kind} ${p.name}`); p.grip(s.at, q); p.grip2(s.at, r); assert.ok(q.at.distanceTo(r.at) < 0.8, `${kind} ${p.name}: his hands are ${q.at.distanceTo(r.at).toFixed(2)} m apart`); if (p.both) assert.ok(q.at.distanceTo(r.at) > 0.12, `${kind} ${p.name}: both hands in one place`); } }
     const { g } = stage(), hall: Opening = g.props.opens('stage_door', { at: [0, 0], facing: 180 }), big = hall.part() as OpenPart, out = big.stand(V(0, 0, 4)), inn = big.stand(V(0, 0, -4)); assert.ok(out.at.z > 0.3 && inn.at.z < 0, 'from inside he is sent outside'); assert.ok(big.grip(inn.at, grip()).at.z < big.grip(out.at, grip()).at.z - 0.2, 'from inside he reaches through the door');
+  });
+
+  test('a barrier swings up for a car and not down on it, and a player at its post is asked for it unless the game works it', () => {
+    const l = stage(), { g } = l, x: Opening = g.props.opens('boom_gate', { at: [0, 0], facing: 180, width: 4 }), free = (): boolean => !g.world.ray(V(0, 1, 2), V(0, 0, -1), 4); assert.deepEqual(l.offers.map((q) => q.label).filter((q) => /barrier/.test(q)).sort(), ['Lower the barrier', 'Raise the barrier']); { const own = stage(); own.g.props.opens('boom_gate', { at: [0, 0], prompt: false }); assert.equal(own.offers.length, 0); } assert.ok(!free()); waits(l, x.open(0.5)); l.run(0.1); assert.ok(free(), 'it is up, and still in the way');
+    const car = new Mesh(new BoxGeometry(1.7, 1.4, 4).translate(0, 0.7, 0)); g.world.add(car, { at: [0, 0, 0] }); const shut = x.close(0.5); l.run(2); assert.ok(!shut.done && free(), 'it comes down on the car'); g.world.remove(car); waits(l, shut, 4); assert.ok(!free());
+  });
+
+  test('told to open and to shut in the same step it stays shut; one that is to take for ever is refused; and with both on and a marker it stands where the marker says', () => {
+    const l = stage(), { g } = l, x: Opening = g.props.opens('tool_chest', { at: [0, 0], empty: true }), a = x.open(1), b = x.close(); assert.ok(a.done && b.done, 'the opening goes on'); l.run(1.5); assert.equal(x.parts.reduce((s: number, p: OpenPart) => s + p.amount, 0), 0);
+    for (const f of [() => x.open(Infinity), () => x.close(Infinity), () => x.open(NaN), () => x.part().open(1e9)]) assert.throws(f, /seconds[\s\S]*give/); const on = new Object3D(), at = new Object3D(); g.scene.add(on); at.position.set(2, 0, 3); const y: Opening = g.props.opens('tool_chest', { on, at, empty: true }); assert.ok(y.object.getWorldPosition(V(0, 0, 0)).distanceTo(at.position) < 1e-6, `it is at ${y.object.getWorldPosition(V(0, 0, 0)).toArray()}`);
+  });
+  test('whoever opens a garage door looks at it, from the drive and from inside; and one that stands in the thickness of its wall shuts again: the posts are not in its way', () => {
+    for (const into of [-0.05, 0, 0.05]) for (const facing of [180, 90]) {
+      const l = stage(), { g } = l, x: Opening = g.props.opens('garage_door', { at: [0, 0], facing, width: 2.6, height: 2.1 }), p = x.part('door') as OpenPart, side = facing === 90, wall = (along: number, y: number, w: number, h: number): void => { g.world.add(new Mesh(new BoxGeometry(side ? 0.2 : w, h, side ? w : 0.2)), { at: side ? [into, y, along] : [along, y, into] }); }; wall(-2.3, 1.5, 2, 3); wall(2.3, 1.5, 2, 3); wall(0, 2.55, 2.6, 0.9);
+      for (const k of [3, -3]) { const from = side ? V(k, 0, 0) : V(0, 0, k), q = p.stand(from), to = (Math.atan2(-q.at.x, q.at.z) * 180) / Math.PI, off = Math.abs(((q.facing - to + 540) % 360) - 180); assert.ok(off < 20 && Math.hypot(q.at.x, q.at.z) < 0.7, `facing ${facing}, from ${k}: he stands at ${q.at.x.toFixed(2)}, ${q.at.z.toFixed(2)}, turned away from it by ${off.toFixed(0)} degrees`); }
+      waits(l, x.open(0.6)); assert.ok(p.amount > 0.99); const shut = x.close(0.6); l.run(3); assert.ok(shut.done && p.amount === 0, `in a wall of 20 cm whose middle is ${into} m off, facing ${facing}, it stays ${p.amount.toFixed(2)} open`);
+      p.amount = 1; const bin = new Mesh(new BoxGeometry(0.5, 0.9, 0.5).translate(0, 0.45, 0)); g.world.add(bin, { at: side ? [0, 0, 1] : [1, 0, 0] }); const again = x.close(0.6); l.run(2); assert.ok(!again.done, 'it comes down on a bin right beside the post');
+    }
+  });
+
+  test('a garage door runs up on its rails and back under the ceiling, and does not come down on whoever stands under it', () => {
+    const l = stage(), { g } = l, x: Opening = g.props.opens('garage_door', { at: [0, 0], facing: 180, width: 2.6, height: 2.1 }), p = x.part('door') as OpenPart, through = (y: number): boolean => { for (const at of [-1.1, 0, 1.1]) if (g.world.ray(V(at, y, 2), V(0, 0, -1), 4)) return false; return true; }, heights = [0.2, 0.7, 1.2, 1.7, 2.05];
+    for (const y of heights) assert.ok(!through(y), `shut, and one sees through it ${y} m up`); waits(l, x.open(1)); l.run(0.1); for (const y of heights) assert.ok(through(y), `open, and it is in the way ${y} m up`);
+    const lid = g.world.ray(V(0, 4, -1.2), V(0, -1, 0), 3); assert.ok(lid && Math.abs(lid.point.y - 2.28) < 0.15, `under the ceiling it lies ${lid?.point.y.toFixed(2)} m up`); const half = x.part() as OpenPart; half.amount = 0.45; l.run(0.05); assert.ok(through(0.4) && !through(1.7), 'half open: free below, shut above');
+    p.amount = 1; g.present = [g.player]; g.player.position.set(0, 0, 0); const shut = x.close(0.6); l.run(3); assert.ok(!shut.done && p.amount > 0.9, 'it comes down on the player'); g.player.position.set(0, 0, 3); assert.ok(waits(l, shut, 4) < 2 && p.amount === 0, 'he has gone, and it stays open');
+    p.amount = 1; const bin = new Mesh(new BoxGeometry(0.5, 0.9, 0.5).translate(0, 0.45, 0)); g.world.add(bin, { at: [0.8, 0, 0] }); const again = x.close(0.6); l.run(2); assert.ok(!again.done, 'it comes down on a bin'); g.world.remove(bin); waits(l, again, 4); assert.equal(p.amount, 0);
   });
 });

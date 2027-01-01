@@ -8,6 +8,7 @@ import { KITCHEN } from './kitchen.ts';
 import { LARGE } from './large.ts';
 import { SHOP } from './shop.ts';
 import { SHOW } from './show.ts';
+import { SITE } from './site.ts';
 import { SPORT } from './sport.ts';
 import { STAGE } from './stage.ts';
 import { SWING } from './swing.ts';
@@ -24,4 +25,4 @@ export const CALLED: Record<string, string> = {
   phone: 'telephone', camera: 'camera_35mm', cassette: 'compact_cassette', handbag: 'handbag_brown', briefcase: 'suitcase', cap: 'cap_baseball', glove: 'baseball_glove', lantern: 'lantern_kerosene', baton: 'nightstick', bandage: 'bandage_roll', stick: 'stick_long', log: 'log_split', tire: 'wheel_spare', jack: 'car_jack', cable: 'cable_coil', hose: 'garden_hose',
   brush: 'hand_brush', paintbrush: 'paint_brush', box: 'carton', cart: 'shopping_cart', wheelbarrow: 'wheelbarrow_old',
 };
-export const THINGS: Things = { ...HOUSE, ...HOME, ...KITCHEN, ...DESK, ...WEAR, ...WORK, ...SHOP, ...SPORT, ...SHOW, ...STAGE, ...LARGE, ...FAIR, ...SWING, ...ASKED };
+export const THINGS: Things = { ...HOUSE, ...HOME, ...KITCHEN, ...DESK, ...WEAR, ...WORK, ...SHOP, ...SPORT, ...SHOW, ...STAGE, ...LARGE, ...FAIR, ...SWING, ...SITE, ...ASKED };

@@ -76,7 +76,7 @@ async function grab(s) {
     await s.page.eval(() => { const i = gecam.session.input; addEventListener('mousedown', (e) => { if (!i.needsClick) e.stopImmediatePropagation(); }, { capture: true, once: true }); }); await s.page.click(s.size[0] / 2, s.size[1] / 2);
     for (let k = 0; k < 40 && (await wants()); k++) await new Promise((r) => setTimeout(r, k < 5 ? 20 : 50));
   }
-  await s.page.eval(() => { const x = gecam.session; if (x.input.needsClick) x.input.mouse.vain = 9; x.screens.hud.clicks = false; }); // no mouse to be had here: then a click is a click at once
+  await s.page.eval(() => { const x = gecam.session; if (x.input.needsClick || x.input.needsDrag) x.input.mouse.vain = 9; x.screens.hud.clicks = false; }); // no mouse to be had here: then a click is a click at once
 }
 
 export async function keys(c) {

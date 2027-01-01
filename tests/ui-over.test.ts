@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Over } from '../engine/src/ui/over.ts';
-import { headsOf, meets, type Rect, Room } from '../engine/src/ui/room.ts';
+import { facesBelow, headsOf, meets, type Rect, Room } from '../engine/src/ui/room.ts';
 import { Space } from '../engine/src/ui/space.ts';
 
 const on = new Space({ aspect: 390 / 844, samples: 480, lines: 844 }, { top: 0, right: 0, bottom: 240, left: 0 }), W = on.W;
@@ -124,4 +124,8 @@ describe('a card that is being read', () => {
     }
     assert.ok(read > 3000 && moves > 20, `this shows nothing: ${read} cards, ${moves} moves, ${faces} on a face`);
   });
+});
+test('a question stands in the upper half when a face is below and none above, and otherwise where it always stood', () => {
+  const at = (x: number, y: number): Rect => ({ what: 'head', x0: x * 640 - 40, x1: x * 640 + 40, y0: y * 480 - 50, y1: y * 480 + 50 }), up = (...all: Rect[]): boolean => facesBelow(all, 640, 480);
+  assert.ok(up(at(0.5, 0.75)) && up(at(0.25, 0.7)) && up(at(0.5, 0.75), at(0.7, 0.8))); for (const all of [[], [at(0.5, 0.3)], [at(0.5, 0.75), at(0.3, 0.3)], [at(0.02, 0.8)], [at(0.5, 0.5)], [at(0.5, 1.1)]]) assert.ok(!up(...all), JSON.stringify(all));
 });

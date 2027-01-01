@@ -6,7 +6,7 @@ import type { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/
 import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
 import type { Shot } from './camera/shot.ts';
-import type { About } from './core/about.ts';
+import type { About, Interview } from './core/about.ts';
 import type { Choice } from './core/choices.ts';
 import type { Tuned } from './core/dev.ts';
 import type { Random } from './core/random.ts';
@@ -20,7 +20,8 @@ import type { Opening, OpensOptions } from './props/opens.ts';
 import type { Board } from './ui/board.ts';
 
 /** [x, z]: on the ground there, a tripod 1.5 m above it. [x, y, z] or a Vector3: exactly there; y counts from zero, not from the ground, whose height is g.world.point([x, z]).y. */
-export type Place = [number, number] | [number, number, number] | Vector3;
+/** A place: [x, z] on the ground, [x, y, z], a Vector3, or something that is there: `at: boat.spot([1, 3])`, `g.sound.play('knock', { at: door })`. */
+export type Place = [number, number] | [number, number, number] | Vector3 | Object3D;
 /** A heading in degrees, or a place to face. */
 export type Facing = number | Place;
 /** Something with a position that may move: a person, a car, any three.js object. */
@@ -41,6 +42,8 @@ export interface Collider {
   surface?: Surface;
   /** Set for things a game moves itself (doors, lifts): kept up to date every step. */
   moves?: boolean;
+  /** What it weighs, kilograms: a car that hits it sends it flying instead of stopping at it. Cones, boxes, bins, chairs and the like of the library do so by themselves; false: this one stands fast. */
+  loose?: number | false;
 }
 export interface Body extends Done { readonly object: Object3D; push(impulse: Vector3, at?: Vector3): void; remove(): void; readonly speed: number }
 export interface WorldPart extends System {
@@ -167,7 +170,7 @@ export interface Person {
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
   face(f: Facing | Target): Done;
   /** Speaks with moving lips, closed captions and a voice, if one was made for the line. While somebody is heard he waits for a pause: `over` talks over them, `must` waits as long as it takes. `act`: a gesture that begins with the voice: say('It was THIS big!', { act: 'explain_big' }). */
-  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean; act?: string }): Line;
+  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean; act?: string; /** Begins so many seconds into the recording: for whoever comes in while he is speaking. */ start?: number }): Line;
   /**
    * Any movement of the catalogue by its name: `./gecam find <what one sees, in your own words> --kind move`, `./gecam look <name>` shows it, `./gecam help moves` lists them all. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down
    * and stay so until the next order. `with`: somebody else who takes part or is meant: `june.act('shake_hands', { with: walt })`; they come together by themselves. `on`: the thing or place it is done at, a chair, a door, a wall, a fridge: he goes there first; `part`:
@@ -267,15 +270,21 @@ export interface CamPart extends System {
   mount(on: Vehicle | Object3D, at: string | [number, number, number], o?: { look?: [number, number]; fov?: number; stiff?: number }): void;
   /** The views of the camera button (controls 'drive' and 'fly'): mount names, points, or functions. Starts with the first, each press is a hard cut to the next. */
   views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void;
-  /** Somebody nobody sees walks along these places with the camera and looks at something, or where he goes: another tape, an intruder's eyes, an opening shot. `height` of the lens in metres, `stress` 0..1. Wait for it with yield. */
-  along(way: readonly Place[], look?: Target | Place | null, o?: { seconds?: number; hold?: 'hand' | 'shoulder' | 'chest' | 'head'; height?: number; stress?: number }): Done;
+  /**
+   * Somebody nobody sees walks along these places with the camera and looks at something, or where he goes: another tape, an intruder's eyes, an opening shot. `height` of the lens in metres, `stress` 0..1. Wait for it with yield.
+   * `hold: 'crane'`: it glides instead, as on a crane, a dolly or a cable: three numbers are where the lens is then, up in the air as well. A list of places for `look`: its view goes along those meanwhile.
+   */
+  along(way: readonly Place[], look?: Target | Place | readonly Place[] | null, o?: { seconds?: number; hold?: 'hand' | 'shoulder' | 'chest' | 'head' | 'crane'; height?: number; stress?: number }): Done;
   /**
    * Stands there and follows somebody or something, or looks at a place. `[x, z]` is 1.5 m over the ground there, or `height`; three numbers are a point of the world, whatever the ground does.
    * The zoom frames people as one expects: near on the face, then head and shoulders, wide on all of him.
    */
   tripod(at: Place, look: Target | Place, o?: { height?: number }): void;
-  /** Fixed high in a corner, `[x, z]` 2.8 m over the floor or at `height`; `pan` swings it slowly from side to side, in degrees. */
-  wall(at: Place, look: Place, o?: { pan?: number; height?: number }): void;
+  /**
+   * Fixed high in a corner, `[x, z]` 2.8 m over the floor or at `height`; `pan` swings it slowly from side to side, in degrees. `steer: true`: the player turns it himself, as he looks elsewhere (action `look`), as far as `pan` (60) and `tilt` (20)
+   * let him, and it stays where he leaves it, also when another camera is on in between. What comes back says how far it is turned away, in degrees, and may be set, without `steer` as well.
+   */
+  wall(at: Place, look: Place | Target, o?: { pan?: number; height?: number; steer?: boolean; tilt?: number }): { right: number; up: number };
   /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. Two in brackets, `film([dale, norm])`: both in one picture, from the side, for as long as they stand together. Farther apart he looks past the first at the other: somebody behind his back. */
   film(who: Target | readonly Target[] | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
   /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. He walks to where he sees it. A thing fills about half the picture's height in 'close', a third in 'medium'. */
@@ -315,17 +324,19 @@ export interface CamPart extends System {
   /** Degrees the lens takes in across a 4:3 picture. A window of another shape shows more or less of it: `sees` is half of what is in the picture across and down, one metre away. */
   readonly fov: number;
   readonly sees: { readonly x: number; readonly y: number };
+  /** `true`: every window shows all of the 4:3 picture, and the rest of the window what lies beside it. Left alone a window wider than 1.9 : 1 cuts some off above and below, and a phone held upright a quarter at the sides, so that people stay large. For what stands at the edges and has to be read: a board, a cockpit, a picture that is judged. */
+  whole: boolean;
   /** How good the picture of somebody is right now, for games in which filming counts: `score` 0..1, made of `kind` ('close' 'medium' 'wide' 'far'), place, `face`, `steady` and `light`. Ask every step or a few times a second. */
   shot(who: Target): Shot;
-  /** Position in the picture, 0..1 from the top left; null when out of frame or behind. It is always a 4:3 picture that is asked, whatever the player's window is like: so a run is the same on every screen. `size` is the share of its height that one metre fills there. */
-  inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
+  /** Position in the picture, 0..1 from the top left; null when out of frame, behind the lens or (unless `seen: false`) behind something solid. Of a person it is the head, of a thing the middle, `[x, z]` is the ground there. It is always a 4:3 picture that is asked, whatever the player's window is like: so a run is the same on every screen. `size` is the share of its height that one metre fills there. */
+  inFrame(p: Place | Target, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
   /**
-   * Could anybody see that place, whatever window he has? It asks the widest and the highest picture there is, and the second one of `inset`, with nothing solid in between (`seen: false`
-   * leaves that out), and has the same answer in every window. Before somebody comes from nowhere, goes for good or stands somewhere else: `yield () => !g.cam.maySee(p)`.
+   * Could anybody see that place, or any of him, from head to hands and feet, whatever window he has? It asks the widest and the highest picture there is, and the second one of `inset`, with nothing solid in between (`seen: false`
+   * leaves that out), and has the same answer in every window. Before somebody comes from nowhere, goes for good or stands somewhere else: `yield () => !g.cam.maySee(dale)`. Ask about the person and not about his `position`: those are his feet.
    */
-  maySee(p: Vector3, o?: { seen?: boolean }): boolean;
+  maySee(p: Place | Target, o?: { seen?: boolean }): boolean;
   /** The same as `inFrame` in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
-  onScreen(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
+  onScreen(p: Place | Target, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
 export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; /** Left is right, as in a mirror: for a camera that stands in for one. */ mirrored: boolean; readonly texture: GPUTexture };
 
@@ -373,20 +384,39 @@ export interface PlayerPart extends System {
    * The player may take this vehicle: beside it he sees "Get in", in it, once it stands, "Get out", with the same button, and steps out beside the driver's door or wherever there is
    * room. Buttons, camera and a phone's controls change over by themselves; a cameraman, or the dashcam if he has a body (`as`), goes on filming. Needs two sets of controls:
    * ['walk', 'drive'] or ['walk', 'fly']. `in`, `out`: other words; `when`: he gets in only while this is true (a key found, for example); `views`: what the camera button steps through
-   * inside, as in `g.cam.views`. Read where he is from `g.player.vehicle`. A vehicle with a driver, a wreck and one that moves cannot be boarded. Called again it changes the words.
+   * inside, as in `g.cam.views`. Read where he is from `g.player.vehicle`. A vehicle with a driver, a wreck, and a car or aircraft that moves cannot be boarded; the wheel of a boat can be taken at any speed. Called again it changes the words.
    */
-  boards(vehicle: Vehicle, o?: { in?: string; out?: string; when?: () => boolean; views?: readonly (string | [number, number, number] | (() => void))[]; gears?: 'automatic' | 'manual' }): { remove(): void };
+  boards(vehicle: Vehicle, o?: { in?: string; /** null: nothing offers him the way out; your code lets him out, with g.player.walk(). */ out?: string | null; when?: () => boolean; views?: readonly (string | [number, number, number] | (() => void))[]; gears?: 'automatic' | 'manual' }): { remove(): void };
   fly(plane: Vehicle): void;
   /** Hands off: scripted scenes. */
   frozen: boolean;
+  /** How fast he is on foot, as a factor on what `walk` has said: 0.6 under a load, 0 not at all. At any time, also in every step. */
+  pace: number;
+  /**
+   * Holds him in a place, on a line or to a view, for a desk, a window, a seat, a ledge, a cart: until the next `walk`, or `limits(null)`. Every call says all of it anew. Everything else goes on: he uses things,
+   * crouches, zooms, shoots.
+   */
+  limits(o?: {
+    /** He stays where he is, and neither stick nor floor nor wall moves him. His eyes are 1.6 m above him: `walk({ at: [2, -0.4, 3] })` before it is somebody who sits. */
+    stay?: boolean;
+    /** He goes along this line and no further, whatever is in the way: [x, z] lies on the ground there, [x, y, z] at that height. */
+    along?: readonly Place[];
+    /** Degrees he can turn to either side of `from`: 60, or [-90, 30]; 0 is not at all. */
+    turn?: number | readonly [number, number];
+    /** Degrees he can look up and down: 20, or [-30, 10]. */
+    tilt?: number | readonly [number, number];
+    /** The middle of `turn`, a heading or a place; left out, it is where he looks now. */
+    from?: Facing;
+  } | null): void;
   readonly position: Vector3;
   heading: number;
+  /** Degrees he looks up, below 0 down. */
   pitch: number;
   health: number;
   readonly alive: boolean;
   readonly speed: number;
   readonly crouching: boolean;
-  /** -1 leaning out to the left .. 1 to the right, as far as walls allow. The action `lean` does it; set it yourself in games without one. */
+  /** -1 leaning out to the left .. 1 to the right, as far as walls allow. The action `lean` does it; set it yourself in games without one: it stays until you set it to 0. */
   lean: number;
   /** Where head and chest are now, crouching and leaning included: for whoever looks or aims at the player. */
   readonly head: Vector3;
@@ -423,15 +453,17 @@ export interface WeaponsPart extends System {
   readonly inSight: Person | null;
   /** Called for every shot that hits something. */
   onHit(fn: (hit: Hit, by: unknown) => void): void;
+  /** Whom shots, blows and blasts of `by` go past as if they were not there: comrades, a hostage, the others who play. `g.weapons.spares = (who, by) => team.includes(who)`; null: everybody can be hit. Set it in `build`. */
+  spares: ((who: Person | PlayerPart, by: unknown) => boolean) | null;
 }
 export type Effect = 'smoke' | 'steam' | 'dust' | 'fire' | 'embers' | 'sparks' | 'muzzle' | 'glass' | 'splinters' | 'blood' | 'splash' | 'exhaust' | 'breath' | 'leaves' | 'explosion' | 'tyre';
 export interface FxPart extends System {
   /** Something at a place, once or for a while. */
-  burst(kind: Effect, at: Vector3, o?: { size?: number; direction?: Vector3; count?: number; surface?: Surface }): void;
+  burst(kind: Effect, at: Place, o?: { size?: number; direction?: Vector3; count?: number; surface?: Surface; /** '#c8401e': smoke, steam, dust, exhaust, tyre and splash take one. */ color?: string }): void;
   /** Keeps going until stopped; follows the object. */
-  stream(kind: Effect, on: Object3D | Place, o?: { size?: number; rate?: number }): { rate: number; stop(): void };
+  stream(kind: Effect, on: Object3D | Place, o?: { size?: number; rate?: number; color?: string }): { rate: number; stop(): void };
   /** Marks left on a surface: bullet holes, skid marks, blood, footprints. */
-  mark(kind: 'bullet' | 'crack' | 'scorch' | 'blood' | 'footprint' | 'skid' | 'oil', at: Vector3, normal: Vector3, o?: { size?: number; turn?: number }): void;
+  mark(kind: 'bullet' | 'crack' | 'scorch' | 'blood' | 'footprint' | 'skid' | 'oil', at: Place, normal: Vector3, o?: { size?: number; turn?: number }): void;
   /** Rain on the lens, 0..1: drops that sit, run and dry. 0 = off. */
   lens: number;
 }
@@ -441,6 +473,7 @@ export interface Playing extends Done { gain: number; rate: number; stop(fade?: 
 /** Who says a line, how, and where it is heard. Without `at`: whoever holds the camera; narrator, announcer_tv and announcer_race are laid over the programme by themselves. */
 export interface Speech {
   voice: string; mood?: Mood; loud?: boolean; gain?: number; at?: Target | Place;
+  /** It begins so many seconds into the line: for whoever goes on in the middle of it. */ start?: number;
   radio?: boolean | 'police' | 'aircraft' | 'army' | 'phone' | 'megaphone' | 'intercom' | 'tv' | 'far';
   /** Talks over the others instead of waiting for a pause; must be heard, however long that takes; breaks into what the booth is saying. */
   over?: boolean; must?: boolean; interrupt?: boolean;
@@ -450,10 +483,12 @@ export interface Speech {
 export interface SoundPart extends System {
   /** Who wears the sound man's wireless microphone now: `g.cam.film` sees to it; set it for somebody else, or null. */
   wears: Person | null;
-  /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
-  play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number; /** Which of its takes, from 0. Left out: another one each time. */ take?: number }): Playing;
+  /**
+   * A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera; at a thing or a person it goes along, at a place it stays. What `./gecam find` says "loops" of goes round until you `stop()` it: `loop: false` plays that once.
+   */
+  play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number; /** Which of its takes, from 0. Left out: another one each time. */ take?: number; /** It begins so many seconds into the recording. */ start?: number }): Playing;
   /** Footstep, hit or scrape of one material on another. */
-  contact(kind: 'step' | 'hit' | 'scrape' | 'drop', surface: Surface, at: Vector3, strength?: number): void;
+  contact(kind: 'step' | 'hit' | 'scrape' | 'drop', surface: Surface, at: Place | Target, strength?: number): void;
   /** An engine that follows rpm and load. */
   engine(kind: string, on: Target): { rpm: number; load: number; stop(): void };
   /** Background for a place, faded over: 'forest_night', 'city', 'highway', 'house', ... */
@@ -470,7 +505,7 @@ export interface SoundPart extends System {
   /** Seconds until the commentary booth has nothing left to say; 0 = silence. */
   readonly booth: number;
   /** Music laid over the programme (titles, credits, scores, jingles), or with `from` out of a loudspeaker in the scene. null fades it out. */
-  music(id: string | null, o?: { from?: Target; over?: boolean; gain?: number }): Playing;
+  music(id: string | null, o?: { from?: Target; over?: boolean; gain?: number; start?: number }): Playing;
   /** Everything the player hears, after microphone, tape and volume: one node for the whole life of the page. Null without loudspeakers. */
   readonly output: AudioNode | null;
 }
@@ -515,10 +550,11 @@ export interface UiPart extends System {
    * picture; in an upright one, which is narrower, your drawing is moved as one piece to the side it stands on. With `whole: true` you get all of the picture instead, in square units,
    * without that scale: it is `picture.width` x `picture.height` of them, 640 x 480 at 4:3, 853 x 480 at 16:9, 377 x 816 on a phone held upright, and `left`, `right`, `top`, `bottom`
    * are where the camera's own writing ends, clear of notch and thumbs: a clock in the corner is `write(c, '5:10', p.right, p.top + 30, { align: 'right' })`.
-   * Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. Everything else
-   * that is written goes round it, the camera's date as well, unless you gave that a `corner`.
+   * Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam', in which `{interact}` is the player's own button. Everything else
+   * that is written goes round it, the camera's date as well, unless you gave that a `corner`. `sharp: true` lies before the picture instead of in it, for a map or an instrument with small letters: with every dot the screen has,
+   * no tape in it and none of it on a saved clip; it always gets the whole picture.
    */
-  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number, picture: { readonly width: number; readonly height: number; readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }) => void) | null, o?: { every?: number; whole?: boolean }): void;
+  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number, picture: { readonly width: number; readonly height: number; readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }) => void) | null, o?: { every?: number; whole?: boolean; sharp?: boolean }): void;
   /** Where in the picture there is room for something this wide and high, in 640 x 480: the upper left corner of the free place nearest to that corner, clear of date, REC, gauges, boards and a second picture; null if there is none. Ask while drawing, it stays the same as long as it is free: `const at = g.ui.room(280, 90, 'bl')`. */
   room(width: number, height: number, near?: 'tl' | 'tr' | 'bl' | 'br'): { x: number; y: number } | null;
   /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. Give `held`, 0 to 1, only where a press is not enough: the prompt says "Hold" and fills up with it. */
@@ -541,6 +577,8 @@ export interface UiPart extends System {
 // ------------------------------------------------------------------------------------------------ the game
 export interface Results {
   won: boolean; title?: string; lines?: string[]; score?: number;
+  /** As `g.end` was told it. */
+  hold?: number;
   /** Of several players, best first: for the results screen. */
   readonly players?: readonly Placed[];
   /** The time of a challenge was up in which one gets as far as one can (`most`): short of its target nobody has lost anything. @internal */
@@ -555,8 +593,10 @@ export interface Ending {
   title?: string; lines?: string[]; score?: number;
   /** Who has won: one, several, or [] for nobody. Without a title it says "RED WINS". */
   winner?: PlayerPart | readonly PlayerPart[];
-  /** What each has: a list in the order of `g.players`, or a Map. Against each other the highest wins, unless `winner` says otherwise. */
+  /** What each has: a list in the order of `g.players`, or a Map. Against each other the highest wins, unless `winner` says otherwise. Whoever has left wins nothing. */
   scores?: readonly number[] | ReadonlyMap<PlayerPart, number>;
+  /** Seconds until the results lie on the picture, 0 to 20; 2.2 by itself. The world and every `g.run` go on meanwhile, `update` and `each` do not. On 52in1.com its results wait as long, and the time that counts is that of the end. */
+  hold?: number;
 }
 /** How the game is being played: alone, or in one of the ways `together` names. In a round of 52in1 that comes by itself `where` is 'parallel', 'ghost' or 'moments': there everybody plays alone, in a copy of his own. */
 export interface Play {
@@ -594,13 +634,15 @@ export interface Game {
   readonly tries: number;
   /** The numbers of `tune` in game({...}) as they are now, a tester may be moving them: read them where they are needed, do not copy them. */
   readonly tune: Readonly<Record<string, number>>;
+  /** The switches of `dev: { toggles }` in game({...}): `if (g.dev.paths) ...`. True only where whoever tries the game out has them on; never in rounds, in challenges and on the title. */
+  readonly dev: Readonly<Record<string, boolean>>;
   /** What the player has chosen of `choices` in game({...}): `if (g.choices.suspects === 'hard')`. From `build` on; the same for the whole run, unless the choice is `live`. In rounds of 52in1, challenges and scenes of the title always the usual; what is marked `always` only in the title. */
   readonly choices: Readonly<Record<string, string>>;
-  /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
+  /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. On 52in1.com it goes with the player to his other devices: ids and numbers, nothing of this screen. */
   readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
   readonly args: Readonly<Record<string, string>>;
-  /** From here the player may go on after a loss ("From Moose Bar" on the results screen). `data` is plain values; the next run finds it in `g.from`: `if (g.from) start at g.from.strip`. */
+  /** From here the player may go on after a loss ("From Moose Bar" on the results screen), and from the title at his next visit, on 52in1.com also on another device. `data` is plain values; the next run finds it in `g.from`: `if (g.from) start at g.from.strip`. */
   checkpoint(name: string, data?: unknown): void;
   /** What the checkpoint kept, when this run starts from one; else null. */
   readonly from: any;
@@ -625,12 +667,28 @@ export interface Game {
   readonly sound: SoundPart;
   readonly ui: UiPart;
   readonly input: Input<any> & InputPart;
+  /**
+   * Something that takes long to make and is the same in every run, a painted texture, a shape, a table that is worked out: made once, and kept for as long as the page is open, on the graphics card as well.
+   * `const ice = g.once('ice', () => paint(1024))`. What it depends on belongs into its name: `g.once(`sign ${n}`, ...)`. A mesh belongs to one world: keep its shape and its material.
+   */
+  once<T>(name: string, make: () => T): T;
   /** Runs a sequence: g.run(function* () { yield 2; yield ranger.say('...'); }). */
   run(sequence: Sequence | (() => Sequence)): Running;
   after(seconds: number, fn: () => void): Running;
   every(seconds: number, fn: () => void): Running;
   /** Runs `fn` for one player: `g.player`, `g.input`, `g.cam`, `g.ui` and `g.weapons` are his meanwhile, and so they are for every sequence begun there. `each`, `use` and `when` do it by themselves. */
   as<T>(who: PlayerPart, fn: () => T): T;
+  /**
+   * Do the rules run on this copy of the game? Always, but in one world for friends at their own devices, where one copy runs them and the others are told; there it is so from the first line of `build` on. The
+   * first `update` runs on every copy: what must happen on one alone, such as writing down who has begun, asks this.
+   */
+  readonly decides: boolean;
+  /**
+   * What a player had before him when he pressed what `g.input` says now: the moment (compare it with a `g.time` you have kept), or where somebody or a vehicle was then. For whoever plays at this device that is
+   * now; for a friend elsewhere it is a quarter of a second ago. For rules that judge by eye: was the light still on, was the man in the picture? Guns and blows do that by themselves.
+   */
+  saw(who: PlayerPart): number;
+  saw(who: PlayerPart, what: Person | Vehicle | PlayerPart): Vector3;
   /** One of several is out and watches the others; `each` is not called for him any more. When nobody is left, `end` is still yours to call. */
   out(who: PlayerPart, why?: string): void;
   /** Ends the run for everybody and shows the results. In a round of 52in1 it reports them instead: with a `score` he ranks by it, a win without one ranks by its time, a loss without one by his `standing`. */
@@ -678,6 +736,8 @@ export interface InputPart {
   rumble(p: { strong?: number; weak?: number; seconds?: number }): void;
   /** A steady vibration under a name until you change it; `hum('engine', 0, 0)` ends it. */
   hum(id: string, strong: number, weak: number): void;
+  /** What a button does from now on: 'Launch', later 'Record'. Prompts, lists and the button on a phone say so until you say it anew; null, or the next run: as `actions` has it. */
+  relabel(action: string, label: string | null): void;
   /** For games that change what the buttons do: actions with `mode: 'boat'` only live then. With two sets of controls ('foot', 'car', 'plane') `g.player.walk`, `drive` and `fly` do it by themselves. */
   setMode(mode: string): void;
 }
@@ -694,10 +754,12 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'c
   lookAt(what: Place | Target, o?: { speed?: number }): boolean;
   /** Stands, aims and fires at somebody when the sights are steady, steps aside for whoever is in front of or behind them, reloads. False while there is no free line: walk on then. */
   shoot(who: Person): boolean;
-  /** Walks to a vehicle that was given to `g.player.boards` and gets in; `null`: stops and gets out. True once it is done. */
+  /** Walks to a vehicle that was given to `g.player.boards` and gets in, on a boat over its rail and to the wheel, also out of the water; `null`: stops and gets out. True once it is done. */
   board(vehicle: Vehicle | null): boolean;
   /** Drives the player's car along a route. */
   drive(route: Route, o?: { kmh?: number; skill?: number }): void;
+  /** At the wheel of a boat: sails to a place and brings it to a stand there. True once it lies there; `near`: how close, in metres (its own length). Casts off by itself. */
+  sailTo(to: Place | Target, o?: { knots?: number; near?: number }): boolean;
   /** Takes off if need be, flies to a strip and lands there. True when it stands. `like: 'beginner'`: as somebody would who has never flown and goes by the needle; it shows whether a stranger can play. */
   land(strip: Route | { readonly route: Route }, o?: { like?: 'beginner' }): boolean;
   /** Flies the player's aircraft towards a point at a height. */
@@ -738,10 +800,16 @@ export interface HubSpec {
   controls?: string;
   /** How long a round takes a good player. By itself from the test run. */
   minutes?: number;
+  /** The same for one kind of round, where it is won in another way or takes longer: `cards: { versus: { goal: 'Win the most points in twelve passes', minutes: 2 } }`. What is left out is as above. */
+  cards?: { readonly [kind in 'co-op' | 'versus' | 'other' | 'ghost' | 'parallel' | 'moments']?: { readonly goal?: string; readonly howto?: string; readonly minutes?: number } };
+  /** 'name': the title of the page is the game's name alone, and its tagline stands beside it for 52in1. By itself the page is called NAME — TAGLINE. */
+  page?: 'name';
   /** Library person the others see as this player's ghost. By itself the body he wears, or somebody who is packed anyway. */
   as?: string;
   /** false: nobody sees the others' ghosts in this game. */
   ghost?: boolean;
+  /** Against each other online the last one who has not left wins a second later. false: he plays on, and the game ends by its own rules. */
+  walkover?: boolean;
   /** What several play at one device (`together`) they also play online, in one world, each at his own. false: not this game; ['co-op']: only that. */
   online?: boolean | ('co-op' | 'versus' | 'other')[];
   /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
@@ -793,6 +861,38 @@ export interface ClipSpec {
   skip?: number;
   /** Shows this challenge being played. */
   challenge?: string;
+}
+
+/** What a page of your own is drawn on: the whole window, in the units of `g.ui.draw`, as sharp as the screen is. */
+export interface PageView {
+  readonly width: number; readonly height: number;
+  /** Between these things are read well, clear of notch and edges. */
+  readonly left: number; readonly right: number; readonly top: number; readonly bottom: number;
+  /** Where the rows of the menu lie on it: at the lower left of a wide window (with style 'film' in the middle), at the foot of an upright phone, at the right of one held sideways. */
+  readonly menu: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
+  /** The largest part of what is read well that none of these rows cover: what stands in there is free in every shape of window. */
+  readonly free: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
+  /** Seconds since it came up. */
+  readonly time: number;
+  /** Only on the results. */
+  readonly end?: PageEnd;
+}
+/** How the run went, for results of your own: `title` and `lines` as `g.end` was told them, the best score before this one, and whether that is beaten. */
+export interface PageEnd { readonly won: boolean; readonly title: string; readonly lines: readonly string[]; readonly score: number | null; readonly best: number | null; readonly record: boolean; readonly players: readonly Placed[] }
+/** Draws a page: `(c, p) => { write(c, 'DEAD LINE', p.left, p.top + 70, { size: 72, face: 'film' }); }`. It is asked again when the window or the player's hands are other ones, and for every picture as long as it returns true: then it moves by `p.time`. */
+export type PagePainter<S> = (c: OffscreenCanvasRenderingContext2D, p: PageView, g: Game, s: S) => boolean | void;
+/** A row of your own in one of the menus. It has one of `read`, `draw` and `go`. */
+export interface MenuRow<S> {
+  /** Its name, 26 letters at most. A function is asked each time the menu comes up; null: not there now. */
+  readonly label: string | ((g: Game, s: S) => string | null);
+  /** Opens a page with these lines to read; {actions} are the player's buttons. */
+  readonly read?: readonly string[] | ((g: Game, s: S) => readonly string[]);
+  /** Opens a page that you draw: a map, a notebook, what has been found. */
+  readonly draw?: PagePainter<S>;
+  /** Does something. In the pause the game goes on after it. What it returns begins a new run, in which `g.from` is `from`: `go: (g, s) => ({ from: { act: s.act } })`. */
+  readonly go?: (g: Game, s: S) => { readonly from: unknown } | void;
+  /** Asks once more, for what cannot be undone. */
+  readonly sure?: boolean;
 }
 
 export type Afoot = 'walk' | 'shooter' | 'camera';
@@ -859,15 +959,20 @@ export interface GameSpec<S> {
    */
   tune?: Readonly<Record<string, Tuned>>;
   /**
+   * More for whoever tries the game out, in the same dev mode. `places`: where one can go before anybody has got that far, by name, with what `build` finds in `g.from` there. `toggles`: switches of your own, by the word you read
+   * them with, `g.dev.paths`, and what they are called (26 letters): what only you want to see, or to have out of the way. `--tune paths=on` on the command line.
+   */
+  dev?: { readonly places?: Readonly<Record<string, unknown>>; readonly toggles?: Readonly<Record<string, string>> };
+  /**
    * What players may choose about this game, for a page of its own in Settings, "This game": how hard it is, what helps them. Its name (26 letters), the answers with what they are called (20),
    * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ always: true }` counts in rounds and challenges too, where a round shows it on that page and takes a change at once (only for what gives nobody an edge), `{ hint: '...' }` explains the row.
    */
   choices?: Readonly<Record<string, Choice>>;
   /**
    * How it was made, for the credits: what it is based on, how it looks and sounds, who built it, and what he says about the engine and his task. What is left out is "unknown" there; day and
-   * technique the tool knows by itself, and time and cost are written in by whoever publishes it.
+   * technique the tool knows by itself, and time and cost are written in by whoever publishes it. The builder's interview may stand here as it is: `import interview from './exit-interview.json'`.
    */
-  about?: About;
+  about?: About | Interview;
   /** Only for a page of your own, never for 52in1: the page opens a DualSense itself, over WebHID, when the player switches its extras on and the browser asks him. */
   ownPad?: boolean;
   /**
@@ -881,6 +986,19 @@ export interface GameSpec<S> {
   challenges?: Record<string, Challenge<S>>;
   /** Scenes the title screen plays in turn, each one take; also what trailers are filmed from. Without them it plays the beginning and what comes after the first six checkpoints. */
   clips?: Record<string, ClipSpec>;
+  /**
+   * The rhythm of the title while nobody touches anything, in seconds. `idle`: so long its card stands before the first scene has the picture to itself, 10 by itself. `between`: so long it comes back between two scenes, 10; with 0 only while the next one is made.
+   * `pages`: after so many an open page of its menu closes, 60; one that is still being read waits.
+   */
+  attract?: { readonly idle?: number; readonly between?: number; readonly pages?: number };
+  /**
+   * Pages of your own, where the ready-made ones will not do. The rows of the menus, the focus, every device and the way back stay the engine's. `title` and `results` draw the card, in place of the ready-made one, `pause` what lies round the rows of the pause, instead of the word and the goal; `behind` is what is seen behind
+   * the title at first, a scene like those in `clips` that is none of them: a picture to look at. `rows`: more rows in the menus, two on the title and on the results, three in the pause, each with a page to read, one that you draw, or something that happens.
+   */
+  screens?: {
+    readonly title?: PagePainter<S>; readonly pause?: PagePainter<S>; readonly results?: PagePainter<S>; readonly behind?: Omit<ClipSpec, 'seconds'>;
+    readonly rows?: { readonly title?: Readonly<Record<string, MenuRow<S>>>; readonly pause?: Readonly<Record<string, MenuRow<S>>>; readonly results?: Readonly<Record<string, MenuRow<S>>> };
+  };
   /** Makes the world; what it returns is your state. Written `*build(g)` it may say `yield` between big things: the page breathes there, and the loading screen of a slow machine goes on. */
   build(g: Game): S | Generator<unknown, S, unknown>;
   update?(g: Game, s: S, dt: number): void;
@@ -891,6 +1009,12 @@ export interface GameSpec<S> {
    * decides anything: online, where the rules run on one player's machine alone, this runs on everybody's own, and so it is there at once.
    */
   show?(g: Game, s: S, dt: number): void;
+  /**
+   * What it takes to go on from this very moment, in plain values: `resume: (g, s) => ({ at: s.stop, reels: s.found })`. Asked when the player pauses, puts the page away or closes it, and every twenty seconds. The title
+   * goes on from there first, days later and on his other devices, and `build` finds it in `g.from`, like what a checkpoint keeps: one function can serve both. null: not at this moment, in a fall or a cut, and what was kept before stands. Once the run is
+   * lost only its last checkpoint is still there. Those who play together at one device have a place of their own. Nothing is kept in rounds, in challenges, against each other and in dev mode.
+   */
+  resume?(g: Game, s: S): unknown;
   /** Plays the game with the player's own buttons, on the title screen and in every test. Only a scene that is watched (`controls: 'none'`) has none. */
   autopilot?(g: Game, s: S, pad: Pad): void;
 }

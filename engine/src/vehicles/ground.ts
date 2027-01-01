@@ -6,9 +6,9 @@ import { type Chassis, FOOTING, type Wheel } from './physics.ts';
 /** Shared scratch: nothing here allocates while driving. */
 const lo = new Vector3(), hi = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 export const spot = { hit: false, y: 0, nx: 0, ny: 1, nz: 0, surface: 'asphalt' as Surface };
-let px = 0, py = 0, pz = 0, best = 0;
+let px = 0, py = 0, pz = 0, best = 0, what: unknown = null;
 const below = (s: any): void => {
-  if (s.object.userData.vehicle) return;
+  if (s.object.userData.vehicle || s.owner.userData.loose) return; // no wheel climbs onto what flies before the car; at another copy it may still lie there when they get to it
   const e = s.toLocal.elements;
   if (!s.mesh.ray(e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], -e[4], -e[5], -e[6], best, raw, false, true)) return; // straight down, however the floor itself is turned: its seams are a hair wider then
   const m = s.toWorld.elements; let nx = m[0] * raw.nx + m[4] * raw.ny + m[8] * raw.nz, ny = m[1] * raw.nx + m[5] * raw.ny + m[9] * raw.nz, nz = m[2] * raw.nx + m[6] * raw.ny + m[10] * raw.nz;
@@ -16,13 +16,13 @@ const below = (s: any): void => {
   const l = (ny < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1);
   nx *= l; ny *= l; nz *= l;
   if (ny < 0.3) return;
-  best = raw.t; spot.hit = true; spot.y = py - raw.t; spot.nx = nx; spot.ny = ny; spot.nz = nz; spot.surface = s.surface;
+  best = raw.t; spot.hit = true; spot.y = py - raw.t; spot.nx = nx; spot.ny = ny; spot.nz = nz; spot.surface = s.surface; what = s;
 };
-/** The first floor below (x, y, z), at most `reach` metres down. Result in `spot`. */
-export function floorBelow(w: World, x: number, y: number, z: number, reach: number): boolean {
+/** The first floor below (x, y, z), at most `reach` metres down. Result in `spot`. `of`: a wheel that keeps what it stands on. */
+export function floorBelow(w: World, x: number, y: number, z: number, reach: number, of?: Wheel): boolean {
   px = x; py = y; pz = z; best = reach; spot.hit = false;
   lo.set(x - 1e-3, y - reach, z - 1e-3); hi.set(x + 1e-3, y, z + 1e-3);
-  w.around(lo, hi, below);
+  w.around(lo, hi, below); if (of) of.on = what; what = null; // or the last floor would hold its world when that is over
   return spot.hit;
 }
 
@@ -30,7 +30,7 @@ export function floorBelow(w: World, x: number, y: number, z: number, reach: num
 export function feel(w: World, c: Chassis, q: Wheel, dt: number, fine: boolean): void {
   const ox = q.x, oy = q.y + q.up - c.cg, oz = q.z - c.cz, k = dt * 0.5, x = c.px + c.rx * ox + c.ux * oy + c.bx * oz + c.vx * k, y = c.py + c.ry * ox + c.uy * oy + c.by * oz + c.vy * k, z = c.pz + c.rz * ox + c.uz * oy + c.bz * oz + c.vz * k;
   const wasY = q.hit ? q.gy - ((x - q.gx) * q.nx + (z - q.gz) * q.nz) / q.ny : NaN; // where the old road surface would be now
-  if (!floorBelow(w, x, y + 0.45, z, 0.45 + q.radius + c.d.travel * 2 + 0.6)) { q.hit = false; q.knock = 0; return; }
+  if (!floorBelow(w, x, y + 0.45, z, 0.45 + q.radius + c.d.travel * 2 + 0.6, q)) { q.hit = false; q.knock = 0; return; }
   q.hit = true; q.gx = x; q.gy = spot.y; q.gz = z; q.nx = spot.nx; q.ny = spot.ny; q.nz = spot.nz; if (q.surface !== spot.surface) { q.surface = spot.surface; q.foot = FOOTING[spot.surface] ?? FOOTING.asphalt; }
   if (fine) { // a tyre is round: it climbs an edge before the hub is over it
     const v = Math.hypot(c.vx, c.vz); if (v > 0.3) { const r = q.radius * 0.72, y0 = q.gy, dx = (c.vx / v) * r, dz = (c.vz / v) * r; if (floorBelow(w, x + dx, y + 0.3, z + dz, 0.3 + q.radius + 0.3)) { const rise = spot.y - q.radius * 0.306; const plane = y0 - (dx * q.nx + dz * q.nz) / q.ny; if (spot.y > plane + 0.02 && rise > y0) q.gy = rise; } }
@@ -60,7 +60,7 @@ const take = (t: number): void => {
   T[o + 9] = nx; T[o + 10] = ny; T[o + 11] = nz; into.kinds[into.n++] = sol.surface;
 };
 const near = (s: any): void => {
-  if (s.object.userData.vehicle) return;
+  if (s.object.userData.vehicle || s.owner.userData.loose) return; // what is light flies (Vehicles.strews)
   sol = s; const e = s.toLocal.elements, x = e[0] * c0.x + e[4] * c0.y + e[8] * c0.z + e[12], y = e[1] * c0.x + e[5] * c0.y + e[9] * c0.z + e[13], z = e[2] * c0.x + e[6] * c0.y + e[10] * c0.z + e[14];
   const a = Math.abs(e[0]) * e0.x + Math.abs(e[4]) * e0.y + Math.abs(e[8]) * e0.z, b = Math.abs(e[1]) * e0.x + Math.abs(e[5]) * e0.y + Math.abs(e[9]) * e0.z, c = Math.abs(e[2]) * e0.x + Math.abs(e[6]) * e0.y + Math.abs(e[10]) * e0.z;
   s.mesh.touching(x - a, y - b, z - c, x + a, y + b, z + c, take);

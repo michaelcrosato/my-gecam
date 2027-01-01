@@ -137,8 +137,8 @@ export default game({
   controls: 'walk', together: 'same-screen co-op 2',
   seed: 'each run',
   actions: {
-    decoy: { type: 'button', pad: 'R1', keys: 'R', label: 'Shout' },                                      // first, so it is the large one under a thumb: it is what has to be quick
-    ham: { type: 'button', pad: 'L1', keys: 'Q', label: 'Tell a joke' },
+    decoy: { type: 'button', pad: 'R1', keys: 'R', label: 'Shout', phone: { icon: 'shout' } },                                      // first, so it is the large one under a thumb: it is what has to be quick
+    ham: { type: 'button', pad: 'L1', keys: 'Q', label: 'Tell a joke', phone: { icon: 'M4 5H20V15.5H12L7 20V15.5H4ZM8.5 9H8.6M15.4 9H15.5M8.5 11.5C10 13.3 14 13.3 15.5 11.5' } },
     light: { type: 'button', pad: null, keys: null, label: 'Light' },
     zoom: { type: 'axis', pad: null, keys: null, label: 'Zoom' },
     nightShot: { type: 'button', pad: null, keys: null, label: 'Night shot' },
@@ -788,7 +788,7 @@ export default game({
           lit(true); like(50); prove(5); thief.goTo([4, -24]); refilm(); freeze(false); s.busy = false; yield 2;
         } else if (t.id === 'boombox_silver') {
           yield* show(t.thing!, 7, () => dale.say('[whisper] He turned it off. He didn\'t like it.'));
-          s.ape!.show(); g.sound.play('creature_breath', { at: foot, gain: 1.3 }); yield 9;
+          s.ape!.show(); g.sound.play('creature_breath', { at: foot, gain: 1.3, loop: false }); yield 9;
         } else {
           yield* show(t.thing!, 9, () => dale.say('He took Gary. He took Gary, and he left change.')); like(20); yield 1;
         }
@@ -866,7 +866,7 @@ export default game({
         const to = foot.position.clone().sub(dale.position).setY(0).normalize(), lens = dale.position.clone().addScaledVector(to, -2.5).add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(1.15));
         g.cam.tripod([lens.x, lens.z], foot); g.cam.zoom(1.25, { snap: true });
       })); g.after(2.65, () => keep(true));
-      yield dale.say('[whisper] That\'s all of them. That\'s every single gnome.'); foot.lookAt(dale); foot.crouch = false; g.sound.play('creature_breath', { at: foot, gain: 1.2 }); yield 0.7;      // what looked like a bush gets up
+      yield dale.say('[whisper] That\'s all of them. That\'s every single gnome.'); foot.lookAt(dale); foot.crouch = false; g.sound.play('creature_breath', { at: foot, gain: 1.2, loop: false }); yield 0.7;      // what looked like a bush gets up
       yield g.sound.speak('[whisper] We\'re live in ten seconds, Dale.', reporter);
       s.minutes = 18 * 60 + 59; const pick = ask('Live in ten seconds.', { show: 'Point at him', hush: 'Step in front of the camera' }, { seconds: 12 }); yield pick;
       for (const m of men) m.crouch = false; foot.crouch = false;

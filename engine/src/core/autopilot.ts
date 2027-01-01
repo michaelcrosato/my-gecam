@@ -1,10 +1,15 @@
-import { Vector3 } from 'three/webgpu';
+import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Game, Pad, Person, Place, Route, Target, Vehicle } from '../contract.ts';
 import type { VirtualSource } from '../input/input.ts';
 import { watched } from '../input/sets.ts';
+import type { Gangway } from '../people/aboard.ts';
+import type { World } from '../world/index.ts';
 import { choose, fail } from './errors.ts';
 
 const RAD = Math.PI / 180;
+/** What it has to know of a boat. */
+interface Afloat { readonly gone: boolean; readonly object: Object3D; readonly helm: Vector3; holds(p: Vector3): boolean; pilots(to: Vector3, o: { knots?: number; near?: number }, dt: number): { there: boolean; controls: { steer: number; throttle: number; brake: number } } }
+const isBoat = (v: unknown): v is Afloat => !!v && typeof (v as { pilots?: unknown }).pilots === 'function';
 const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 /** The bot's hands: presses the same actions a player would, with a person's pace and small mistakes. */
@@ -12,6 +17,8 @@ export class Bot implements Pad {
   /** How to land an aircraft: put here by the aircraft themselves, so that games without them do not carry it. */
   static pilot: ((g: Game, pad: Pad, plane: Vehicle, route: Route, like?: 'beginner') => boolean) | null = null;
   /** How to take off, cross mountains and get to a place: from the aircraft as well. */
+  /** Where one steps over a rail, from a quay onto a deck or back: put here by whatever has boats. */
+  static gangway: ((g: Game, who: never, goal: Vector3, way: readonly Vector3[]) => Gangway | null) | null = null;
   static flyer: ((g: Game, pad: Pad, plane: Vehicle, to: Place, o: { height?: number; kmh?: number }) => boolean) | null = null;
   private g: Game;
   private v: VirtualSource;
@@ -30,13 +37,14 @@ export class Bot implements Pad {
   }
   private turn = 0;
   /** What it is at, and since when: for the report when a run does not end. */
-  private tasks = new Map<string, { since: number; seen: number; goal: Vector3 | null }>();
+  private tasks = new Map<string, { says: string; since: number; seen: number; goal: Vector3 | null }>();
   private rest = { at: new Vector3(1e9, 0, 0), since: 0 };
   /** Seconds since he last got a metre further. */
   get stands(): number { return this.g.time - this.rest.since; }
   /** The one he plays, once the game has put him somewhere. */
   private self(): Game['player'] | null { const p = (this.g as any).made?.get('player'); return p && p.mode !== 'none' ? p : null; }
-  private task(what: string, goal: Vector3 | null = null): void { const t = this.tasks.get(what); if (t) { t.seen = this.turn; t.goal = goal; } else this.tasks.set(what, { since: this.g.time, seen: this.turn, goal }); }
+  /** `what`: said as it was when it began, for a boat is somewhere else in every step, and it is one task all the same. `who`: what it is about, if that has no fixed place. */
+  private task(what: string, goal: Vector3 | null = null, who: unknown = null): void { const o = who as { uuid?: string; object?: { uuid?: string } } | null, id = o?.uuid ?? o?.object?.uuid, key = id ? `${what.split(' ')[0]} ${id}` : what, t = this.tasks.get(key); if (t) { t.seen = this.turn; t.goal = goal; } else this.tasks.set(key, { says: what, since: this.g.time, seen: this.turn, goal }); }
   private name(t: unknown, p: Vector3): string { const n = (t as any)?.name || (t as any)?.object?.name; return `${typeof n === 'string' && n ? `${n} at ` : ''}[${p.x.toFixed(1)}, ${p.z.toFixed(1)}]`; }
   report(): string[] {
     const g = this.g, p = this.self(), out: string[] = [], f = (v: number) => v.toFixed(1), now = g.time, long = (t: number) => `${Math.round(now - t)} s`;
@@ -44,8 +52,8 @@ export class Bot implements Pad {
       const car = p.vehicle, hand = (p as any).atHand as string | null;
       out.push(car ? `${(car as any).name || 'the vehicle'} at [${f(car.position.x)}, ${f(car.position.y)}, ${f(car.position.z)}], ${Math.round((car as any).kmh ?? 0)} km/h, within a metre for ${long(this.rest.since)}` : `the player at [${f(p.position.x)}, ${f(p.position.y)}, ${f(p.position.z)}], heading ${Math.round(wrap(p.heading))}, within a metre for ${long(this.rest.since)}${p.alive ? '' : ', dead'}${hand ? `, offered "${hand}"` : ''}`);
     }
-    for (const [what, t] of this.tasks) {
-      let more = '';
+    for (const t of this.tasks.values()) {
+      const what = t.says; let more = '';
       const way = t.goal && this.route && this.route.to.distanceTo(t.goal) <= 1 ? this.route.way : null; // the one he goes: to look for another would change what is found after that, and whoever is watched would go another way than whoever is not
       if (what.startsWith('walkTo') && t.goal && p && way) { const end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go${now - this.rest.since > 2 ? this.blocked(p.position, way, t.goal) : ''}` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]${this.barred(end)}`; }
       out.push(`autopilot: ${what} for ${long(t.since)}${more}`);
@@ -85,7 +93,7 @@ export class Bot implements Pad {
   /** What the player sees with: the lens he carries, or his own eyes while somebody else films. His shots start there too (see weapons.ts). */
   private get eyes(): Vector3 { const { cam, player } = this.g; return player.head.distanceToSquared(cam.position) < 1 ? cam.position : player.head; }
   lookAt(what: Place | Target, o: { speed?: number } = {}): boolean {
-    const p = this.g.player, to = this.where(what); this.task(`lookAt ${this.name(what, to)}`); if ((p as any).filmed && !(this.g.input as any).has('fire')) return true; // seen from outside he turns to things by himself; with a gun he aims
+    const p = this.g.player, to = this.where(what); this.task(`lookAt ${this.name(what, to)}`, null, what); if ((p as any).filmed && !(this.g.input as any).has('fire')) return true; // seen from outside he turns to things by himself; with a gun he aims
     if (typeof (what as any)?.joint === 'function') (what as Person).joint('chest').getWorldPosition(to); else if ((what as any)?.object) to.y += 1.3; // people wherever their chest is, also on the ground
     // What is closer than an arm is looked at from the middle of the body: the lens in front of it would swing past it for ever.
     const lens = this.eyes, near = Math.hypot(to.x - lens.x, to.z - lens.z) < 0.7, eye = near ? new Vector3(p.position.x, lens.y, p.position.z) : lens, flat = Math.hypot(to.x - eye.x, to.z - eye.z), on = Math.max(3, Math.min(20, Math.atan2(0.12, flat) / RAD));
@@ -124,7 +132,7 @@ export class Bot implements Pad {
 
   walkTo(to: Place | Target, o: { run?: boolean; near?: number } = {}): boolean {
     const p = this.g.player, goal = this.where(to), near = o.near ?? 0.9, d = Math.hypot(goal.x - p.position.x, goal.z - p.position.z);
-    this.task(`walkTo ${this.name(to, goal)}`, goal);
+    this.task(`walkTo ${this.name(to, goal)}`, goal, to); const sea = this.atSea(goal, near); if (sea !== null) return sea;
     // Near means near on foot and in view: three metres away behind a wall or a closed door is not there yet.
     if (d < near && Math.abs(goal.y - p.position.y) < 1.6 && (d < 0.8 || (this.onFoot(goal) < near * 1.6 + 0.8 && this.inView(goal, to)))) { this.v.vector('move', 0, 0); this.v.set('run' in (this.g.input as any).actionNames?.() ? 'run' : this.runName(), false); this.route = null; return true; }
     if (!this.route || this.route.to.distanceTo(goal) > 1 || this.g.time - this.route.at > (this.route.way.length ? 2.5 : 0.8)) this.route = { to: goal, way: this.g.world.path(p.position, goal), at: this.g.time };
@@ -151,6 +159,19 @@ export class Bot implements Pad {
     if (this.g.time < this.trap.until) this.v.vector('move', this.trap.way * 0.9, this.trap.times > 1 ? -0.7 : -0.2);
     return false;
   }
+  /** Over a rail, if that lies between: out of the water onto whatever is there, from a quay onto a deck, from there ashore. False: it is busy with that, or swims there. True: what it was to go to is in the water, and it is beside it. Null: no water lies between. */
+  private bridge: { to: Vector3; at: number; q: Gangway | null } = { to: new Vector3(1e9, 0, 0), at: -9, q: null };
+  private atSea(goal: Vector3, near: number): boolean | null {
+    const g = this.g as Game & { seas?: Iterable<{ swims(who: unknown): boolean; wet(p: Vector3): boolean }>; made?: Map<string, { boats?: readonly Afloat[] }> }, p = g.player as Game['player'] & { crossing?: unknown; atHand: string | null }, seas = g.seas ? [...g.seas] : []; if (!seas.length) return null; if (p.crossing) { this.v.vector('move', 0, 0); this.route = null; return false; }
+    const hand = p.atHand ?? '', swims = seas.some((s) => s.swims(p)), over = (): boolean => { this.v.vector('move', 0, 0); this.tap(); return false; }, boats = g.made?.get('vehicles')?.boats ?? [], on = (x: Vector3): Afloat | undefined => boats.find((b) => !b.gone && b.holds(x));
+    if (swims) { this.route = null; /* nobody asks for a way on foot any more, or `play` would say there is none and give him up half way */ if (/^climb (aboard|out)/i.test(hand) && !seas.some((s) => s.wet(goal))) return over(); if (Math.hypot(goal.x - p.position.x, goal.z - p.position.z) < near && goal.y - p.position.y < 1.6 /* the bed may be far below him */ && !on(goal)) { this.v.vector('move', 0, 0); return true; } this.steers(goal, 0); return false; } // straight there, for in the water no way leads round anything
+    const here = on(p.position), there = on(goal); if (here === there) return null;
+    const b = this.bridge; if (g.time - b.at > 1 || g.time < b.at || b.to.distanceTo(goal) > 1) this.bridge = { to: goal.clone(), at: g.time, q: Bot.gangway?.(g, p as never, goal, g.world.path(p.position, goal)) ?? null }; const { q } = this.bridge; if (!q) return null;
+    const at = (s: Gangway['from']): Vector3 => (s.on ? s.on.localToWorld(s.at.clone()) : s.at.clone()), from = at(q.from), rail = at(q.rail), d = Math.hypot(from.x - p.position.x, from.z - p.position.z);
+    if (/^(climb aboard|step ashore)/i.test(hand) && d < 1.6) return over(); if (d > 0.5) { const way = q.way; while (way.length > 1 && Math.hypot(way[0]!.x - p.position.x, way[0]!.z - p.position.z) < 0.55) way.shift(); this.steers(way.length > 1 ? way[0]! : from, d < 1 ? 0.5 : 0.95); } else this.steers(rail, 0.15); return false;
+  }
+  /** Turns there as it walks, or swims. */
+  private steers(to: Vector3, pace: number): void { const p = this.g.player, want = Math.atan2(to.x - p.position.x, -(to.z - p.position.z)) / RAD, off = wrap(want - p.heading), filmed = (p as any).filmed as boolean, way = filmed ? wrap(want - (p as any).view) : off, k = pace || 0.95; if (!filmed) this.v.look('look', -Math.sign(off) * Math.min(3.2, Math.abs(off) * 0.12) * RAD, -(p.pitch + 3) * 0.05 * RAD); this.v.vector('move', Math.sin(way * RAD) * k, Math.cos(way * RAD) * k); }
   private inView(goal: Vector3, what: unknown): boolean {
     const g = this.g, me = g.player.person, skip = [what, (what as any)?.object, g.player, me, me?.object];
     return [1.2, 0.25].some((up) => g.world.sees(this.eyes, goal.clone().setY(goal.y + up), skip));
@@ -176,7 +197,12 @@ export class Bot implements Pad {
       this.task('board: get out'); const fast = Math.abs(now.speed) > 2; if (g.input.typeOf('handbrake')) { this.v.set('brake', fast ? 0.8 : 0); this.v.set('handbrake', !fast); } else if (g.input.typeOf('airbrake')) this.v.set('airbrake', true);
       if (hand && !fast) this.tap(); return false;
     }
-    this.task(`board ${this.name(v, v!.position)}`, v!.position.clone()); const door = v!.mount('driver').getWorldPosition(new Vector3()), d = this.door;
+    this.task(`board ${this.name(v, v!.position)}`, v!.position.clone(), v);
+    if (isBoat(v)) { // over its rail first, to where its wheel is; then he looks at it, or over the bow if he stands right at it
+      const helm = v.helm; if (!v.holds(p.position) || Math.hypot(helm.x - p.position.x, helm.z - p.position.z) > 0.9) { if (!this.walkTo({ position: helm, object: v.object } as unknown as Target, { near: 0.8 })) return false; } this.v.vector('move', 0, 0);
+      const seat = v.mount('driver'), wheel = seat.getWorldPosition(new Vector3()), at = Math.hypot(wheel.x - p.position.x, wheel.z - p.position.z) > 0.45 ? wheel : helm.clone().add(new Vector3(0, 1.2, -4).applyQuaternion(v.object.quaternion)); if (this.lookAt(at) && hand && ((p as any).usables.some((u: any) => u.what === seat && (p as any).at(u)) /* her wheel, whatever the game calls that */ || !/door|ashore|aboard|^climb/i.test(hand))) this.tap(); return false;
+    }
+    const door = v!.mount('driver').getWorldPosition(new Vector3()), d = this.door;
     if (d.v !== v || g.time - d.at > 1 || g.time < d.at) { d.v = v; d.at = g.time; d.side = (p as any).exit?.(v) ?? null; }
     // Where one would step out of it, there one gets in as well: free ground beside the door.
     if (Math.hypot(door.x - p.position.x, door.z - p.position.z) > 2.2 && !this.walkTo(d.side ?? door, { near: 0.6 })) return false;
@@ -201,6 +227,13 @@ export class Bot implements Pad {
   private driver: { step(car: any, dt: number): void; able?(skill: number): void } | null = null;
   private line: Route | null = null;
   private pace: number | undefined;
+
+  /** At the wheel of a boat: to a place, and there it is brought to a stand. */
+  sailTo(to: Place | Target, o: { knots?: number; near?: number } = {}): boolean {
+    const boat = this.g.player.vehicle as unknown; if (!isBoat(boat)) fail('autopilot.sailTo', 'the player is not at the wheel of a boat', 'board it first: if (!pad.board(boat)) return; or call g.player.drive(boat) in build().');
+    for (const k of ['knots', 'near'] as const) if (o[k] !== undefined && !(o[k]! > 0)) fail('autopilot.sailTo', `"${k}" is ${o[k]}`, `write pad.sailTo([40, -90], { ${k}: 7 }).`); const goal = this.where(to); this.task(`sailTo ${this.name(to, goal)}`, null, to);
+    const { there, controls: c } = (boat as Afloat).pilots(goal, o, 1 / 60); this.v.set('steer', c.steer); this.v.set('throttle', c.throttle); this.v.set('brake', c.brake); return there;
+  }
 
   land(strip: Route | { readonly route: Route }, o: { like?: 'beginner' } = {}): boolean {
     const plane = this.g.player.vehicle, route = ((strip as Route)?.at ? strip : (strip as { route: Route })?.route) as Route;

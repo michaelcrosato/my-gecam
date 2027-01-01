@@ -4,7 +4,7 @@ import type { Gpu } from '../gpu/gpu.ts';
 import type { RayTarget } from '../render/sync.ts';
 import { blocks } from '../render/materials.ts';
 import { type BuiltMesh, type Bvh2, type Opaque, type RayTriangles, type Top, treeCore, trees, TriFlag } from './bvh/core.ts';
-import { takeRays } from './bvh/shapes.ts';
+import { Bending, reaches, takeRays } from './bvh/shapes.ts';
 import { MOVING, PIECES, REC, STACK, THINGS } from './trace.ts';
 
 const STILL = THINGS - MOVING, INNER = 0x80000000, EMPTY = 0xffffffff;
@@ -14,15 +14,17 @@ const LOOK = 8000;
 const GO = 1024, SPELL = 1.2;
 /** Pictures for which something has to stand still before it goes from the quick tree into the lasting one; and how much of that makes it worth building one: triangles, or things. */
 const CALM = 30, MUCH = 1500, MANY = 16;
+/** It is built anew as well once more than one in so many of its pieces have been cut out: a world begins with everything in it, and then half of it drives off. */
+const HOLLOW = 4;
 /** So many new things in one picture are a new place: they are not worked off beside the game. */
 const CROWD = 1500;
 /** From so many numbers on, shapes that nothing has any more give theirs back. */
 const ENOUGH = THINGS / 2;
 
-/** How each material of a shape stops traced light, for its triangles: TriFlag bits, and the share it stops. */
-export function flagsOf(materials: readonly Material[]): Uint32Array {
+/** How each material of a shape stops traced light, for its triangles: TriFlag bits, and the share it stops. Null: what has it is not drawn. */
+export function flagsOf(materials: readonly (Material | null)[]): Uint32Array {
   const flags = new Uint32Array(Math.max(1, materials.length));
-  materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (m.userData.shy ? TriFlag.Shy : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
+  materials.forEach((m, i) => { if (!m) { flags[i] = TriFlag.Unseen; return; } const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (m.userData.shy ? TriFlag.Shy : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
   return flags;
 }
 
@@ -34,6 +36,10 @@ interface Shape {
   waits: BuiltMesh | null; kept: boolean;
   /** So far from its own middle it lies on the card, and which thing is there by it alone, or -1: see `RayWorld`. `was`: that thing has gone, and nothing has the shape now; its number is held for it. */
   by: readonly [number, number, number]; own: number; was: number;
+  /** Its corners move, and its tree goes along. */
+  flex: Bending | null;
+  /** Nobody will ask for it again: whoever it belongs to looks different by now. */
+  old: boolean;
 }
 
 /**
@@ -58,6 +64,7 @@ export class RayWorld implements RayTarget {
   private gpu: Gpu;
   private meshes: Shape[] = [];
   private holes: Room[] = [];
+  used(id: number): boolean { return this.meshes[id].uses > 0; }
   has(id: number): boolean { const m = this.meshes[id]; return !!m && (!!m.room || m.root === EMPTY); }
   /** Whether there is memory for what was made of the library's shapes, so that the next world finds it. No answer depends on it. */
   keeps = true;
@@ -65,7 +72,7 @@ export class RayWorld implements RayTarget {
   private nodeAt = 1 + PIECES + MOVING;
   private triAt = 0;
 
-  // Every thing by its number: is it there, has it moved since pictures are taken, its shape, its matrix, its rows in the material table and tint.
+  // Every thing by its number: is it there, does it move (1) or has it moved and rests again (2), its shape, its matrix, its rows in the material table and tint.
   private n = 0;
   private free: number[] = [];
   private live = new Uint8Array(1024);
@@ -122,24 +129,45 @@ export class RayWorld implements RayTarget {
   }
 
   mesh(t: RayTriangles, materials: Material[]): number { const id = this.lodge(trees.buildMesh(t, flagsOf(materials)), false); this.land(this.meshes[id], -1); return id; }
-  /** The same for a shape as three.js has it: its tree may be there already. It goes to the card with the first thing that has it. */
-  shape(g: BufferGeometry, materials: Material[]): number { return this.lodge(takeRays(g, flagsOf(materials), this.keeps), this.keeps && !!g.userData.keep); }
+  /** The same for a shape as three.js has it: its tree may be there already. It goes to the card with the first thing that has it. `was`: the number it had before it changed, for which nobody will ask again. Whose corners move once will do so again: from then on it can `bend`. */
+  shape(g: BufferGeometry, materials: readonly (Material | null)[], was = -1): number {
+    const flags = flagsOf(materials), size = this.meshes[was]?.flex?.size; if (was >= 0) this.retire(was); if (was < 0 || !Bending.can(g)) { const b = takeRays(g, flags, this.keeps), P = g.attributes.position as any; if (was >= 0 || (P.version ?? P.data?.version) /* moved before anybody saw it: a bent copy of a shape has the ball of that */) reaches(g, b.bounds); return this.lodge(b, this.keeps && !!g.userData.keep); }
+    const flex = new Bending(g, flags, size), id = this.lodge(flex.built, false); if (id !== this.none) this.meshes[id].flex = flex; return id;
+  }
+  /** Nobody will ask for this shape again. Its room is free as soon as the last thing that has it lets go: a trail that grows is another shape in every picture, and would fill the card. */
+  retire(id: number): void { const m = this.meshes[id]; if (m.root === EMPTY || m === GONE) return; if (m.uses) m.old = true; else this.forget(id); }
+  /** The corners of a shape have moved: what lies on the card goes along, in its place. False if that cannot be, then it is a new shape. Everything that has it is told of by `bent`. */
+  bend(id: number, g: BufferGeometry): boolean {
+    const { flex, room, waits, by, old } = this.meshes[id]; if (!flex || !room || waits || old /* there is another one of it: whoever still has this one takes that */ || !flex.follow(g, room.at, room.first, by)) return false; const { nodes, nodeCount, tris, attrs } = flex.built, { queue } = this;
+    if (nodeCount) queue.writeBuffer(this.nodes, room.at * 64, nodes as Uint32Array<ArrayBuffer>, 0, nodeCount * 16); queue.writeBuffer(this.tris, room.first * 48, tris as Float32Array<ArrayBuffer>); if (flex.looks) queue.writeBuffer(this.attrs, room.first * 24, attrs as Uint32Array<ArrayBuffer>); return true;
+  }
+  /** This thing has a shape that has just bent. The lasting tree knows only where that was. */
+  bent(i: number): void { if (this.meshes[this.meshOf[i]].root !== EMPTY) this.stirs(i); }
 
+  /** What all shapes have of which nothing is drawn. */
+  private none = -1;
   /** Finds it a place on the card. */
   private lodge(b: BuiltMesh, kept: boolean): number {
-    const e: Shape = { root: EMPTY, depth: b.depth, bounds: b.bounds, opaque: b.opaque, top: b.top, uses: 0, idle: 0, room: null, waits: null, kept, by: ZERO, own: -1, was: -1 }; this.meshes.push(e); if (!b.triCount) return this.meshes.length - 1;
+    if (!b.triCount && this.none >= 0) return this.none;
+    const e: Shape = { root: EMPTY, depth: b.depth, bounds: b.bounds, opaque: b.opaque, top: b.top, uses: 0, idle: 0, room: null, waits: null, kept, by: ZERO, own: -1, was: -1, flex: null, old: false }; this.meshes.push(e); if (!b.triCount) return (this.none = this.meshes.length - 1);
     const n = Math.max(1, b.nodeCount), fits = (h: Room): boolean => h.nodes >= n && h.tris >= b.triCount; let fit = this.holes.findIndex(fits);
     // Then what is left of the buffers; then the smallest room of a shape that nothing has had for a while; and only then larger buffers.
     if (fit < 0 && ((this.nodeAt + n) * 64 > this.nodes.size || (this.triAt + b.triCount) * 48 > this.tris.size || (this.triAt + b.triCount) * 24 > this.attrs.size)) {
       let best = -1, least = Infinity; for (const id of this.unused) { const { room: h, idle } = this.meshes[id]; if (h && h.tris < least && this.commits - idle > 30 && fits(h)) { least = h.tris; best = id; } } if (best >= 0) { this.forget(best); fit = this.holes.length - 1; }
     }
-    const room = fit < 0 ? { at: this.nodeAt, nodes: n, first: this.triAt, tris: b.triCount } : this.holes.splice(fit, 1)[0]!;
+    const room = fit < 0 ? { at: this.nodeAt, nodes: n, first: this.triAt, tris: b.triCount } : this.takes(fit, n, b.triCount);
     if (fit < 0) { this.nodeAt += n; this.triAt += b.triCount; this.nodes = this.grow(this.nodes, this.nodeAt * 64); this.tris = this.grow(this.tris, this.triAt * 48); this.attrs = this.grow(this.attrs, this.triAt * 24); }
     e.room = room; e.waits = b; e.root = linked(b.root, room); this.stats.triangles = this.triAt; return this.meshes.length - 1;
   }
 
-  /** Nothing has had this shape for a while, and its room is wanted. */
-  private forget(id: number): void { const m = this.meshes[id]; this.unused.delete(id); if (m.was >= 0) this.free.push(m.was); if (m.room) this.holes.push(m.room); this.meshes[id] = GONE; }
+  /** Nothing has had this shape for a while, and its room is wanted; or nothing ever will again. */
+  private forget(id: number): void { const m = this.meshes[id]; this.unused.delete(id); if (m.was >= 0) this.free.push(m.was); if (m.room) this.gives(m.room); this.meshes[id] = GONE; }
+  /** Free rooms that lie side by side are one, and it is the last in the list. */
+  private gives({ at, nodes, first, tris }: Room): void {
+    const { holes } = this; for (let k = holes.length; k--; ) { const h = holes[k]!, before = h.at + h.nodes === at && h.first + h.tris === first; if (!before && !(at + nodes === h.at && first + tris === h.first)) continue; if (before) { at = h.at; first = h.first; } nodes += h.nodes; tris += h.tris; holes.splice(k, 1); } holes.push({ at, nodes, first, tris });
+  }
+  /** As much of a free room as is wanted. The rest stays free. */
+  private takes(k: number, nodes: number, tris: number): Room { const { holes } = this, h = holes[k]!; if (h.nodes === nodes || h.tris === tris) { holes.splice(k, 1); return h; } holes[k] = { at: h.at + nodes, nodes: h.nodes - nodes, first: h.first + tris, tris: h.tris - tris }; return { at: h.at, nodes, first: h.first, tris }; }
 
   /** Sends a shape to the card. If thing `i`, the first that has it, is only moved and not turned, the shape goes to where that stands, and the thing need not be entered. */
   private land(e: Shape, i: number): void {
@@ -185,18 +213,21 @@ export class RayWorld implements RayTarget {
   move(i: number, m: ArrayLike<number>, at: number): void {
     const o = i * 12, M = this.m; let same = true;
     for (let k = 0; k < 12; k++) if (M[o + k] !== Math.fround(m[at + k])) { same = false; M[o + k] = m[at + k]; }
-    if (same) return; this.stamp[i] = ++this.stamps; const e = this.meshes[this.meshOf[i]]; if (e.own === i) e.own = -1; if (e.root === EMPTY) return;
-    if (this.placed[i] && !this.moves[i]) { this.moves[i] = 1; this.stats.still--; this.stats.moving++; }
+    if (same) return; const e = this.meshes[this.meshOf[i]]; if (e.own === i) e.own = -1; if (e.root === EMPTY) this.stamp[i] = ++this.stamps; else this.stirs(i);
+  }
+  /** It is not where it was: out of the lasting tree, into the quick one. */
+  private stirs(i: number): void {
+    this.stamp[i] = ++this.stamps; if (this.placed[i] && this.moves[i] !== 1) { if (this.moves[i]) this.rest--; this.moves[i] = 1; this.stats.still--; this.stats.moving++; }
     if (this.spot[i] < 0) { this.cut(i); this.hurry(i); } else this.since[i] = this.commits;
   }
 
   drop(i: number): void {
-    const e = this.meshes[this.meshOf[i]], last = --e.uses === 0; if (last) { e.idle = this.commits; this.unused.add(this.meshOf[i]); } if (last && e.own === i) e.was = i; else this.free.push(i); if (e.own === i) e.own = -1; this.live[i] = 0; this.stamp[i] = ++this.stamps; if (e.root === EMPTY) return;
-    if (this.moves[i]) this.stats.moving--; else this.stats.still--; if (this.spot[i] < 0) this.cut(i); else this.leave(i);
+    const id = this.meshOf[i], e = this.meshes[id], last = --e.uses === 0, kept = last && !e.old; if (kept) { e.idle = this.commits; this.unused.add(id); } if (kept && e.own === i) e.was = i; else this.free.push(i); if (e.own === i) e.own = -1; this.live[i] = 0; this.stamp[i] = ++this.stamps; if (e.root === EMPTY) return;
+    if (this.moves[i] === 1) this.stats.moving--; else { this.stats.still--; if (this.moves[i]) this.rest--; } if (this.spot[i] < 0) this.cut(i); else this.leave(i); if (last && e.old) this.forget(id);
   }
   /** Takes it out of the lasting tree: where its pieces hung, nothing is any more. */
   private cut(i: number): void {
-    const { lasting: L, cuts } = this, n = this.much[i], f = this.from[i]; this.much[i] = 0; if (n > 64) this.cutAll = true;
+    const { lasting: L, cuts } = this, n = this.much[i], f = this.from[i]; this.much[i] = 0; this.lost += n; if (n > 64) this.cutAll = true;
     for (let p = f; p < f + n; p++) { const slot = L.slots[p]; if (slot === EMPTY) L.root = EMPTY; else { const w = (slot >>> 1) * 16 + 12 + (slot & 1); L.nodes[w] = EMPTY; if (!this.cutAll) cuts.push(w); } }
   }
 
@@ -205,17 +236,21 @@ export class RayWorld implements RayTarget {
     this.live = g(this.live); this.moves = g(this.moves); this.placed = g(this.placed); this.meshOf = g(this.meshOf); this.m = g(this.m); this.rows = g(this.rows); this.spot = g(this.spot); this.since = g(this.since); this.from = g(this.from); this.much = g(this.much); this.stamp = g(this.stamp); this.told = g(this.told);
   }
 
+  /** Pieces that have been cut out of the lasting tree since it was built. The branches on which they hung are still there, and every ray looks into them for nothing: with nearly all of it gone it had half as much to do again as in a new tree. */
+  private lost = 0;
+  /** How many have moved and stand still again. They count as still, but not for what may stand there from the start. */
+  private rest = 0;
   private commits = 0;
   private unused = new Set<number>();
   /** Call once per picture, after everything has moved. */
   commit(): void {
     this.commits++; this.now = null;
-    const t0 = performance.now(), { stats, queue } = this; if (stats.still > STILL || stats.moving > MOVING || this.n > THINGS) fail('world', `${stats.still} still and ${stats.moving} moving objects`, `keep below ${STILL} still and ${MOVING} moving ones: merge small static meshes, or set object.userData.rays = false on tiny things.`);
+    const t0 = performance.now(), { stats, queue } = this; if (stats.still - this.rest > STILL || stats.moving > MOVING || this.n > THINGS) fail('world', `${stats.still} still and ${stats.moving} moving objects`, `keep below ${STILL} still and ${MOVING} moving ones: merge small static meshes, or set object.userData.rays = false on tiny things.`);
     const came = this.fresh.length; for (const i of this.fresh) this.placed[i] = 1; this.fresh.length = 0;
     // The first picture, or a whole new place, or more than the quick tree has room for: then at once, and whatever moves is cut out again soon enough.
     if (!this.stood || came > CROWD || this.quick.length > MOVING) { this.stood = true; this.work = null; for (const _ of this.settle(0)) void _; }
     else {
-      if (!this.work && this.commits - this.looked >= 15) { this.looked = this.commits; let triangles = 0, things = 0; for (const i of this.quick) if (this.commits - this.since[i] >= CALM) { things++; triangles += this.meshes[this.meshOf[i]].room?.tris ?? 0; } if (triangles >= MUCH || things >= MANY) this.work = this.settle(CALM); }
+      if (!this.work && this.commits - this.looked >= 15) { this.looked = this.commits; let triangles = 0, things = 0; for (const i of this.quick) if (this.commits - this.since[i] >= CALM) { things++; triangles += this.meshes[this.meshOf[i]].room?.tris ?? 0; } if (triangles >= MUCH || things >= MANY || this.lost * HOLLOW > this.lasting.slots.length) this.work = this.settle(CALM); }
       while (this.work && performance.now() - t0 < SPELL) if (this.work.next().done) this.work = null;
     }
     const L = this.lasting; if (this.cutAll) queue.writeBuffer(this.nodes, 64, L.nodes as Uint32Array<ArrayBuffer>, 0, L.count * 16); else for (const w of this.cuts) queue.writeBuffer(this.nodes, 64 + w * 4, L.nodes as Uint32Array<ArrayBuffer>, w, 1); this.cuts.length = 0; this.cutAll = false;
@@ -256,14 +291,16 @@ export class RayWorld implements RayTarget {
     return { root: t.root, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]), depth: deep };
   }
 
+  /** Nothing stands still any more. */
+  private bare(): void { Object.assign(this.lasting, { count: 0, root: EMPTY, depth: 0, things: [], slots: new Uint32Array(0) }); this.lost = 0; }
   /** Builds the lasting tree anew, over what is in it and whatever has stood still for so many pictures. Stops between two parts of the work. */
   private *settle(rest: number): Generator<void, void, void> {
     const { meshes, meshOf, commits } = this, who = this.lasting.things.filter((i) => this.live[i] && this.much[i]); for (const i of this.quick) if (commits - this.since[i] >= rest) who.push(i);
-    const N = who.length, stamps = Uint32Array.from(who, (i) => this.stamp[i]), most = Math.min(PIECES, Math.max(LOOK, N * 2)); if (!N) { Object.assign(this.lasting, { count: 0, root: EMPTY, depth: 0, things: [] }); return; }
+    const N = who.length, stamps = Uint32Array.from(who, (i) => this.stamp[i]), most = Math.min(PIECES, Math.max(LOOK, N * 2)); if (!N) { return this.bare(); }
     // How large a node has to be to be opened: counted by its size in steps of a fifth, as they stand in the upper bits of a number.
     const sizes = new Float32Array(N), bins = new Uint32Array(1024), f1 = new Float32Array(1), u1 = new Uint32Array(f1.buffer), M = this.m;
     for (let k = 0; k < N; k++) {
-      const i = who[k], t = meshes[meshOf[i]].top, o = i * 12; if (!t) continue; sizes[k] = Math.max(M[o] ** 2 + M[o + 4] ** 2 + M[o + 8] ** 2, M[o + 1] ** 2 + M[o + 5] ** 2 + M[o + 9] ** 2, M[o + 2] ** 2 + M[o + 6] ** 2 + M[o + 10] ** 2);
+      const i = who[k], { top: t, flex, by } = meshes[meshOf[i]], o = i * 12; if (!t) continue; if (flex?.stale) { trees.measure(flex.built, by); flex.stale = false; } sizes[k] = Math.max(M[o] ** 2 + M[o + 4] ** 2 + M[o + 8] ** 2, M[o + 1] ** 2 + M[o + 5] ** 2 + M[o + 9] ** 2, M[o + 2] ** 2 + M[o + 6] ** 2 + M[o + 10] ** 2);
       for (let j = 0, s = sizes[k]; j < t.count; j++) { f1[0] = t.area[j] * s; bins[u1[0] >>> 21]++; }
     }
     let bin = 1024, sum = N; while (bin > 0 && sum + bins[bin - 1] <= most) sum += bins[--bin]; u1[0] = (bin << 21) >>> 0; const least = f1[0], limit = bin >= 1020 ? Infinity : least; yield;
@@ -274,7 +311,7 @@ export class RayWorld implements RayTarget {
       if (!n) { whose[P] = i; link[P] = e.root; below[P] = e.depth; this.reach(i, b[0], b[1], b[2], b[3], b[4], b[5], box, P * 6); P++; }
       for (let j = 0; j < n * 2; j++) { const on = t!.next[j]; if (on >= 0 && on < n) continue; const B = t!.box, q = j * 6; whose[P] = i; link[P] = linked(t!.link[j], e.room!); below[P] = t!.below[j]; this.reach(i, B[q], B[q + 1], B[q + 2], B[q + 3], B[q + 4], B[q + 5], box, P * 6); P++; }
     }
-    from[N] = P; if (!P) { Object.assign(this.lasting, { count: 0, root: EMPTY, depth: 0, things: [] }); return; } yield;
+    from[N] = P; if (!P) { return this.bare(); } yield;
     // First roughly, then heap by heap. Things that lie where they are go on from here in their own nodes; for the others stands an entry: which one, and with which node to begin.
     const rough = calm.buildBvh2(box, P, { stop: GO }), nodes = new Uint32Array(Math.max(1, P) * 16), F = new Float32Array(nodes.buffer), slots = new Uint32Array(P), pieces = new Uint32Array(P * 2), roots = new Map<number, number>(), levels = new Map<number, number>(); let at = 0, entries = 0, deep = 0; yield;
     for (let q = 0; q < rough.nodeCount; q++) {
@@ -286,9 +323,9 @@ export class RayWorld implements RayTarget {
     }
     const over = calm.plant(rough, nodes, F, at, 1, (first, n, depth, slot) => { deep = Math.max(deep, depth + levels.get(first)!); if (n === 1 && slot >= 0) slots[rough.order[first]] = slot; return roots.get(first)!; }), f = rough.f32; at += over.nodes; yield;
     // It takes the place of the last one. Whatever has gone or moved meanwhile is cut out of it again.
-    const L = this.lasting, { queue } = this; for (const i of L.things) this.much[i] = 0; L.nodes = nodes; L.box = F; L.count = at; L.root = over.root; L.bounds = new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]); L.slots = slots; L.depth = deep; L.things = who; this.cuts.length = 0; this.cutAll = false;
+    const L = this.lasting, { queue } = this; for (const i of L.things) this.much[i] = 0; L.nodes = nodes; L.box = F; L.count = at; L.root = over.root; L.bounds = new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]); L.slots = slots; L.depth = deep; L.things = who; this.lost = 0; this.cuts.length = 0; this.cutAll = false;
     let lo = Infinity, hi = -1; for (let k = 0; k < N; k++) {
-      const i = who[k]; this.from[i] = from[k]; this.much[i] = from[k + 1] - from[k]; if (!this.live[i] || this.stamp[i] !== stamps[k]) { this.cut(i); continue; } if (this.spot[i] >= 0) this.leave(i); this.told[i] = this.stamp[i]; this.record(i, this.rec, this.recU, i * REC * 4); lo = Math.min(lo, i); hi = Math.max(hi, i);
+      const i = who[k]; this.from[i] = from[k]; this.much[i] = from[k + 1] - from[k]; if (!this.live[i] || this.stamp[i] !== stamps[k]) { this.cut(i); continue; } if (this.spot[i] >= 0) this.leave(i); if (this.moves[i] === 1) { this.moves[i] = 2; this.rest++; this.stats.moving--; this.stats.still++; } this.told[i] = this.stamp[i]; this.record(i, this.rec, this.recU, i * REC * 4); lo = Math.min(lo, i); hi = Math.max(hi, i);
     }
     if (hi >= 0) queue.writeBuffer(this.inst, lo * REC * 16, this.rec, lo * REC * 4, (hi - lo + 1) * REC * 4); if (entries) queue.writeBuffer(this.inst, (THINGS + MOVING) * REC * 16, pieces, 0, entries * 2); if (at) queue.writeBuffer(this.nodes, 64, nodes, 0, at * 16); this.cuts.length = 0; this.cutAll = false;
   }
@@ -298,7 +335,7 @@ export class RayWorld implements RayTarget {
   private now: Sight | null = null;
   /** Keeps what is there now, for `Sight`. `owners`: whose each thing is; without them nobody is asked whether he still stands there. */
   freeze(owners?: Map<number, Object3D>, root?: Object3D, but?: Sight): Sight {
-    const list: number[] = []; for (let i = 0; i < this.n; i++) if (this.live[i] && this.meshes[this.meshOf[i]].opaque) { const o = owners?.get(i); if (!owners || (o && !but?.knows(o))) list.push(i); }
+    const list: number[] = []; for (let i = 0; i < this.n; i++) if (this.live[i] && this.meshes[this.meshOf[i]].opaque) { const o = owners?.get(i), m = this.meshes[this.meshOf[i]]; if (owners && (!o || but?.knows(o))) continue; if (o && m.flex?.past) m.opaque = m.flex.shade((o as InstancedMesh).geometry); /* as if no picture had been taken since its corners moved for the first time */ list.push(i); }
     if (!list.length) return new Sight([], root ?? null, but); const n = list.length, box = new Float32Array(n * 6); list.forEach((i, k) => { const b = this.meshes[this.meshOf[i]].bounds; this.reach(i, b[0], b[1], b[2], b[3], b[4], b[5], box, k * 6); });
     const e = trees.encodeBvh2(trees.buildBvh2(box, n), 1), rec = new Float32Array(n * 12), of: Seen['of'] = []; for (let k = 0; k < n; k++) { const i = list[e.order[k]]; into(this.m, i * 12, rec, k * 12); of.push({ opaque: this.meshes[this.meshOf[i]].opaque!, o: owners?.get(i) ?? null }); }
     return new Sight([{ root: e.root, tree: { nodes: e.nodes, box: new Float32Array(e.nodes.buffer, e.nodes.byteOffset, e.nodes.length) }, rec, of }], root ?? null, but);
@@ -313,7 +350,7 @@ export class RayWorld implements RayTarget {
 /** Trees that are built between two pictures: they must not share working memory with those that are built for each. */
 const calm = treeCore(), ZERO: readonly [number, number, number] = [0, 0, 0];
 /** What stands where a shape was that has made room. */
-const GONE: Shape = Object.freeze({ root: 0, depth: 0, bounds: new Float32Array(6), opaque: null, top: null, uses: 0, idle: 0, room: null, waits: null, kept: false, by: ZERO, own: -1, was: -1 });
+const GONE: Shape = Object.freeze({ root: 0, depth: 0, bounds: new Float32Array(6), opaque: null, top: null, uses: 0, idle: 0, room: null, waits: null, kept: false, by: ZERO, own: -1, was: -1, flex: null, old: true });
 /** Measures all nodes of a tree, from the leaves up, round boxes that have moved. Gives half the surface of all of them together: what a ray has to do with a tree grows with that. */
 function measured({ f32: f, u32: u, nodeCount, order }: Bvh2, box: Float32Array): number {
   let sum = 0; for (let o = (nodeCount - 1) * 8; o >= 0; o -= 8) { // the two sides of a node always lie behind it

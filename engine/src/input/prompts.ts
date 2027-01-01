@@ -5,7 +5,7 @@ import { glyph } from './glyphs.ts';
 import type { PadStyle } from './glyphs.ts';
 import { pressKind } from './actions.ts';
 import type { Action, ButtonDef, VectorDef } from './actions.ts';
-import type { AnyName, Input } from './input.ts';
+import { type AnyName, type Input, turned } from './input.ts';
 
 export function padStyle(input: Input<any>): PadStyle { const g = input.settings.glyphs; return g === 'auto' ? (input.pad?.brand ?? 'playstation') : g; }
 
@@ -13,7 +13,8 @@ export function padStyle(input: Input<any>): PadStyle { const g = input.settings
 const WAYS: Record<string, readonly [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1], forward: [0, 1], back: [0, -1] };
 /** Which way of an action `{throttle+}` or `{stick.back}` means, in the action's own numbers: x right, y forward or up; an axis has its two ends in x. Explains what cannot be meant. */
 export function wayOf(input: Input<any>, id: string, way: string, where: string): { a: Action; x: number; y: number } {
-  const a = input.need(id, null, where), at = `${where}: {${id}${way}} names one way of "${id}"`, word = way.replace('.', '');
+  let a = input.need(id, null, where); const at = `${where}: {${id}${way}} names one way of "${id}"`, word = way.replace('.', '');
+  if (a.type === 'button' && input.kindsOf(id).some((k) => k !== 'button')) a = input.need(id, ['axis', 'vector', 'look'], where); // the zoom of a camera in the hand is a lever and that of an aircraft a button: what was said on foot still stands when he has got in
   if (a.type === 'button') throw new InputError(`${at}, and that is a button.`, `Write {${id}}.`);
   const w = WAYS[word];
   if (a.type === 'axis') {
@@ -31,10 +32,16 @@ function controlOf(input: Input<any>, { a, x, y }: { a: Action; x: number; y: nu
   if (input.device === 'pad') {
     if (a.type === 'axis') return b.padSide ? (x > 0 ? b.padSide.plus : b.padSide.minus)[0] ?? '' : !b.padAxis?.includes('.') ? b.padAxis ?? '' : b.padAxis.endsWith('.x') ? b.padAxis.replace('.x', x > 0 ? '.right' : '.left') : b.padAxis.replace('.y', x > 0 ? '.up' : '.down');
     const v = b.padVectors[0]; if (!v) return '';
-    return v === 'dpad' ? name(y) : `${v}.${name(a.type === 'look' ? y * flip : (a.def as VectorDef).pull ? -y * flip : y)}`;
+    return v === 'dpad' ? name(y) : `${v}.${name(!turned(a) ? y : (a.def as VectorDef).pull ? -y * flip : y * flip)}`;
   }
   if (a.type === 'axis') return (x > 0 ? b.keySide?.plus : b.keySide?.minus)?.[0] ?? '';
   return b.mouse === 'look' || (b.mouse && !b.keyQuad) ? `mouse movement.${name(y * flip)}` : b.keyQuad?.[name(a.type === 'look' ? y * flip : y) as 'up'][0] ?? '';
+}
+/** The same on the glass, as a picture of glyphs.ts: where the thumb goes, or which end of the rocker. '' for a lever with one end. */
+export function onGlass(input: Input<any>, id: string, way: string, where: string): string {
+  const { a, x, y } = wayOf(input, id, way, where), { padAxis, padSide, keySide } = a.bind, { upright, lying } = input.levers;
+  if (a.type !== 'axis' || a.name === lying || (a.name !== upright && padAxis?.endsWith('.x'))) return x ? (x > 0 ? 'swipeRight' : 'swipeLeft') : (turned(a) && input.settings.invertY ? -y : y) > 0 ? 'swipeUp' : 'swipeDown';
+  return !padAxis?.includes('.') && !padSide?.minus.length && !keySide?.minus.length ? '' : a.name === 'zoom' ? (x > 0 ? 'rockerT' : 'rockerW') : x > 0 ? 'rocker+' : 'rocker-';
 }
 /** One control as it has to be shown: its name, whose signs the pad has, and what stands on the key. */
 export interface Control { control: string; style: PadStyle; label?: string }

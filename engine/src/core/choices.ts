@@ -34,22 +34,26 @@ export function checkChoices(choices: unknown): void {
  * to follow and decides nothing (`always`) is his own there as well. A round knows nothing from another day, for 52in1 gives it an empty store: what he wants he sets in the round itself, and it counts at once.
  */
 export class Choices {
-  private spec: Pick<GameSpec<any>, 'choices'>; private kept: Kept;
-  /** What was chosen, where it is not the usual. */
-  private values = bare<string>();
+  private spec: Pick<GameSpec<any>, 'choices'>; private kept: Pick<Kept, 'read' | 'write'>;
+  /** What was chosen, where it is not the usual; and what lies there that this build of the game does not know: it is another one's, and stays. */
+  private values = bare<string>(); private odd = bare<unknown>(); private had = '';
   /** What the run that is on goes by, and whether a player's choice counts in it. */
   private fixed = bare<string>(); private open = false; private title = false; private round = false;
 
-  constructor(spec: Pick<GameSpec<any>, 'choices'>, kept: Kept) {
-    this.spec = spec; this.kept = kept; const { values } = kept.read().value; if (!isFields(values)) return;
-    for (const [id, v] of Object.entries(values)) if (typeof v === 'string' && Object.hasOwn(this.all, id) && Object.hasOwn(this.all[id]![1], v) && v !== this.all[id]![2]) this.values[id] = v; // an answer there is no more counts for nothing
+  constructor(spec: Pick<GameSpec<any>, 'choices'>, kept: Pick<Kept, 'read' | 'write'>) {
+    this.spec = spec; this.kept = kept; this.reads();
+  }
+  /** From what is kept, for another page of this game may have changed it since. What was given from outside and is kept nowhere (`from`) stays as long as nobody has. */
+  private reads(): void {
+    const { values } = this.kept.read().value, text = JSON.stringify(values); if (!isFields(values) || text === this.had) return; this.had = text; this.values = bare(); this.odd = bare();
+    for (const [id, v] of Object.entries(values)) if (!Object.hasOwn(this.all, id)) this.odd[id] = v; else if (typeof v === 'string' && Object.hasOwn(this.all[id]![1], v) && v !== this.all[id]![2]) this.values[id] = v; // an answer there is no more counts for nothing
   }
   private get all(): Readonly<Record<string, Choice>> { return this.spec.choices ?? {}; }
   private chosen(id: string): string { return this.values[id] ?? this.all[id]![2]; }
 
   /** Before `build`: this is what the run goes by. */
   begin(run: { demo: boolean; round: unknown; challenge: unknown; choices: Readonly<Record<string, string>> }): void {
-    this.open = !run.demo && !run.round && run.challenge === null; this.title = run.demo; this.round = !!run.round; this.fixed = bare(Object.fromEntries(Object.entries(this.all).map(([id, c]) => [id, this.counts(c) ? this.chosen(id) : c[2]]))); run.choices = this.now;
+    this.reads(); this.open = !run.demo && !run.round && run.challenge === null; this.title = run.demo; this.round = !!run.round; this.fixed = bare(Object.fromEntries(Object.entries(this.all).map(([id, c]) => [id, this.counts(c) ? this.chosen(id) : c[2]]))); run.choices = this.now;
   }
   /** Does it count in this run what a player has chosen there? */
   private counts(c: Choice): boolean { return this.open || (!this.title && !!c[3]?.always); }
@@ -76,11 +80,11 @@ export class Choices {
   /** The rows of the page "This game"; in a round only those that count there. */
   get shown(): Row[] { return this.rows.filter((x) => !this.round || x.always); }
   /** All there is to choose. */
-  get rows(): Row[] { return Object.entries(this.all).map(([id, [label, answers, usual, more]]) => ({ id, label, options: Object.entries(answers).map(([value, label]) => ({ value, label })), value: this.chosen(id), usual, live: this.atOnce(this.all[id]!), always: !!more?.always, ...(more?.hint ? { hint: more.hint } : {}), later: !this.atOnce(this.all[id]!) && this.counts(this.all[id]!) && this.chosen(id) !== this.fixed[id] })); }
-  set(id: string, answer: string): void { if (!Object.hasOwn(this.all, id) || !Object.hasOwn(this.all[id]![1], answer)) this.from({ [id]: answer }); if (answer === this.all[id]![2]) delete this.values[id]; else this.values[id] = answer; this.keep(); }
+  get rows(): Row[] { this.reads(); return Object.entries(this.all).map(([id, [label, answers, usual, more]]) => ({ id, label, options: Object.entries(answers).map(([value, label]) => ({ value, label })), value: this.chosen(id), usual, live: this.atOnce(this.all[id]!), always: !!more?.always, ...(more?.hint ? { hint: more.hint } : {}), later: !this.atOnce(this.all[id]!) && this.counts(this.all[id]!) && this.chosen(id) !== this.fixed[id] })); }
+  set(id: string, answer: string): void { this.reads(); if (!Object.hasOwn(this.all, id) || !Object.hasOwn(this.all[id]![1], answer)) this.from({ [id]: answer }); if (answer === this.all[id]![2]) delete this.values[id]; else this.values[id] = answer; this.keep(); }
   /** The usual answers again, wherever he sees one. */
   back(): void { for (const { id } of this.shown) delete this.values[id]; this.keep(); }
-  private keep(): void { this.kept.write({ values: this.values }); }
+  private keep(): void { this.kept.write({ values: { ...this.odd, ...this.values } }); this.had = ''; }
   /** From outside: `--choose suspects=hard`. */
   from(values: Readonly<Record<string, string>>): void {
     const known = Object.keys(this.all); for (const [id, answer] of Object.entries(values)) {

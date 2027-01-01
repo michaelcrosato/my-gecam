@@ -48,7 +48,7 @@ export const PLAYS = ['co-op', 'versus', 'other'];
 export const MOST = Object.freeze({ online: 4, local: 8 });
 export const LIMITS = Object.freeze({
   name: 40, tagline: 60, description: 200, controls: 160, source: 60, series: 60, model: 40, harness: 40,
-  sessionGoal: 60, sessionHowto: 80, icon: 32 * 1024, charset: 1024,
+  sessionGoal: 60, sessionHowto: 80, saves: 300, saveNames: 16, icon: 32 * 1024, charset: 1024,
   // A whole game, in one file or a folder: a bigger one waits for the owner's approval (the hub's import,
   // scripts/lib/intake.mjs tooBig). GitHub, where the wall's games are kept, refuses any one file over it.
   game: 100 * MiB, folderFiles: 100,
@@ -61,7 +61,7 @@ export const STRIP = Object.freeze({
 });
 
 /** The hub:* tags a game may carry: this page's, then the session protocol's. checkPage flags any other; scan.mjs reads only these and the four the README adds (hub:collection, hub:engine, hub:goal, hub:howto). */
-export const CATALOGUE_TAGS = ['hub:catalogue', 'hub:type', 'hub:genre', 'hub:tags', 'hub:controls', 'hub:model', 'hub:effort', 'hub:harness', 'hub:session', 'hub:source', 'hub:series', 'hub:players', 'hub:multiplayer', 'hub:webgpu', 'hub:vr', 'hub:play-start', 'hub:dualsense', 'hub:name', 'hub:tagline'];
+export const CATALOGUE_TAGS = ['hub:catalogue', 'hub:type', 'hub:genre', 'hub:tags', 'hub:controls', 'hub:model', 'hub:effort', 'hub:harness', 'hub:session', 'hub:source', 'hub:series', 'hub:players', 'hub:multiplayer', 'hub:saves', 'hub:webgpu', 'hub:vr', 'hub:play-start', 'hub:dualsense', 'hub:name', 'hub:tagline'];
 export const SESSION_TAGS = ['hub:session-players', 'hub:session-mode', 'hub:session-goal', 'hub:session-howto', 'hub:session-minutes', 'hub:moment', 'hub:short', 'hub:medium', 'hub:long'];
 /** The card's text for one online mode of several: hub:session-goal-versus. WORD is the mode's own, or a shared world's play. */
 export const MODE_TEXT = /^hub:session-(goal|howto|minutes)-(parallel|ghost|moments|co-op|versus|other)$/;
@@ -774,6 +774,28 @@ export function checkPage(html, { folder = null, parse = true, where = 'the page
     if (!folder) check(/\bAIHubSettings\b/.test(html), () => warning('hub:dualsense names extras, but the page never reads window.AIHubSettings, which hands them to it'));
   }
   check(!/\bnavigator\s*\.\s*hid\b/.test(html), () => warning("the page opens a controller itself (navigator.hid): in the hub it cannot, and a DualSense's extras come through window.AIHubSettings"));
+
+  // The player's progress (AI Hub Saves v1): the localStorage keys it is under, each whole or ending in *, all the game's own.
+  const bodies = page.scripts.slice(client ? 1 : 0).map((s) => html.slice(s.bodyStart, s.bodyEnd));
+  if (tags.has('hub:saves')) {
+    const text = one('hub:saves');
+    const names = text.split(',').map((x) => x.trim()).filter(Boolean);
+    if (check(names.length, () => error('hub:saves is empty: leave it out for a game that keeps nothing its player would miss'))) {
+      check(text.length <= LIMITS.saves, () => error(`hub:saves is ${text.length} characters: at most ${LIMITS.saves}`));
+      check(names.length <= LIMITS.saveNames, () => error(`hub:saves has ${names.length} names: at most ${LIMITS.saveNames}`));
+      check(new Set(names).size === names.length, () => error('hub:saves names a key twice'));
+      const odd = names.filter((name) => !/^[^\s*]{2,}\*?$/.test(name));
+      check(!odd.length, () => error(`hub:saves has ${list(odd.map(quoted))}: a whole key, or the start of one with a * at its end, and no space in it`));
+      const others = names.filter((name) => /^(?:ai-hub|lang):/.test(name));
+      check(!others.length, () => error(`hub:saves has ${list(others.map(quoted))}: ai-hub: is the hub's own, and lang: the player's language, which stays on the device`));
+      let shared = names[0];
+      while (!names.every((name) => name.startsWith(shared))) shared = shared.slice(0, -1);
+      check(shared.length >= 3, () => warning('hub:saves names keys with no prefix in common: every key of a game starts with one of its own'));
+      // A folder game's code may be in files of its own.
+      const unseen = folder ? [] : names.filter((name) => !bodies.some((body) => body.includes(name.replace(/\*$/, ''))));
+      check(!unseen.length, () => warning(`hub:saves names ${list(unseen.map(quoted))}, which the page's code never writes out: look that the game stores under ${unseen.length === 1 ? 'that key' : 'those keys'}`));
+    }
+  } else check(!bodies.some((body) => /\blocalStorage\s*(?:\?\.|\.)\s*setItem\s*\(/.test(body)), () => warning('the game stores something and has no hub:saves: name the keys that hold the player\'s progress (https://52in1.com/lib/hub/saves.md), or leave it out when it stores the device\'s settings alone'));
 
   // Every way it plays together: hub:multiplayer names each, and the older tags agree with it.
   const multiplayerText = one('hub:multiplayer');

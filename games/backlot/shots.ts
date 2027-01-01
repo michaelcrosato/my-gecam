@@ -29,7 +29,7 @@ export const WISHES: readonly Wish[] = [
   { text: 'Old, and in no hurry', moves: 'walk_old walk_very_old walk_frail walk_stick stand_old walk_slippers' }, { text: 'Rain, or what passes for it', moves: 'open_umbrella walk_umbrella close_umbrella shield_from_rain walk_against_wind take_shelter' },
   { text: 'Somebody makes music', moves: 'drums conduct_orchestra play_piano play_piano_lively pound_piano play_piano_fast play_guitar dance_conduct' }, { text: 'Love at the wrong moment', moves: 'propose blow_kiss offer_seat last_seat clinch' },
   { text: 'A smoke behind the set', moves: 'smoke light_cigarette' }, { text: 'One of us, with a camera', moves: 'film film_news film_tripod take_picture press_photos hold_boom clap_slate megaphone frame_shot' },
-  { text: 'A salute that never ends', moves: 'keep_saluting' }, { text: 'An officer and his paper', moves: 'write_ticket sobriety_test direct_traffic show_id radio' }, { text: 'The opposite of a nap', moves: 'press_ups sit_ups weights jumping_jacks squat_jump punch_bag shadow_box run_on_spot' },
+  { text: 'A salute that never ends', moves: 'keep_saluting' }, { text: 'An officer and his paper', moves: 'write_ticket sobriety_test direct_traffic show_id radio' }, { text: 'Somebody goes overboard', moves: 'jump_in dive_in drown call_from_water climb_aboard' }, { text: 'Somebody seasick', moves: 'stomach_ache dizzy sick' }, { text: 'A swim with all his clothes on', moves: 'swim swim_fast swim_on_back float_on_back tread_water' }, { text: 'The opposite of a nap', moves: 'press_ups sit_ups weights jumping_jacks squat_jump punch_bag shadow_box run_on_spot' },
 ];
 
 /** The list of the day: some of the wishes, each to be found in another corner of the lot if possible. */

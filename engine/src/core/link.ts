@@ -24,6 +24,10 @@ export interface Link {
   game?(run: GameRun): Game;
   /** The camera, the screen or the buttons of a player as the game gets them: what is said to somebody who sits elsewhere is told to his own copy. */
   his?(p: Player, part: 'cam' | 'ui' | 'input'): any;
+  /** Runs the game's show(), which every copy does for itself: nothing of it is told. */
+  unheard?<T>(fn: () => T): T;
+  /** On the copy that decides: how many seconds ago in its world that was which somebody who sits elsewhere had before him when he pressed what the rules hear of now; and where somebody or something was on his screen then. Null: there is no telling, and where it is now has to do. */
+  ago?(p: Player): number; sawAt?(p: Player, what: object): Vector3 | null;
 }
 /** On the copy that decides: this is told to all others. Everywhere else, and alone, it is nothing. */
 export const tells = (g: Game, what: string, ...args: unknown[]): void => { const l = (g as unknown as { link?: Link | null }).link; if (l?.decides) l.tells?.(what, ...args); };

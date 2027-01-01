@@ -145,5 +145,8 @@
   "supermarket_shelf": {"hidden": true},
   "shrub_round": {"mend": {"drop": [{"m": "Duranta_flower_01"}]}},
   "washing_machine": {"mend": {"mats": {"Material": {"rough": 0.4, "metal": 0, "paint": {"gain": [1, 1.1, 1.07]}}}}},
-  "truck_wrecked": {"mend": {"mats": {"phong3SG": {"rough": 0.25, "paint": {"sat": 0.25, "gain": [0.62, 0.66, 0.66]}}}}}
+  "truck_wrecked": {"mend": {"mats": {"phong3SG": {"rough": 0.25, "paint": {"sat": 0.25, "gain": [0.62, 0.66, 0.66]}}}}},
+  "buoy_red": {"split": [{"name": "lens", "y": [1.312, 1.468], "r": [0, 0.0772]}], "lamps": [{"at": [0, 1.385, 0], "kind": "bulb", "lm": 60, "color": "#ff2210", "radius": 0.03}], "surfaces": {"lens": {"thin": 0.9, "lets": 0.85}}},
+  "buoy_green": {"split": [{"name": "lens", "y": [1.312, 1.468], "r": [0, 0.0772]}], "lamps": [{"at": [0, 1.385, 0], "kind": "bulb", "lm": 60, "color": "#20ff70", "radius": 0.03}], "surfaces": {"lens": {"thin": 0.9, "lets": 0.85}}},
+  "ship_lamp": {"split": [{"name": "lens", "y": [0.083, 0.2015], "r": [0, 0.0775]}], "hold": "carry", "lamps": [{"at": [0, 0.142, 0], "kind": "bulb", "lm": 90, "kelvin": 2100, "radius": 0.012, "bare": true}], "surfaces": {"lens": {"thin": 0.8, "lets": 0.8}}}
 }

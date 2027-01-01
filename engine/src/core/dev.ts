@@ -1,8 +1,9 @@
 import type { GameSpec } from '../contract.ts';
-import { fail, nearest } from './errors.ts';
+import { fail, nearest, options } from './errors.ts';
 import type { GameRun } from './game.ts';
 import { playersOf } from './seats.ts';
 import { bare, isFields, type Kept } from './store.ts';
+import { plain } from './words.ts';
 
 /** A number that decides how a game feels, for whoever tries it out: what it is, the least and the most it may be, what it is called, and the step from one to the next. */
 export type Tuned = readonly [value: number, least: number, most: number, words: string, step?: number];
@@ -22,6 +23,13 @@ export function checkTune(tune: unknown): void {
     if (!(least < most)) bad(`goes from ${least} to ${most}`); if (value < least || value > most) bad(`is ${value}, outside of ${least} to ${most}`);
     if (typeof words !== 'string' || !words.trim() || words.length > 26) bad(`is called ${JSON.stringify(words)}: 1 to 26 letters fit in its row`); if (step !== undefined && !(typeof step === 'number' && step > 0 && step <= most - least)) bad(`has a step of ${String(step)}`);
   }
+}
+const PLACES = "write places: { 'The bridge': { strip: 3 } }: a name of at most 28 letters, and what g.from is there.", SWITCHES = "write toggles: { paths: 'Paths they walk' } and read g.dev.paths; the words are at most 26 letters.";
+/** Checks `dev` in game({...}). */
+export function checkDev(dev: unknown): void {
+  if (dev === undefined) return; const { places, toggles } = options('game: dev', dev as object, { places: 'object?', toggles: 'object?' }) as { places?: Record<string, unknown>; toggles?: Record<string, unknown> };
+  for (const [name, data] of Object.entries(places ?? {})) { if (!name.trim() || name.length > 28) fail('game: dev', `a place is called "${name}"`, PLACES); if (data === null || data === undefined) fail('game: dev', `the place "${name}" has nothing with it`, PLACES); plain(data, 'game: dev', `what "${name}" begins with`); }
+  for (const [id, words] of Object.entries(toggles ?? {})) if (!/^[a-z]\w*$/i.test(id) || typeof words !== 'string' || !words.trim() || words.length > 26) fail('game: dev', `the toggle "${id}" is called ${JSON.stringify(words)}`, SWITCHES);
 }
 /** A step that comes out in round numbers, some forty from one end to the other. */
 function stepOf(least: number, most: number): number { const r = (most - least) / 40, p = 10 ** Math.floor(Math.log10(r)); return +(([1, 2, 5, 10].find((k) => k * p >= r * 0.999) ?? 10) * p).toPrecision(3); }
@@ -65,11 +73,15 @@ export class Dev {
   /** The engine's values as they were in this run before somebody changed them: of every player his own, and of every car he has sat in. */
   private was = new Map<string, Map<object, number>>();
 
-  /** Every checkpoint any run has come by since the page was opened, those of the title as well: places to go to, each in the world in which it was reached. */
-  readonly places = new Map<string, { readonly data: unknown; readonly seed: number }>();
+  /** The places the game names itself, and every checkpoint any run has come by since the page was opened, those of the title as well: places to go to, each in the world in which it was reached. */
+  readonly places = new Map<string, { readonly data: unknown; readonly seed?: number }>();
+  /** Which of the game's own switches are on. */
+  private readonly on = new Set<string>();
+  /** The challenge the tester wants to play next, by himself. */
+  private next: string | null = null;
 
   constructor(spec: GameSpec<any>, kept: Kept) {
-    this.spec = spec; this.kept = kept; const { values } = kept.read().value; if (!isFields(values)) return;
+    this.spec = spec; this.kept = kept; for (const [name, data] of Object.entries(spec.dev?.places ?? {})) this.places.set(name, { data }); const { values } = kept.read().value; if (!isFields(values)) return;
     for (const [id, v] of Object.entries(values)) if (typeof v === 'number' && this.fits(id, v)) this.values[id] = v; // a slider that is gone, or has other ends by now, counts for nothing
   }
   private limits(id: string): readonly [value: number | null, least: number, most: number] | null {
@@ -81,13 +93,13 @@ export class Dev {
   /** Rounds and challenges are the same for everybody. */
   private get off(): boolean { const r = this.run as { round?: unknown; challenge?: unknown } | null; return !!r?.round || !!r?.challenge; }
   /** Is anything other than the game has it, right now? */
-  get changed(): boolean { return !this.off && (Object.keys(this.values).length > 0 || this.rules.safe || this.rules.endless || this.pace !== 1 || this.pilot); }
+  get changed(): boolean { return !this.off && (Object.keys(this.values).length > 0 || this.rules.safe || this.rules.endless || this.pace !== 1 || this.pilot || this.on.size > 0); }
   private mark(): void { if (this.changed) this.byHand(); }
   /** Something was done to this run that no player can do: it keeps nothing any more. */
   byHand(): void { if (!this.marked && !this.off) { this.marked = true; this.onMark(); } }
 
   /** Before `build`: the run gets its values. `marked`: it begins where somebody has only come to by changing the game. */
-  begin(run: GameRun, marked = false): void { this.run = run; this.building = true; this.early.clear(); this.live.clear(); this.was.clear(); this.marked = this.changed || (marked && !this.off); run.tune = this.tune; this.rule(); }
+  begin(run: GameRun, marked = false): void { this.run = run; this.building = true; this.early.clear(); this.live.clear(); this.was.clear(); this.marked = this.changed || (marked && !this.off); run.tune = this.tune; run.dev = this.switches; this.rule(); }
   /** After `build`: what the engine lets be tried out is there now. */
   built(): void { this.building = false; this.step(); }
   /** A game that sets one of the engine's values anew in the middle of a run does not take the tester's away. */
@@ -115,6 +127,23 @@ export class Dev {
     set: (_, name) => fail('g.tune', `"${String(name)}" cannot be set from the game`, 'it belongs to whoever tries the game out; keep what the game changes itself in your own state.'),
   });
 
+  /** `g.dev`: the switches of `dev.toggles`. All are off in rounds, in challenges and on the title. Wrong names are told. */
+  private readonly switches: Readonly<Record<string, boolean>> = new Proxy({} as Record<string, boolean>, {
+    get: (_, name) => {
+      const all = this.spec.dev?.toggles ?? {}; if (typeof name === 'symbol' || (/^(toJSON|then|constructor|nodeType|position|is[A-Z]\w*)$/.test(name) && !Object.hasOwn(all, name))) return undefined;
+      if (!Object.hasOwn(all, name)) { const near = nearest(name, Object.keys(all), 2); fail('g.dev', `there is no switch called "${name}"`, near.length ? `did you mean "${near.join('" or "')}"?` : `add it in game({ ... }): dev: { toggles: { ${name}: 'What it shows' } }.`); }
+      return !this.off && !this.run?.demo && this.on.has(name);
+    },
+    has: (_, name) => typeof name === 'string' && Object.hasOwn(this.spec.dev?.toggles ?? {}, name), ownKeys: () => Object.keys(this.spec.dev?.toggles ?? {}), getOwnPropertyDescriptor: (_, name) => (Object.hasOwn(this.spec.dev?.toggles ?? {}, name) ? { enumerable: true, configurable: true, value: this.switches[name as string] } : undefined),
+    set: (_, name) => fail('g.dev', `"${String(name)}" cannot be set from the game`, 'it belongs to whoever tries the game out.'),
+  });
+  /** For the page of the dev mode: the game's own switches, and what each is called. */
+  get toggles(): { readonly id: string; readonly label: string; readonly on: boolean }[] { return Object.entries(this.spec.dev?.toggles ?? {}).map(([id, label]) => ({ id, label, on: this.on.has(id) })); }
+  flip(id: string, on: boolean): void { if (!Object.hasOwn(this.spec.dev?.toggles ?? {}, id)) fail('dev', `there is no switch "${id}"`, `there are: ${this.toggles.map((t) => t.id).join(', ') || 'none'}.`); this.mark(); if (on) this.on.add(id); else this.on.delete(id); this.mark(); }
+  /** The tester's next run is this challenge, with nobody else in it; then the game goes on as ever. */
+  tries(id: string): void { this.next = id; }
+  starts(): { challenge: string } | null { const { next } = this; this.next = null; return next === null ? null : { challenge: next }; }
+
   /** Every slider there is right now: the game's own first, then the engine's for what this game uses. */
   get knobs(): Knob[] {
     const own = Object.entries(this.spec.tune ?? {}).map(([id, [usual, min, max, label, step]]): Knob => ({ id, label, min, max, step: step ?? stepOf(min, max), usual, value: this.values[id] ?? usual, later: this.early.has(id) && !this.live.has(id) }));
@@ -141,14 +170,15 @@ export class Dev {
   /** Everything that is other than the game has it, in words: 'patience 0.4 (0.7), walking pace 2.1 (1.75)'. */
   get words(): string {
     const list = this.knobs.filter((k) => this.values[k.id] !== undefined).map((k) => `${k.id[0] === '.' ? k.label.toLowerCase() : k.id} ${neat(k.value)} (${k.usual})`);
-    if (this.rules.safe) list.push('nothing hurts'); if (this.rules.endless) list.push('nothing runs out'); if (this.pace !== 1) list.push(`speed ${Math.round(this.pace * 100)} %`); if (this.pilot) list.push('the autopilot plays'); return list.join(', ');
+    if (this.rules.safe) list.push('nothing hurts'); if (this.rules.endless) list.push('nothing runs out'); if (this.pace !== 1) list.push(`speed ${Math.round(this.pace * 100)} %`); if (this.pilot) list.push('the autopilot plays'); for (const t of this.toggles) if (t.on) list.push(`${t.label.toLowerCase()} on`); return list.join(', ');
   }
   /** The same as a command takes it: 'patience=0.4,pace=2.1' for --tune, the engine's own with their dot only where the game has something of that name. '' when nothing is moved. */
-  get flags(): string { return Object.entries(this.values).map(([id, v]) => `${Object.hasOwn(this.spec.tune ?? {}, id.slice(1)) ? id : id.replace(/^\./, '')}=${neat(v)}`).join(','); }
-  /** From outside: `--tune patience=0.4`. The game's own names, and the engine's with or without their dot. */
+  get flags(): string { const own = { ...this.spec.tune, ...this.spec.dev?.toggles }; return [...Object.entries(this.values).map(([id, v]) => `${Object.hasOwn(own, id.slice(1)) ? id : id.replace(/^\./, '')}=${neat(v)}`), ...[...this.on].map((id) => `${id}=on`)].join(','); }
+  /** From outside: `--tune patience=0.4,paths=on`. The game's own names, its switches, and the engine's names with or without their dot. */
   from(values: Record<string, string>): void {
-    const known = [...Object.keys(this.spec.tune ?? {}), ...OWN.map((o) => o.id)];
+    const switches = this.spec.dev?.toggles ?? {}, known = [...Object.keys(this.spec.tune ?? {}), ...Object.keys(switches), ...OWN.map((o) => o.id)];
     for (const [name, text] of Object.entries(values)) {
+      if (Object.hasOwn(switches, name) && (!Object.hasOwn(this.spec.tune ?? {}, name) || /^(on|off|true|false)$/.test(text))) { /* a slider of the same name takes the numbers */ if (!/^(on|off|1|0|true|false)$/.test(text)) fail('--tune', `${name} is "${text}"`, `it is a switch: --tune ${name}=on`); if (/^(on|1|true)$/.test(text)) this.on.add(name); else this.on.delete(name); continue; }
       const id = Object.hasOwn(this.spec.tune ?? {}, name) ? name : `.${name.replace(/^\./, '')}`, to = this.limits(id), v = +text; if (!to) { const near = nearest(name, known, 2); fail('--tune', `there is no value called "${name}"`, near.length ? `did you mean ${near.join(' or ')}?` : `there are: ${known.join(', ')}. More of them: tune in game({ ... }).`); }
       if (!text.trim() || !this.fits(id, v)) fail('--tune', `${name} is "${text}"`, `give a number from ${to[1]} to ${to[2]}: --tune ${name}=${to[0] ?? to[1]}`); this.values[id] = v;
     }

@@ -31,7 +31,7 @@ export function plain(v: unknown, where: string, what: string): unknown {
     if (typeof x !== 'object') return bad(path, `a ${typeof x}`);
     if (deep > 12) return bad(path.slice(0, 40), 'nested without end');
     if (Array.isArray(x)) return x.map((y, i) => copy(y, `${path}[${i}]`, deep + 1));
-    if (x.isVector3) return { x: x.x, y: x.y, z: x.z }; if (x.isVector2) return { x: x.x, y: x.y };
+    if (x.isVector3 || x.isVector2) return Object.fromEntries((x.isVector3 ? ['x', 'y', 'z'] : ['x', 'y']).map((k) => [k, copy(x[k], path ? `${path}.${k}` : k, deep + 1)]));
     const p = Object.getPrototypeOf(x); if (p !== null && p !== Object.prototype) return bad(path, `a ${x.constructor?.name?.replace(/^_+/, '') || 'thing'}${x instanceof Set || x instanceof Map ? `: [...${path || 'it'}] makes a list of it` : ''}`);
     return Object.fromEntries(Object.entries(x).filter(([, y]) => y !== undefined).map(([k, y]) => [k, copy(y, path ? `${path}.${k}` : k, deep + 1)]));
   };

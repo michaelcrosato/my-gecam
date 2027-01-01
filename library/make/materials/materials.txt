@@ -65,17 +65,17 @@ metal_container | metal_container | 2.5 | metal | wall warehouse port | Side of 
 metal_rust | metal_rust | 2 | metal | abandoned desert warehouse | Heavy rust with paint remains
 metal_tread | metal_tread | 1 | metal | floor warehouse | Tread plate
 metal_grate | metal_grate | 1 | metal | floor warehouse city | Rusty metal grating
-asphalt_cracked | asphalt_cracked | 2 | asphalt | road street city suburb | Cracked old asphalt
-asphalt_clean | asphalt_clean | 2 | asphalt | road street city | Even dark asphalt
+asphalt_cracked | asphalt_cracked | 2 | asphalt | road street city suburb tarmac pavement ground | Cracked old asphalt
+asphalt_clean | asphalt_clean | 2 | asphalt | road street city tarmac pavement ground | Even dark asphalt
 pavement_slabs | pavement_slabs | 2 | concrete | street pavement sidewalk | Concrete paving slabs
 pavement_bricks | pavement_bricks | 2 | concrete | street pavement tokyo | Interlocking concrete pavers
 pavement_tactile | pavement_tactile | 1 | concrete | street pavement tokyo | Yellow tactile paving for the blind
-cobblestone | cobblestone | 2 | concrete | street city old | Rounded cobblestones
+cobblestone | cobblestone | 2 | concrete | street city old stones paving | Rounded cobblestones
 crosswalk | crosswalk | 3 | concrete | street city tokyo | Zebra crossing of light and dark pavers
-lawn_mown | grass_lawn | 1.5 | grass | garden lawn suburb | Mown lawn for gardens
-sand_packed | sand_dense | 2 | sand | desert town ground | Packed sand of an unpaved street
+lawn_mown | grass_lawn | 1.5 | grass | garden lawn suburb grass meadow field park ground | Mown lawn for gardens
+sand_packed | sand_dense | 2 | sand | desert town ground dirt earth soil beach path road | Packed sand of an unpaved street
 rubble_ground | rubble_ground | 2 | gravel | desert ruin ground | Ground covered in broken concrete and brick
-gravel_yard | gravel_grey | 2 | gravel | garden drive car park ground | Loose grey gravel of drives and car parks
+gravel_yard | gravel_grey | 2 | gravel | garden drive car park ground stones path road | Loose grey gravel of drives and car parks
 fabric_plaid_red | fabric_plaid_red | 0.6 | cloth | cloth kitchen table | Red checked cotton, as on kitchen tables
 fabric_floral_dark | fabric_floral | 0.6 | cloth | cloth sofa | Dark floral upholstery weave
 fabric_linen | fabric_linen | 0.5 | cloth | cloth curtain | Plain linen: tint it for curtains

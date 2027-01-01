@@ -25,8 +25,8 @@ BEYOND = {"shot_pistol": [[80, "shot_pistol_away"], [450, "shot_rifle_far"]], "s
 # the same recording under another name, a little faster or slower
 ALSO = {"shot_shotgun_police": ("gun_shotgun", 1.03, "Police shotgun, single shots, close"), "shot_shotgun_pump": ("gun_shotgun", 0.97, "Pump-action shotgun, single shots, close"), "shot_machine_gun": ("gun_rifle_ar", 0.88, "Light machine gun, single rounds, close: play one for each round"), "branch_snap": ("twig_snap", 0.72, "A thick branch snaps in the dark"),
  "creature_growl": ("dog_growl", 0.58, "Deep growl of something large that is no dog; for things seen only for a moment"), "creature_scream": ("fox_scream", 0.68, "Hoarse half-human scream from the woods"), "creature_breath": ("breath_mask", 0.66, "Slow heavy breathing of something large, close by"), "creature_howl": ("wolf_howl", 0.74, "Long low howl far off in the hills")}
-SIZE = {"explosion": 2, "artillery": 3, "fire_big": 2, "fire_camp": .4, "heli_": 3, "crowd": 8, "river": 4, "waves": 10, "bed_": 4, "applause": 3, "train_": 3, "building": 4, "thunder": 40, "jet_": 4, "plane": 3, "truck": 1.5, "car_": .6, "fireworks": 2, "church": 1.5, "siren_airraid": 2, "tank": 2, "space_launch": 20, "stream": 1.5}
-BEAM = {"siren_": 8, "car_horn": 10, "truck_horn": 10, "scream": 6, "shout": 6, "laugh": 5, "cough": 5, "grunt": 4, "gasp": 4, "dog_": 4, "duck_horn": 4, "phone_ring": 2, "tv_": 4, "radio_": 4,
+SIZE = {"explosion": 2, "artillery": 3, "fire_big": 2, "fire_camp": .4, "heli_": 3, "crowd": 8, "river": 4, "waves": 10, "water_lap": 5, "rigging": 6, "boat_creak": 3, "fog_horn": 3, "ship_horn": 2, "bed_": 4, "applause": 3, "train_": 3, "building": 4, "thunder": 40, "jet_": 4, "plane": 3, "truck": 1.5, "car_": .6, "fireworks": 2, "church": 1.5, "siren_airraid": 2, "tank": 2, "space_launch": 20, "stream": 1.5}
+BEAM = {"siren_": 8, "car_horn": 10, "truck_horn": 10, "ship_horn": 5, "scream": 6, "shout": 6, "laugh": 5, "cough": 5, "grunt": 4, "gasp": 4, "dog_": 4, "duck_horn": 4, "phone_ring": 2, "tv_": 4, "radio_": 4,
  "sneeze": 5, "yawn": 4, "sigh_": 3, "sniff": 3, "sob_": 4, "chuckle": 4, "snore": 3, "hiccup": 3, "burp": 4, "cheer_man": 6, "cheer_woman": 6, "whistle_fingers": 6, "shh": 5, "effort": 4, "blow": 4, "retch": 4, "roar_man": 5, "howl_man": 5, "ape_man": 5, "whisper_one": 4, "kiai": 6}
 HIDDEN = ("bed_", "room_")
 place = lambda i: i != "bed_creak" # a piece of furniture, not surroundings
@@ -66,8 +66,9 @@ for old, s in man.items():
     out[i] = it
 for i, (old, rate, about) in ({} if ADD else ALSO).items():
     a = NAME.get(old, old); it = json.loads(json.dumps(out[a])); d = it["data"]; it["about"] = f"{about}; {'loops' if d.get('loop') else str(len(d['takes'])) + ' takes' if len(d.get('takes') or []) > 1 else 'once'}, {d['spl']:.0f} dB"; it["tags"] = []; it["data"]["rate"] = rate; out[i] = it
-for i, a in ({} if ADD else AMBIENCE).items():
-    ids = {l[0] for l in a["layers"]} | {x for e in a.get("events", []) for x in e["ids"]}; missing = [x for x in ids if x not in out]
+HERE_ALREADY = json.load(open(f"{LIB}/index/sounds.json")) if ADD else {}
+for i, a in AMBIENCE.items(): # they are only lines, so --add takes them along
+    ids = {l[0] for l in a["layers"]} | {x for e in a.get("events", []) for x in e["ids"]}; missing = [x for x in ids if x not in out and x not in HERE_ALREADY]
     if missing: raise SystemExit(f"{i}: unknown sounds {missing}")
     out["amb_" + i] = {"kind": "ambience", "about": a["about"], "tags": a["tags"], "files": {}, "needs": sorted(ids), "data": {k: a[k] for k in ("where", "layers", "events") if k in a}, "bytes": 0, "licence": "CC0-1.0", "author": "made for this library", "source": "library/make/sounds/ambience.py"}
 WHO = json.load(open(f"{HERE}/voices.json")) if os.path.exists(f"{HERE}/voices.json") else {}

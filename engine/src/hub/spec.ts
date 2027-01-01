@@ -6,12 +6,16 @@ export const GENRES = ['Action', 'Adventure', 'Fighting', 'Flight', 'Horror', 'K
 export const TAGS = ['2.5d', '2d', '3d', 'action-rpg', 'arcade', 'boss fights', 'co-op', 'combat', 'comedy', 'cozy', 'crime', 'demolition', 'dungeon crawler', 'educational', 'exploration', 'fantasy', 'first-person', 'gamepad', 'isometric', 'loot', 'low-poly', 'military', 'music', 'open world', 'party', 'physics', 'pixel art',
   'procedural', 'race', 'rail-shooter', 'retro', 'sandbox', 'sci-fi', 'side-scrolling', 'space', 'stealth', 'story', 'third-person', 'top-down', 'touch', 'turn-based', 'tycoon', 'vehicles', 'versus', 'vr'] as const;
 export const VERBS = ['aim', 'balance', 'block', 'build', 'catch', 'climb', 'collect', 'defeat', 'defend', 'destroy', 'dodge', 'drift', 'escape', 'find', 'fly', 'hide', 'hit', 'jump', 'land', 'park', 'race', 'reach', 'score', 'shoot', 'sneak', 'solve', 'steer', 'stop', 'survive', 'throw'] as const;
+/** The kinds of rounds that may have a card of their own: how it is played in one world for several, and the other modes. */
+export const CARDS = ['co-op', 'versus', 'other', 'ghost', 'parallel', 'moments'] as const;
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 /** Seconds after which 52in1 ends a challenge of each kind. A moment brings its own, 3 to 15. */
 export const KINDS = { moment: 15, short: 150, medium: 300, long: 600 } as const;
 export type ChallengeKind = keyof typeof KINDS;
 /** The worlds a challenge may be dealt in: few enough that `./gecam test` tries every one of them. */
 export const WORLDS = 4;
+/** Seconds in which one sees how a run has ended, before its results. `g.end({ hold })` says otherwise. */
+export const HOLD = 2.2;
 /** The fewest moments 52in1 deals a game with. */
 export const MOMENTS = 5;
 
@@ -33,7 +37,7 @@ export function checkHub(spec: Pick<GameSpec<any>, 'hub' | 'challenges' | 'clips
 function hub(h: HubSpec): void {
   const v = options('game hub', h as any, {
     about: 'string', genre: 'string?', tags: 'array?', color: 'string?', source: 'string?', series: 'string?', name: 'string?', tagline: 'string?', goal: 'string?', howto: 'string?', controls: 'string?', minutes: 'positive?',
-    as: 'string?', ghost: 'boolean?', online: 'boolean|array?', covers: 'array?', model: 'string?', effort: 'string?', harness: 'string?',
+    cards: 'object?', page: 'name?', as: 'string?', ghost: 'boolean?', walkover: 'boolean?', online: 'boolean|array?', covers: 'array?', model: 'string?', effort: 'string?', harness: 'string?',
   }) as HubSpec, say = (k: keyof HubSpec, most: number, fix = `leave ${k} out, or write a few words.`) => { if (v[k] !== undefined) line('game hub', k, v[k], most, fix); };
   say('about', 200, "say in one or two plain sentences what one does: about: 'Follow the reflectors into the wood, find five things and get out.'");
   say('name', 40); say('tagline', 60); say('goal', 60); say('howto', 80); say('controls', 160); say('source', 60); say('series', 60); say('model', 40); say('harness', 40);
@@ -41,6 +45,10 @@ function hub(h: HubSpec): void {
   if (v.color !== undefined && !/^#[0-9a-f]{6}$/i.test(v.color)) fail('game hub', `color is "${v.color}"`, "give the game's main colour as '#7a2f1a'.");
   if (v.series !== undefined && (v.source === undefined || v.series.toLowerCase() === v.source.toLowerCase())) fail('game hub', v.source === undefined ? 'series is given, but no source' : 'series says the same as source', 'source is the work the game is based on, series the row it belongs to when that has another name. An original game has neither.');
   if (v.effort !== undefined) choose('game hub', 'effort', v.effort, table(EFFORTS)); if (v.model !== undefined && /^[a-z0-9.]+(?:-[a-z0-9.]+)+$/.test(v.model)) fail('game hub', `model is "${v.model}", an id`, "write the name its maker gives it, with its version: 'Claude Opus 5.6'.");
+  for (const [kind, card] of Object.entries(v.cards ?? {})) { // the card before a round of one kind
+    choose('game hub: cards', 'kind of round', kind, table(CARDS)); const at = `game hub: cards: ${kind}`, c = options(at, card as object, { goal: 'string?', howto: 'string?', minutes: 'positive?' }) as { goal?: string; howto?: string };
+    for (const [k, most] of [['goal', 60], ['howto', 80]] as const) if (c[k] !== undefined) line(at, k, c[k], most, `leave ${k} out, or write a few words.`);
+  }
   for (const h of Array.isArray(v.online) ? v.online : []) choose('game hub', 'online', String(h), table(['co-op', 'versus', 'other']));
   for (const c of v.covers ?? []) if (!(typeof c === 'number' && c >= 0) && typeof c !== 'string' && !(Array.isArray(c) && typeof c[0] === 'string' && c[1] >= 0)) fail('game hub', `covers has ${JSON.stringify(c)}`, "give seconds of the autopilot's run, names of clips, or a clip and the second in it: covers: [12, 'the stairs', ['the door', 4.5]].");
 }

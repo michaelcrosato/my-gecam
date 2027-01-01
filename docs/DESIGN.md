@@ -29,7 +29,8 @@ export default game({
   seed: 7,
   camera: 'hi8',                      // which machine records it
   date: '1994-10-21 23:48',           // clock on the tape, and where the sun and moon are
-  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film; 'none' for a scene that is only watched
+  controls: 'walk',                   // genre bindings: walk, shooter, drive, fly, camera; 'none' for a scene that is only watched
+  words: { brief: 'A wood at night, and a ranger who knows more than he says. Quiet, no jokes.', names: [] },   // for whoever translates it one day
   build(g) {                          // make the world; whatever you return is your state, typed
     const woods = g.place.forest({ size: 160 });
     const ranger = g.people.add('ranger', { at: [4, -12] });
@@ -42,7 +43,7 @@ export default game({
 
 `./gecam build` turns it into one HTML file. What goes in is what the game **may need**, not only what one run used (`tools/lib/more.mjs`, `library.mjs`):
 
-- library ids that stand as plain strings in the source, with what they need themselves;
+- library ids that stand as plain strings in the source, with what they need themselves. The source is the game's folder, every module it takes in from elsewhere and every table in a JSON file (`madeOf` in `library.mjs`): whatever asks what a game needs, says or has changed asks there;
 - what a whole run of the autopilot used, and a moment from each checkpoint it came by;
 - the kit of every place that has no `seed` of its own (it is another place in another run); a place with a seed gives only what it used, and one
   that no test run came by its kit, as far as the engine says which it has made (`seeded` in the survey). The engine says only name and seed: when the source
@@ -199,7 +200,8 @@ chance decides for whole groups (`teaches` in `light/shaders.ts`), or for all ra
 would do most of its work twice. It is built beside the game, a millisecond in each picture. The *quick tree* knows what moves and what has just come; as long as
 that are the same things it keeps its branches and only measures its boxes again (`measured`), and it is built anew when these have grown into each other. What stands there once and is not turned
 lies on the card where it is in the world, so rays go right on into it; everything else costs as much as five nodes more. A shape that nothing has any more stays until its room is wanted: stretches of road come and go.
-A large shape that comes while the game runs is drawn at once and gets its tree from a helper; it throws its shadow some pictures later (`SceneSync.later`). `tests/rays-card.test.ts` walks the card's own buffers against brute force.
+A large shape that comes while the game runs is drawn at once and gets its tree from a helper; it throws its shadow some pictures later (`SceneSync.later`). A shape whose corners move (a cloth, a jelly, a sea of a game's own) keeps its tree,
+which is bent along with them as long as geometry, index and count stay the same. The tree over all things is made anew once a quarter of them are gone, or every ray would wander through empty rooms. A game may add a compute pass of its own (`g.scene.userData.passes`, `tests/labs/funnel`). `tests/rays-card.test.ts` walks the card's own buffers against brute force.
 
 **Things that have not changed are drawn again without a question** (`render/still-draws.ts`). three.js asks some twenty values of everything it draws, and most of a world stands still. For that to work a shader has to say what it
 asks: a number that is the same for all things (time, wind, the lens) is made with `forAll` and sent once; what it asks of a thing's `userData` is named with `ofThing`; what never changes is `fixed`. A plain `uniform()` in a
@@ -275,6 +277,7 @@ distortion are as large in every window, and the light meter looks at the same 4
 - **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as
   wide as the widest window there is, 4 to 1, and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
   Ask for all of a body, its shoulders too, and for a second picture from where that camera stands (`witnesses` in `people/lurk.ts`, `onSecond` in `vehicles/crew.ts`): how far it is from the first one says nothing.
+  The boxes round which people walk have no windows: whoever sits in a car, and a lens that looks out of one, is asked of its panels instead (`clear` in `camera/index.ts`, `shows` in `vehicles/index.ts`), through glass and not through metal.
 - "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
 ## Several players
@@ -306,9 +309,11 @@ run without `together` is what it was, step for step. Whatever meets a body in t
 | `render/` | `g.scene` | Scene sync, G-buffer, materials, instancing, decals, see-through layer, quality scaling |
 | `light/` | `g.light` | Ray structures, lamps, sun and sky light, bounce, reflections, fog |
 | `camera/` | `g.cam` | Camera models, electronics, holders (hand, shoulder, chest, head, dash, tripod, wall, helicopter, a person filming), captions and date stamp, insets, cuts |
-| `world/` | `g.world`, `g.place`, `g.props`, `g.sky` | Ground, collision and rays on the CPU, paths for walkers, placing library models, generated places, weather and time |
+| `world/` | `g.world`, `g.sky` | Ground, collision and rays on the CPU, paths for walkers, what falls and floats, weather and time |
+| `place/` | `g.place` | Generated places: houses, rooms, streets, shops; forests, mountains, shores, the sea; roads, tracks, airfields |
+| `props/` | `g.props` | Placing library models, furniture that opens, signs, things that work |
 | `people/` | `g.people` | Library people: walk, run, look, talk with lip-sync, gesture, sit, aim, fall; simple minds |
-| `vehicles/` | `g.vehicles` | Cars, aircraft: driving models, drivers, traffic, races, cockpits, lamps, engine sound |
+| `vehicles/` | `g.vehicles` | Cars, aircraft, boats: driving models, drivers, traffic, races, cockpits, lamps, engine sound |
 | `action/` | `g.player`, `g.weapons`, `g.fx` | The player's body, using things, weapons, damage, smoke, fire, sparks, glass, rain |
 | `input/` | `g.input` | Actions over pad, keyboard + mouse and touch; prompts; DualSense extras; virtual pad for autopilots |
 | `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
@@ -316,7 +321,7 @@ run without `together` is what it was, step for step. Whatever meets a body in t
 | `hub/` | `g.round`, `g.standing`, `g.challenge` | Rounds with others on 52in1.com: clock, ghosts, one world on several machines, challenges, what counts; the scenes of the title; what the head of a finished page says of its game |
 
 `tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test|package|hub`), `library/` the assets with
-`index.json`, `games/` the games, `tests/` the engine's tests.
+`index/*.json`, `games/` the games, `tests/` the engine's tests.
 
 ## How people move
 
@@ -372,6 +377,32 @@ Wear in houses is the same thought indoors: `Room.wear` and `untidy` (`place/bui
 use a chance of their own (`rng.fork('wear')`), so that no wall, door or chair moves when they change.
 On a divided screen every lens has a map of its own (`through`), and people and players leave prints where the ground keeps them (`fx.tread`).
 
+## Open water, and floors that move
+
+**One sea for eyes and hulls.** `place/nature/waves.ts` holds twenty waves and says where the water is at any second, twice: as WGSL for the picture and as TypeScript for whatever floats. A test runs the shader's text and compares
+the two. They follow from the clock alone, so every copy of a shared world has the same sea without a word being sent; only its height is told when the rules change it. The net of points round the lens (`sea.ts`) is a hand's breadth fine at
+the feet and goes to the horizon. Waves turn over in no picture: where the crests get steep there is foam. White water that something has left (bow, propeller, a swimmer) is drops of foam painted into a small map round the lens. The light
+does not trace the waves: for rays there is one level sheet below the deepest trough, and what a slope mirrors at a flat angle is never below the horizon, or crests would have black edges.
+
+**Boats.** `vehicles/boat-hull.ts` is only numbers: the hull as columns that are each more or less deep in the water, drag, a propeller and a rudder that bite only in water, bumps; it knows nothing of the engine and is tested without it.
+`boat.ts` is the vehicle: wheel, lamps, wake, sounds, the door of the wheelhouse, the step over the rail. No water shows inside, because the sea leaves out what lies within the outline of a hull, as far up as its rail (`Hull.skin`), until it has gone down or lies on its side (`full`): then there is water in it as everywhere,
+and whoever was on board swims. A boat steered by nobody is still a body in the waves; at its rope with nobody near it only rides them, which costs no ray. Cars float for some twenty seconds, fill and sink (`Car.soaks`); for aircraft the water is ground on which wheels do not roll.
+
+**People in it** (`people/swimming.ts`). The sea looks in every step who has got into deep water, whatever brought him there, and gives him a `Swimmer`: from then on that one says where he is (`Person.step` asks him before anybody walks) and how he lies
+(`Body.afloat`: laid over whatever he does on land, under what his arms do besides). A body in the water moves as the water does; his own weight and the way he fell in only count against it, or he would swing after every wave. The recordings are of swimmers on a
+bench: `library/make/people/moves/water.mjs` takes the bench out of them, and in each the water stands at the same height. Out of the water, over a rail and off a quay his place goes with his hips, so that another machine, which hears no more than his place and the name
+of what he does (`busy`), shows the same. Whether a way leads through the water is decided in one place (`Swimming.enters`): never to a place on the floor he stands on, never from a boat under way unless he is told to jump, and to a dry place only
+where deep water lies between and one gets out behind it. Whoever has no such way stops where the ground ends (`Person.edge`). Before any of this it is asked whether he only has to step across (`people/aboard.ts`): from a quay over the rail of a boat and back, from where the gap is narrow and he can get on afterwards; that is the recording of `climb_over_rail`, its way
+made as long as the real one, and each foot finds the floor of its own side (`over.floor` in `body.ts`). A game without a sea has none of this: person and body only know that `afloat` is null.
+
+**Whatever moves takes along who stands on it** (`world/carry.ts`): before anybody walks and once more after vehicles have moved, everybody afoot is taken where his floor has gone, with his feet (`Body.carry`), his outstretched hands and his lens, and so is every car that stands or drives on it (a ferry, a lift). It works
+for anything that was added with `moves: true`. Whoever has fallen lies on it (`Limp.carry`), and what is put down there (`at: boat.spot()`) becomes a part of it and is solid where it is now; what falls or is thrown there (`world/tumble.ts`) flies and lies as seen from the deck, and takes the way of the boat with it over the side. Ways on a deck are looked for in the deck's own space and on smaller squares (`deckOf` in `world/paths.ts`): on the squares of the world the narrow way past a wheelhouse was there or not, as the boat happened to point. Two who do something together have their recording's room
+on the deck as well (`Duet.carried`), and every place somebody makes for on a deck is a place of the deck (`Person.goesTo`, `moored`). On other machines somebody on a deck is told in the boat's own space (`onDeck` in `hub/world.ts`): told as a place in the world he would stand in the water behind it, for word of him is always a little old.
+
+**What is on a road.** Ordinary drivers (`Follow` in `vehicles/drivers.ts`) reckon with other cars, with everybody on foot and with every barrier and big door that is down (`vehicles/afoot.ts`, looked up once a step when the first of them asks); racers and chasers do not. Nothing else is seen by them: a
+ray along the way would meet hills, hedges and bridges, and traffic that stops for no reason is worse than a car that runs into a post. What is light (`world/loose.ts`: a weight for some sixty things of the library, `loose` for anything else) is no wall for bodywork at all: the copy that decides throws it (`Vehicles.strews`), and it falls
+like everything that falls (`world/tumble.ts`).
+
 ## Who is playing
 
 `g.demo` is true on the title screen only; `g.auto` whenever the autopilot has the controls, so also in `gecam play`, `shot`, `film` and in
@@ -417,6 +448,8 @@ message says of which step it speaks.
   for the next ten.
 - **Everybody moves himself**, on foot, at the wheel and at the stick, and says where he is and how often he has pressed what. What he wants of the world he asks for (`Wish`): this used, that hit, seen there
   at that moment, and whoever decides looks where it was then. If the rules change something that is his to say, his place, his light, his fear, it is found after the step and sent to him as an order.
+- **What he presses waits for where he looked**: it reaches the rules in the step in which his aim of that moment does, so that a game that asks `pressed('use')` and looks along `player.looking()` gets both from the same instant (`g.saw(player, thing)`: was it in his picture then?).
+- **The end** is said last: what the state had become goes out before it, then `show()` runs once more with `g.over` set, on every copy and however it ended (only not when the hub itself calls time: its results cover the game at once), and the hub hears of it when the end has been seen (`Session.shows`). Whoever has left wins nothing.
 - **What his hands begin**, a blow, a magazine, a throw, a switch (`DEEDS`), is a counted list among his facts, and every copy does it there itself (`Weapons.does`): his body moves, it makes its noise, and
   nothing comes of it. What tyres and flanks of a car do and one cannot see from how it moves, they slip, spin, scrape, goes as switches in its record, and a new dent is heard and seen as the crash it was.
   To find what is still missing let the host's player do a thing once and a guest once, and compare what all copies let see and hear (`shared-guest.test.ts`): that way about thirty gaps came up at once.
@@ -431,7 +464,7 @@ message says of which step it speaks.
 
 ## Words
 
-A game is in English, and its English text is the key to every other language it may get one day: games and engine write plain sentences, and nothing about them changes. `tools/lib/lines.mjs`
+A game is written in English, and its English text is the key to every other language: games and engine write plain sentences, and nothing about them changes. `tools/lib/lines.mjs`
 reads the source, follows every call that shows a text back to where its words come from, and puts them into the head of the page as the block `game-lines`, each under an id that depends on
 the text alone, together with those of the engine that this game can show (`core/own-lines.ts`). On the way to the screen, after everything that is worked out from a text and before anything is
 measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in numbers, names and other lines, and says it in the language of the page. Without a translation, or with a broken
@@ -440,10 +473,11 @@ ours lacks is set in the device's own from end to end (`fontOf`), and the dot le
 What games draw themselves goes through `ui/pen.ts`. Words never stop anything: a line with a {tag} the original does not have, or under a code no browser knows, counts as missing, and a source that
 the reader cannot follow gives a hint and a page without the game's own lines. It works in a process of its own with a limit on memory and time (`tools/lib/reader.mjs`), because code that works on
 points can lead it in circles, and nothing catches memory that has run out; and every place that shows a text may cost it only so much, so that one it gives up on is named and takes nothing away
-from the others. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+from the others. Translations lie beside the game and, for the engine's lines, beside the library, each with the English it was made from (`tools/lib/translate.mjs`); every build puts those that still fit into the page. The three
+test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 
-Every class is exported. `g.engine` exposes the systems, the three.js renderer and the `GPUDevice`. A game can pass its own camera
+`engine/src/index.ts` says what comes from `'gecam'`; every other class comes from its own file, `import { Reader } from 'gecam/ui/reader.ts'`. `g.engine` exposes the systems, the three.js renderer and the `GPUDevice`. A game can pass its own camera
 model object, add a compute pass at a named point of the frame, replace a system by registering another under the same name, or
 take the canvas over completely.

@@ -1,0 +1,963 @@
+{
+ "boat_fishing": {
+  "kind": "boat",
+  "about": "Wooden fishing boat of the 1960s, worn, flaking paint and rust: wheelhouse one walks into, working deck with hatch and winch, mast, derrick, bulwark, tyres as fenders (12.6 m, 8 knots)",
+  "tags": [
+   "boat",
+   "ship",
+   "trawler",
+   "fishing",
+   "vessel",
+   "cutter",
+   "sea",
+   "harbour",
+   "harbor",
+   "wheelhouse",
+   "old",
+   "wooden"
+  ],
+  "files": {
+   "model": "boats/boat_fishing.glb",
+   "color": "boats/boat_fishing.avif",
+   "orm": "boats/boat_fishing.orm.avif",
+   "normal": "boats/boat_fishing.n.avif",
+   "inColor": "boats/boat_fishing.in.avif",
+   "inOrm": "boats/boat_fishing.in.orm.avif",
+   "inNormal": "boats/boat_fishing.in.n.avif"
+  },
+  "needs": [
+   "boat_creak",
+   "door_close_wood",
+   "door_open_wood",
+   "hull_rush",
+   "ship_horn",
+   "splash",
+   "water_lap"
+  ],
+  "data": {
+   "size": [
+    4.57,
+    9.13,
+    12.8
+   ],
+   "hull": {
+    "length": 12.8,
+    "beam": 4.2,
+    "draft": 1.6,
+    "mass": 20200,
+    "freeboard": 0.52,
+    "outline": [
+     [
+      -5.62,
+      0
+     ],
+     [
+      -5.35,
+      0.152
+     ],
+     [
+      -4.9,
+      0.376
+     ],
+     [
+      -4.3,
+      0.658
+     ],
+     [
+      -3.4,
+      1.042
+     ],
+     [
+      -2.2,
+      1.473
+     ],
+     [
+      -0.8,
+      1.828
+     ],
+     [
+      0.8,
+      1.91
+     ],
+     [
+      2.2,
+      1.821
+     ],
+     [
+      3.4,
+      1.487
+     ],
+     [
+      4.4,
+      1.034
+     ],
+     [
+      5.2,
+      0.561
+     ],
+     [
+      5.82,
+      0.13
+     ],
+     [
+      5.86,
+      0.1
+     ]
+    ]
+   },
+   "points": {
+    "helm_stand": [
+     0,
+     0.98,
+     2.12
+    ],
+    "helm_eye": [
+     0,
+     2.63,
+     2.06
+    ],
+    "seats": [
+     [
+      -0.7,
+      1.5,
+      3,
+      90
+     ],
+     [
+      0.62,
+      1.69,
+      2.62,
+      0
+     ],
+     [
+      0,
+      1.094,
+      -1.02,
+      180
+     ],
+     [
+      -0.67,
+      1.094,
+      -1.7,
+      270
+     ],
+     [
+      0.67,
+      1.094,
+      -1.7,
+      90
+     ],
+     [
+      -0.45,
+      1.218,
+      5.55,
+      0
+     ],
+     [
+      0.45,
+      1.218,
+      5.55,
+      0
+     ]
+    ],
+    "propeller": [
+     0,
+     -1.02,
+     5
+    ],
+    "exhaust": [
+     -0.75,
+     4.05,
+     3.42
+    ],
+    "bow": [
+     0,
+     2.48,
+     -6.36
+    ],
+    "stern": [
+     0,
+     1.54,
+     6.28
+    ],
+    "ladder": [
+     2.16,
+     0,
+     -0.78
+    ],
+    "cam_dash": [
+     0.26,
+     2.32,
+     1.22
+    ],
+    "cam_mast": [
+     0,
+     4.9,
+     -2.72
+    ],
+    "cam_deck": [
+     -1.25,
+     2.472,
+     -3.7
+    ],
+    "lamp_port": [
+     -1.195,
+     3.23,
+     1.55
+    ],
+    "lamp_starboard": [
+     1.195,
+     3.23,
+     1.55
+    ],
+    "lamp_stern": [
+     -0.2,
+     3.67,
+     3.75
+    ],
+    "lamp_mast": [
+     0,
+     6.62,
+     -3.005
+    ],
+    "lamp_deck": [
+     -0.58,
+     5.35,
+     -2.72
+    ],
+    "lamp_deck2": [
+     0.58,
+     5.35,
+     -2.72
+    ],
+    "lamp_cabin": [
+     0,
+     2.89,
+     2.3
+    ],
+    "lamp_search": [
+     0.34,
+     3.42,
+     1.13
+    ]
+   },
+   "steering": {
+    "at": [
+     0,
+     1.98,
+     1.7
+    ],
+    "axis": [
+     0,
+     0.1736,
+     0.9848
+    ],
+    "radius": 0.3
+   },
+   "door": {
+    "node": "door",
+    "at": [
+     0.9,
+     1.03,
+     3.762
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "open": -104,
+    "wide": 0.72,
+    "high": 1.88
+   },
+   "kw": 88,
+   "knots": 8.5,
+   "deck": "wood",
+   "engine": "diesel"
+  },
+  "bytes": 1197163,
+  "licence": "CC0-1.0",
+  "author": "made for this library",
+  "source": "library/make/boats"
+ },
+ "boat_rescue": {
+  "kind": "boat",
+  "about": "Open rigid inflatable rescue boat of the 1980s: orange tubes, console with wheel and throttle, two saddle seats, frame with blue lamp and aerial, outboard of 90 hp (6.6 m, 32 knots)",
+  "tags": [
+   "boat",
+   "rescue",
+   "lifeboat",
+   "inflatable",
+   "rib",
+   "dinghy",
+   "speedboat",
+   "motorboat",
+   "coast guard",
+   "police",
+   "sea",
+   "fast",
+   "outboard"
+  ],
+  "files": {
+   "model": "boats/boat_rescue.glb",
+   "color": "boats/boat_rescue.avif",
+   "orm": "boats/boat_rescue.orm.avif",
+   "normal": "boats/boat_rescue.n.avif"
+  },
+  "needs": [
+   "hull_rush",
+   "truck_horn",
+   "splash",
+   "water_lap"
+  ],
+  "data": {
+   "size": [
+    2.56,
+    4.67,
+    6.56
+   ],
+   "hull": {
+    "length": 6.55,
+    "beam": 2.55,
+    "draft": 0.4,
+    "mass": 1400,
+    "freeboard": 0.42,
+    "outline": [
+     [
+      -2.62,
+      0
+     ],
+     [
+      -2.3,
+      0.27
+     ],
+     [
+      -1.9,
+      0.539
+     ],
+     [
+      -1.4,
+      0.781
+     ],
+     [
+      -0.8,
+      0.915
+     ],
+     [
+      0,
+      0.93
+     ],
+     [
+      0.8,
+      0.93
+     ],
+     [
+      1.6,
+      0.93
+     ],
+     [
+      2.2,
+      0.93
+     ],
+     [
+      2.65,
+      0.93
+     ]
+    ]
+   },
+   "points": {
+    "helm_stand": [
+     0,
+     0.2,
+     0.95
+    ],
+    "helm_eye": [
+     0,
+     1.82,
+     0.93
+    ],
+    "seats": [
+     [
+      0,
+      0.935,
+      1.37,
+      0
+     ],
+     [
+      0,
+      0.935,
+      2,
+      0
+     ],
+     [
+      0.93,
+      0.61,
+      -0.6,
+      270
+     ],
+     [
+      -0.93,
+      0.61,
+      -0.6,
+      90
+     ],
+     [
+      0.93,
+      0.61,
+      0.5,
+      270
+     ],
+     [
+      -0.93,
+      0.61,
+      0.5,
+      90
+     ]
+    ],
+    "propeller": [
+     0,
+     -0.545,
+     3.26
+    ],
+    "exhaust": [
+     0,
+     -0.36,
+     3.23
+    ],
+    "bow": [
+     0,
+     0.99,
+     -3.19
+    ],
+    "stern": [
+     0,
+     0.62,
+     2.68
+    ],
+    "ladder": [
+     1.3,
+     0,
+     1.9
+    ],
+    "cam_dash": [
+     0.18,
+     1.32,
+     0.2
+    ],
+    "cam_mast": [
+     0,
+     2.02,
+     2.05
+    ],
+    "cam_deck": [
+     -0.45,
+     1.25,
+     -1.7
+    ],
+    "lamp_port": [
+     -0.76,
+     1.66,
+     2.22
+    ],
+    "lamp_starboard": [
+     0.76,
+     1.66,
+     2.22
+    ],
+    "lamp_stern": [
+     0.3,
+     1.95,
+     2.62
+    ],
+    "lamp_blue": [
+     0,
+     2.19,
+     2.14
+    ],
+    "lamp_search": [
+     -0.34,
+     1.93,
+     2.15
+    ]
+   },
+   "steering": {
+    "at": [
+     0,
+     1.13,
+     0.735
+    ],
+    "axis": [
+     0,
+     0.5736,
+     0.8192
+    ],
+    "radius": 0.175
+   },
+   "outboard": {
+    "node": "outboard",
+    "at": [
+     0,
+     0.6,
+     2.83
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "turn": 32
+   },
+   "kw": 66,
+   "knots": 32,
+   "deck": "metal",
+   "engine": "outboard"
+  },
+  "bytes": 376648,
+  "licence": "CC0-1.0",
+  "author": "made for this library",
+  "source": "library/make/boats"
+ },
+ "boat_skiff": {
+  "kind": "boat",
+  "about": "Open aluminium boat of the 1970s, dented, green paint rubbed off: three benches, oars, bucket, petrol can, outboard of 20 hp with a tiller (4.3 m, 17 knots)",
+  "tags": [
+   "boat",
+   "skiff",
+   "rowing boat",
+   "rowboat",
+   "dinghy",
+   "motorboat",
+   "aluminium",
+   "aluminum",
+   "tin",
+   "fishing",
+   "lake",
+   "river",
+   "swamp",
+   "flood",
+   "outboard",
+   "tiller"
+  ],
+  "files": {
+   "model": "boats/boat_skiff.glb",
+   "color": "boats/boat_skiff.avif",
+   "orm": "boats/boat_skiff.orm.avif",
+   "normal": "boats/boat_skiff.n.avif"
+  },
+  "needs": [
+   "hull_rush",
+   "truck_horn",
+   "splash",
+   "water_lap"
+  ],
+  "data": {
+   "size": [
+    1.64,
+    1.65,
+    4.76
+   ],
+   "hull": {
+    "length": 4.3,
+    "beam": 1.62,
+    "draft": 0.15,
+    "mass": 490,
+    "freeboard": 0.43,
+    "outline": [
+     [
+      -1.7,
+      0.036
+     ],
+     [
+      -1.55,
+      0.12
+     ],
+     [
+      -1.3,
+      0.249
+     ],
+     [
+      -1,
+      0.383
+     ],
+     [
+      -0.6,
+      0.528
+     ],
+     [
+      0,
+      0.655
+     ],
+     [
+      0.6,
+      0.664
+     ],
+     [
+      1.2,
+      0.65
+     ],
+     [
+      1.7,
+      0.624
+     ],
+     [
+      2.09,
+      0.594
+     ]
+    ]
+   },
+   "points": {
+    "helm_stand": [
+     0.24,
+     -0.07,
+     1.12
+    ],
+    "helm_eye": [
+     0.24,
+     1.03,
+     1.46
+    ],
+    "seats": [
+     [
+      0.24,
+      0.3,
+      1.52,
+      0
+     ],
+     [
+      -0.3,
+      0.235,
+      1.52,
+      0
+     ],
+     [
+      0,
+      0.235,
+      0.33,
+      180
+     ],
+     [
+      0,
+      0.235,
+      -0.92,
+      180
+     ]
+    ],
+    "propeller": [
+     0,
+     -0.282,
+     2.519
+    ],
+    "exhaust": [
+     0,
+     -0.16,
+     2.505
+    ],
+    "bow": [
+     0,
+     0.64,
+     -2.16
+    ],
+    "stern": [
+     0,
+     0.47,
+     2.15
+    ],
+    "ladder": [
+     0.84,
+     0,
+     0.7
+    ],
+    "cam_dash": [
+     0,
+     0.62,
+     -1.75
+    ],
+    "cam_mast": [
+     0,
+     1.5,
+     1.9
+    ],
+    "cam_deck": [
+     0,
+     0.95,
+     -1.55
+    ],
+    "lamp_port": [
+     -0.03,
+     0.669,
+     -2.028
+    ],
+    "lamp_starboard": [
+     0.03,
+     0.669,
+     -2.028
+    ],
+    "lamp_stern": [
+     0.5,
+     1.16,
+     2.1
+    ]
+   },
+   "tiller": {
+    "at": [
+     0,
+     0.586,
+     2.235
+    ],
+    "length": 0.56,
+    "grip": [
+     0,
+     0.589,
+     1.655
+    ]
+   },
+   "outboard": {
+    "node": "outboard",
+    "at": [
+     0,
+     0.5,
+     2.235
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "turn": 40
+   },
+   "kw": 15,
+   "knots": 17,
+   "deck": "metal",
+   "engine": "outboard"
+  },
+  "bytes": 397498,
+  "licence": "CC0-1.0",
+  "author": "made for this library",
+  "source": "library/make/boats"
+ },
+ "boat_cruiser": {
+  "kind": "boat",
+  "about": "Cabin cruiser of the 1980s, white plastic with a faded blue stripe, yellowed: wheel behind a screen, cockpit with benches, low cabin (shut), bow rail, arch with lamps, bathing platform (8 m, 28 knots)",
+  "tags": [
+   "boat",
+   "yacht",
+   "cruiser",
+   "motorboat",
+   "motor yacht",
+   "speedboat",
+   "marina",
+   "holiday",
+   "smuggler",
+   "lake",
+   "sea",
+   "white",
+   "cabin"
+  ],
+  "files": {
+   "model": "boats/boat_cruiser.glb",
+   "color": "boats/boat_cruiser.avif",
+   "orm": "boats/boat_cruiser.orm.avif",
+   "normal": "boats/boat_cruiser.n.avif"
+  },
+  "needs": [
+   "hull_rush",
+   "truck_horn",
+   "splash",
+   "water_lap"
+  ],
+  "data": {
+   "size": [
+    3.24,
+    5.66,
+    8.8
+   ],
+   "hull": {
+    "length": 8,
+    "beam": 2.82,
+    "draft": 0.52,
+    "mass": 3900,
+    "freeboard": 0.95,
+    "outline": [
+     [
+      -2.88,
+      0.017
+     ],
+     [
+      -2.6,
+      0.224
+     ],
+     [
+      -2.2,
+      0.483
+     ],
+     [
+      -1.7,
+      0.742
+     ],
+     [
+      -1.1,
+      0.964
+     ],
+     [
+      -0.4,
+      1.124
+     ],
+     [
+      0.6,
+      1.191
+     ],
+     [
+      1.8,
+      1.198
+     ],
+     [
+      3,
+      1.183
+     ],
+     [
+      3.9,
+      1.169
+     ]
+    ]
+   },
+   "points": {
+    "helm_stand": [
+     0.62,
+     0.34,
+     0.72
+    ],
+    "helm_eye": [
+     0.62,
+     1.96,
+     0.7
+    ],
+    "seats": [
+     [
+      0.62,
+      0.95,
+      1.24,
+      0
+     ],
+     [
+      -0.74,
+      0.85,
+      1.02,
+      90
+     ],
+     [
+      -0.5,
+      0.85,
+      3.18,
+      0
+     ],
+     [
+      0.5,
+      0.85,
+      3.18,
+      0
+     ]
+    ],
+    "propeller": [
+     0,
+     -0.74,
+     4.4
+    ],
+    "exhaust": [
+     0.45,
+     0.02,
+     3.95
+    ],
+    "bow": [
+     0,
+     1.45,
+     -4.1
+    ],
+    "stern": [
+     0,
+     0.97,
+     3.9
+    ],
+    "ladder": [
+     0.77,
+     0.1,
+     4.4
+    ],
+    "cam_dash": [
+     0.2,
+     1.72,
+     -0.05
+    ],
+    "cam_mast": [
+     0,
+     2.95,
+     1.75
+    ],
+    "cam_deck": [
+     -0.7,
+     1.75,
+     2.9
+    ],
+    "lamp_port": [
+     -0.816,
+     1.372,
+     -2.9
+    ],
+    "lamp_starboard": [
+     0.816,
+     1.372,
+     -2.9
+    ],
+    "lamp_stern": [
+     0,
+     1.1,
+     3.86
+    ],
+    "lamp_mast": [
+     0.36,
+     2.67,
+     1.87
+    ],
+    "lamp_deck": [
+     0,
+     2.4,
+     1.82
+    ]
+   },
+   "steering": {
+    "at": [
+     0.62,
+     1.14,
+     0.345
+    ],
+    "axis": [
+     0,
+     0.4695,
+     0.8829
+    ],
+    "radius": 0.185
+   },
+   "outboard": {
+    "node": "outboard",
+    "at": [
+     0,
+     -0.2,
+     4.02
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "turn": 30
+   },
+   "kw": 150,
+   "knots": 28,
+   "deck": "metal",
+   "engine": "diesel"
+  },
+  "bytes": 356954,
+  "licence": "CC0-1.0",
+  "author": "made for this library",
+  "source": "library/make/boats"
+ }
+}

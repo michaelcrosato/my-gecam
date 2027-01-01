@@ -45,8 +45,8 @@ export function nearest(word: string, known: Iterable<string>, max = 5): string[
 /** Looks a name up in a table, or fails with the closest names. */
 export function choose<T>(where: string, kind: string, name: string, table: Record<string, T>, more = ''): T {
   if (Object.prototype.hasOwnProperty.call(table, name)) return table[name];
-  const all = Object.keys(table), near = nearest(String(name), all);
-  fail(where, `there is no ${kind} called "${name}"`, `${near.length ? `did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : `use one of: ${all.slice(0, 40).join(', ')}${all.length > 40 ? ', ...' : ''}.`}${more ? ' ' + more : ''}`);
+  const all = Object.keys(table), near = nearest(String(name), all), w = String(name).toLowerCase(), slip = near.some((n) => n.toLowerCase().includes(w) || distance(w, n.toLowerCase()) <= (w.length < 6 ? 1 : 2)); // for another word altogether, 'shut' where 'close' is meant, the nearest letters help nobody: then all there are, if they are few
+  fail(where, `there is no ${kind} called "${name}"`, `${near.length ? `did you mean ${near.map((n) => `"${n}"`).join(' or ')}?${slip || all.length > 40 ? '' : ` There are: ${all.join(', ')}.`}` : `use one of: ${all.slice(0, 40).join(', ')}${all.length > 40 ? ', ...' : ''}.`}${more ? ' ' + more : ''}`);
 }
 
 /**
@@ -66,14 +66,18 @@ const TYPES: Record<string, (v: any) => boolean> = {
   object: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
   array: Array.isArray,
   color: (v) => typeof v === 'string' || (typeof v === 'number' && v >= 0),
-  point: (v) => (Array.isArray(v) && (v.length === 2 || v.length === 3) && v.every((n) => typeof n === 'number' && Number.isFinite(n))) || (typeof v === 'object' && v !== null && 'x' in v && 'z' in v),
+  point: (v) => isThing(v) || (Array.isArray(v) && (v.length === 2 || v.length === 3) && v.every((n) => typeof n === 'number' && Number.isFinite(n))) || (typeof v === 'object' && v !== null && 'x' in v && 'z' in v),
   any: () => true,
 };
 const SAY: Record<string, string> = { point: '[x, z] or [x, y, z] in metres', color: 'a colour such as "#a03020"', positive: 'a number above 0', integer: 'a whole number' };
 
+/** Something of three.js: as a place it stands for where it is now, in the world. */
+const isThing = (v: unknown): v is { matrixWorld: object; position: { clone(): { setFromMatrixPosition(m: object): unknown } }; updateWorldMatrix(up: boolean, down: boolean): void } => (v as { isObject3D?: boolean } | null)?.isObject3D === true;
+const whereIs = (v: unknown): unknown => { if (!isThing(v)) return v; v.updateWorldMatrix(true, false); return v.position.clone().setFromMatrixPosition(v.matrixWorld); };
 export function options<T extends object>(where: string, input: T | undefined, rules: Record<string, Rule>): any {
   if (input !== undefined && !TYPES.object(input)) fail(where, `options must be an object, got ${describe(input)}`, `write ${where}(..., { ${Object.keys(rules).slice(0, 3).join(', ')} }).`);
   const src = (input ?? {}) as Record<string, unknown>, out: Record<string, unknown> = {};
+  if ((src['position'] as { isVector3?: boolean } | undefined)?.isVector3 && !('position' in rules) && Object.getPrototypeOf(src) !== Object.prototype /* { position: ... } is only a word it does not know */) fail(where, 'got somebody or something where its options belong', `write them in braces, ${where.replace(/^person\./, 'joe.')}({ ${Object.keys(rules)[0]}: ... }). Options are: ${Object.keys(rules).join(', ')}.`); // joe.fight(june)
   for (const k in src) {
     if (!(k in rules)) {
       const near = nearest(k, Object.keys(rules), 2);
@@ -94,7 +98,7 @@ export function options<T extends object>(where: string, input: T | undefined, r
       const near = typeof v === 'string' && literal.length ? nearest(v, literal, 1)[0] : undefined;
       fail(where, `"${k}" is ${describe(v)}`, near ? `did you mean ${k}: "${near}"? Choices: ${literal.join(', ')}.` : `${k} must be ${kinds.map((t) => (TYPES[t] ? SAY[t] ?? `a ${t}` : `"${t}"`)).join(' or ')}.`);
     }
-    out[k] = v;
+    out[k] = kinds.includes('point') && !kinds.some((t) => t !== 'point' && TYPES[t]?.(v)) ? whereIs(v) : v; // where a thing itself may be given, to be followed, it stays the thing
   }
   return out;
 }

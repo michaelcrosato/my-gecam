@@ -6,6 +6,7 @@ import { presentOf } from '../core/seats.ts';
 import type { Lamp } from '../light/lamps.ts';
 import { Look } from '../place/buildings/look.ts';
 import type { V3 } from '../place/buildings/mesh.ts';
+import { gatesOf } from '../vehicles/afoot.ts';
 import type { Grip, Moving } from '../world/moving.ts';
 import { takeApart } from './apart.ts';
 import { Craft } from './craft.ts';
@@ -24,7 +25,7 @@ interface Place3 { readonly at: Vector3; readonly facing: number; readonly hand:
 /** What a button says to a player who stands before it. */
 const SAYS: Record<Word, readonly [open: string, close: string]> = {
   fridge: ['Open the fridge', 'Close the fridge'], freezer: ['Open the freezer', 'Close the freezer'], cupboard: ['Open the cupboard', 'Close the cupboard'], drawer: ['Open the drawer', 'Close the drawer'], oven: ['Open the oven', 'Close the oven'], washer: ['Open the washing machine', 'Close the washing machine'],
-  window: ['Open the window', 'Close the window'], curtain: ['Open the curtain', 'Close the curtain'], locker: ['Open the locker', 'Close the locker'], lid: ['Open the lid', 'Close the lid'], flap: ['Open the flap', 'Close the flap'], gate: ['Open the big door', 'Close the big door'], box: ['Open the box', 'Close the box'], switch: ['Switch the power on', 'Switch the power off'], flag: ['Raise the flag', 'Lower the flag'],
+  window: ['Open the window', 'Close the window'], curtain: ['Open the curtain', 'Close the curtain'], locker: ['Open the locker', 'Close the locker'], lid: ['Open the lid', 'Close the lid'], flap: ['Open the flap', 'Close the flap'], gate: ['Open the big door', 'Close the big door'], barrier: ['Raise the barrier', 'Lower the barrier'], box: ['Open the box', 'Close the box'], switch: ['Switch the power on', 'Switch the power off'], flag: ['Raise the flag', 'Lower the flag'],
 };
 /** What it turns or is pushed together about. */
 const pivotOf = (l: Leaf): V3 => l.swing?.at ?? [l.squeeze?.at ?? 0, 0, 0];
@@ -52,29 +53,37 @@ export class OpenPart implements Moving {
   /** What stops people and bullets. */
   readonly solid: Mesh | null = null;
   /** Its handle, for whoever looks for it. */
-  readonly knob = new Object3D();
-  private readonly leaf: Leaf; private readonly g: Game;
+  readonly knob = new Object3D(); /** The handle on the other side of what one goes through, a gate, a garage door. */ readonly back: Object3D | null = null;
+  private readonly leaf: Leaf; private readonly g: Game; /** From and to where it goes, if it runs up under the ceiling. @internal */ get doorway(): readonly [V3, V3] | null { return this.leaf.runs ? (this.leaf.solid as readonly [V3, V3]) : null; }
   private now = 0; private was = 0; private speed = 0; private shake = 0; private busy = false; private carried = false;
   private task: { from: number; to: number; t: number; seconds: number; said: boolean } | null = null;
   constructor(g: Game, of: Opening, leaf: Leaf, object: Object3D, o: Wanted) {
     this.g = g; this.of = of; this.leaf = leaf; this.object = object; this.name = leaf.name; this.kind = leaf.word; this.seconds = leaf.seconds; this.both = !!leaf.haft2; this.locked = !!o.locked; this.falls = leaf.rests === 'lid' && Math.abs(leaf.swing?.degrees ?? 0) + (leaf.swing?.lean ?? 0) > 95;
-    this.knob.name = `${leaf.name} handle`; this.knob.position.copy(vec(leaf.haft.at)).sub(object.position); object.add(this.knob);
+    this.knob.name = `${leaf.name} handle`; this.knob.position.copy(vec(leaf.haft.at)).sub(object.position); object.add(this.knob); this.knob.userData['leaf'] = this; if (leaf.through) { this.back = new Object3D(); this.back.userData['leaf'] = this; this.back.name = `${leaf.name} handle inside`; this.back.position.copy(vec(leaf.through.haft.at)).sub(object.position); object.add(this.back); }
     if (leaf.solid) { const [lo, hi] = leaf.solid, w = hi[0] - lo[0], h = hi[1] - lo[1], t = hi[2] - lo[2]; unseen ??= new MeshBasicMaterial(); this.solid = new Mesh(new BoxGeometry(w, h, t).translate((lo[0] + hi[0]) / 2 - object.position.x, (lo[1] + hi[1]) / 2 - object.position.y, (lo[2] + hi[2]) / 2 - object.position.z), unseen); this.solid.visible = false; this.solid.userData['part'] = this; this.solid.name = `solid ${leaf.name}`; object.add(this.solid); }
     if (leaf.inside) { const { at, room, along } = leaf.inside, i = (this.inside = new Object3D()); i.name = `${leaf.name} inside`; i.position.copy(vec(at)); if (along) { i.position.sub(object.position); object.add(i); } else of.object.add(i); this.room.set(...room); }
     this.at(1, leaf.haft.at, a); this.travel = a.distanceTo(vec(leaf.haft.at)); object.userData['part'] = this;
   }
   get amount(): number { return this.now; }
   set amount(x: number) { x = clamp(+x || 0, 0, 1); if (x === this.now) return; this.now = x; this.pose(); this.wakes(); }
+  /** More than half open. How far exactly says `amount`: one that has just been opened is at 0.1. */
   get isOpen(): boolean { return this.now > 0.5; }
   /** Its handle now, in the world. */
   get position(): Vector3 { this.object.updateWorldMatrix(true, false); return this.spot.setFromMatrixPosition(m4.multiplyMatrices(this.object.matrixWorld, this.knob.matrix.compose(this.knob.position, this.knob.quaternion, this.knob.scale))); }
   private readonly spot = new Vector3();
+  /** The box of the whole leaf, in the space of `object`: whoever stands right before a cupboard has its handle beside his face, and looks at the door. @internal */
+  get face(): Box3 {
+    if (this.front) return this.front; const f = (this.front = new Box3()), o = this.object, inv = new Matrix4(), add = (x: Object3D): void => { const m = x as Mesh; if (x === this.inside) return; if (m.isMesh) { m.geometry.boundingBox ?? m.geometry.computeBoundingBox(); f.union(new Box3().copy(m.geometry.boundingBox!).applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld))); } for (const c of x.children) add(c); };
+    o.updateWorldMatrix(true, true); inv.copy(o.matrixWorld).invert(); if (this.solid) add(this.solid); else add(o); return f;
+  }
+  private front: Box3 | null = null;
 
   // ---- where it is
   /** Where a point of the shut leaf is when it is so far open, in the space of the whole. */
   private at(amount: number, p: V3, out: Vector3): Vector3 { this.moved(amount, m4); return out.set(...p).applyMatrix4(m4); }
   private moved(amount: number, out: Matrix4): Matrix4 {
     const { swing, slide, squeeze } = this.leaf; if (swing) { a.set(...swing.at); out.makeRotationFromQuaternion(q4.setFromAxisAngle(b.set(...swing.axis).normalize(), swing.degrees * RAD * amount)); c.copy(a).applyMatrix4(out); return out.setPosition(a.x - c.x, a.y - c.y, a.z - c.z); }
+    if (this.leaf.runs) { const [turn, y, z] = this.leaf.runs(amount), h = this.home; c.copy(h).applyMatrix4(out.makeRotationX(turn)); return out.setPosition(h.x - c.x, h.y + y - c.y, h.z + z - c.z); }
     if (squeeze) { const k = 1 - (1 - squeeze.to) * amount; return out.makeScale(k, 1, 1 + 0.55 * amount).setPosition(squeeze.at * (1 - k), 0, 0); }
     return out.makeTranslation((slide?.[0] ?? 0) * amount, (slide?.[1] ?? 0) * amount, (slide?.[2] ?? 0) * amount);
   }
@@ -92,11 +101,11 @@ export class OpenPart implements Moving {
   }
   /** Opens it over some seconds; `share` 1 is as far as it goes. A locked one only rattles. */
   open(seconds = this.seconds, share = 1): Done {
-    if (!(seconds >= 0) || !(share >= 0 && share <= 1)) fail(`${this.of.kind}.${this.name}.open`, `it is to take ${seconds} seconds and open to ${share}`, `give seconds and a share from 0 to 1: part.open(1.2, 0.5).`);
+    if (!(seconds >= 0 && seconds < 1e6) || !(share >= 0 && share <= 1)) fail(`${this.of.kind}.${this.name}.open`, `it is to take ${seconds} seconds and open to ${share}`, `give seconds and a share from 0 to 1: part.open(1.2, 0.5).`);
     if (this.locked) { this.noise('locked'); this.g.log(`${this.of.kind}: the ${this.name} is locked and stays shut (set part.locked = false first)`); return { done: true }; }
     if (this.hand) return { done: true }; if (share > this.now) this.noise('open'); return this.runs(share, seconds);
   }
-  close(seconds = this.seconds * 0.85): Done { if (!(seconds >= 0)) fail(`${this.of.kind}.${this.name}.close`, `it is to take ${seconds} seconds`, 'give a number of seconds: part.close(1).'); return this.hand ? { done: true } : this.runs(0, seconds); }
+  close(seconds = this.seconds * 0.85): Done { if (!(seconds >= 0 && seconds < 1e6)) fail(`${this.of.kind}.${this.name}.close`, `it is to take ${seconds} seconds`, 'give a number of seconds: part.close(1).'); return this.hand ? { done: true } : this.runs(0, seconds); }
   toggle(): Done { return this.now > 0.12 ? this.close() : this.open(); }
 
   // ---- for hands (world/moving.ts)
@@ -113,12 +122,15 @@ export class OpenPart implements Moving {
   }
   private get natural(): 'left' | 'right' { return this.leaf.slide && this.travel > 1.5 ? 'right' : this.plan.hand; }
   /** Somebody behind it, where it can be opened from there as well. */
-  private behind(from: Vector3): boolean { return !!this.leaf.through && this.of.object.worldToLocal(c.copy(from)).z < 0; }
+  /** Something that shuts off a way, a barrier, a big door: both ends of where it is when it is shut, and whether it is in the way. Drivers stop for it. @internal */
+  bars(from: Vector3, to: Vector3): boolean { const [lo, hi] = this.leaf.solid!, root = this.of.object, y = 0; if (this.now > 0.85) return false; /* one that is only hidden is as solid as before */ root.updateWorldMatrix(true, false); const z = (lo[2] + hi[2]) / 2; from.set(lo[0], y, z).applyMatrix4(root.matrixWorld); to.set(hi[0], y, z).applyMatrix4(root.matrixWorld); return true; }
+  /** @internal */ get gone(): boolean { return this.of.gone; } /** @internal */ get shutsOff(): boolean { return !!this.leaf.solid && !!(this.leaf.through || this.leaf.minds); }
+  /** @internal */ behind(from: Vector3): boolean { return !!this.leaf.through && this.of.object.worldToLocal(c.copy(from)).z < 0; }
   /** Where to stand: `amount` open. What swings far or slides away he goes along with, so ask again as it moves. */
   stand(from: Vector3, shut = false, amount = shut ? this.now : 0): Place3 {
     const { leaf } = this, { slide } = leaf, root = this.of.object, p = new Vector3(), far = this.behind(from), { natural: hand } = this; root.updateWorldMatrix(true, false); let turn: number;
-    if (slide && this.travel > 1.5) { // a wall of a door: he walks beside it and pushes, his face where it goes
-      const way = Math.sign(slide[0]) * (shut ? -1 : 1); this.at(amount, (far ? leaf.through! : leaf).haft.at, p); p.x -= way * 0.38; p.z += far ? -0.36 : 0.36; turn = way * (far ? Math.PI - 1.15 : 1.15);
+    if (slide && this.travel > 1.5) { // a wall of a door: he walks beside it and pushes, his face where it goes; before one that runs up under the ceiling he stays
+      const way = Math.sign(slide[0]) * (shut ? -1 : 1); this.at(leaf.runs ? 0 : amount, (far ? leaf.through! : leaf).haft.at, p); p.x -= way * 0.38; p.z += far ? -0.36 : 0.36; turn = leaf.runs ? (far ? Math.PI : 0) : way * (far ? Math.PI - 1.15 : 1.15);
     } else { const q = this.planFor(shut), k = clamp((amount - q.from) / (1 - q.from), 0, 1); p.set(q.x0 + (q.x1 - q.x0) * k, 0, q.z0 + (q.z1 - q.z0) * k); ({ turn } = q); }
     p.y = 0; const look = d.set(Math.sin(turn), 0, -Math.cos(turn)).transformDirection(root.matrixWorld); p.applyMatrix4(root.matrixWorld); const facing = ((Math.atan2(look.x, -look.z) / RAD) + 360) % 360; p.y = this.g.world.ground(p.x, p.z, root.matrixWorld.elements[13] + 0.6).y; return { at: p, facing, hand };
   }
@@ -163,9 +175,16 @@ export class OpenPart implements Moving {
     if (this.task) { this.runsOn(this.task, dt); return true; } return (this.busy = this.drifts(dt) || this.shake > 0);
   }
   private runsOn(t: NonNullable<OpenPart['task']>, dt: number): void {
-    const next = Math.min(1, t.t + dt / t.seconds), x = t.from + (t.to - t.from) * smooth(next); if (t.to > t.from && this.of.meets(this, x)) return; // it waits for whoever stands in its way, and he steps back
+    const next = Math.min(1, t.t + dt / t.seconds), x = t.from + (t.to - t.from) * smooth(next); if (t.to > t.from ? this.of.meets(this, x) : this.leaf.minds && this.barred) return; // it waits for whoever stands in its way, and he steps back
     const { sounds } = this.leaf, left = (1 - next) * t.seconds; if (!t.to && !t.said && sounds.slides && left <= (sounds.home ?? 1)) { t.said = true; if (t.seconds > (sounds.home ?? 1) * 0.8) this.says('slide shut'); else t.said = false; }
     t.t = next; this.now = x; this.pose(); if (next < 1) return; this.task = null; if (!t.to) { if (!t.said) this.says('close'); this.now = 0; this.pose(); } else if (t.to > 0.97 && this.leaf.sounds.stop) this.says('stop', 0.6);
+  }
+  /** Is anybody or anything under it that it would come down on? Two rays from post to post, at a shin and at a hip, like the light that stops a real one. */
+  private get barred(): boolean {
+    const [lo, hi] = this.leaf.solid!, z = (lo[2] + hi[2]) / 2, root = this.of.object; root.updateWorldMatrix(true, false);
+    for (const y of [0.35, 1]) { a.set(lo[0] + 0.09, y, z).applyMatrix4(root.matrixWorld); b.set(hi[0] - 0.09, y, z).applyMatrix4(root.matrixWorld); /* from inside the opening: the leaf is five centimetres wider on each side and runs behind the wall, or in it */ const l = a.distanceTo(b); if (this.g.world.ray(a, b.sub(a), l, { ignore: this.of.solids })) return true; }
+    for (const me of presentOf(this.g) as unknown as { position: Vector3; vehicle: unknown }[]) if (!me.vehicle) { d.copy(me.position); root.worldToLocal(d); if (d.x > lo[0] - 0.2 && d.x < hi[0] + 0.2 && Math.abs(d.z - z) < 0.36 && d.y > -1.7 && d.y < 1.9) return true; }
+    return false;
   }
   /** How fast a lid has to be thrown up from where it is to get over its highest point: nobody lets go of one with less, or it would come down on his head. */
   private get over(): number { const { degrees, lean = 0, heavy = 15 } = this.leaf.swing!, w = Math.abs(degrees) * RAD, x = w * this.now + lean * RAD; return x > Math.PI / 2 ? 0 : (Math.sqrt(2 * heavy * (1 - Math.sin(x))) / w) * 1.25 + 0.05; }
@@ -194,6 +213,8 @@ export class Opening {
   readonly parts: readonly OpenPart[];
   /** What lies loose in it, by plain names, for whoever takes it out: `joe.hold(fridge.things.milk)`. */
   readonly things: Record<string, Object3D> = {};
+  /** All of it that is solid, for rays that must not meet it itself. @internal */
+  readonly solids: Object3D[] = [];
   gone = false;
   private readonly g: Game; private readonly wake: (o: Opening) => void; private readonly lamps: { lamp: Lamp; part: OpenPart }[] = []; private readonly uses: { remove(): void }[] = [];
   constructor(g: Game, kind: string, v: Wanted & { at?: Place; facing: Facing; on?: Object3D; prompt: boolean; open: number }, wake: (o: Opening) => void, prefab: (id: string) => Prefab) {
@@ -201,19 +222,27 @@ export class Opening {
     if (like) { const picks = Object.fromEntries([...Object.entries(f.holes ?? {}).map(([n, pick]) => [n, { pick, pivot: [0, 0, 0] as V3 }] as const), ...leaves.map((l) => [l.name, { pick: l.pick, pivot: pivotOf(l) }] as const)]); for (const [name, shells] of takeApart(like, kind, picks, f.gone)) { if (name[0] === '-') continue; const to = name ? this.under(root, name, picks[name]!.pivot) : root, l = leaves.find((x) => x.name === name), { as } = l ?? {}; for (const s of shells) { const m = new Mesh(s.geometry, s.material); m.name = f.like!; if (as && l!.swing) m.quaternion.setFromAxisAngle(a.set(...l!.swing.axis).normalize(), -as * l!.swing.degrees * RAD); else if (as && l!.slide) m.position.set(-l!.slide[0] * as, -l!.slide[1] * as, -l!.slide[2] * as); to.add(m); } } }
     const groups = leaves.map((l) => this.under(root, l.name, pivotOf(l)));
     // What moves is solid by itself, the rest as it stands there.
-    const off: Object3D[] = []; for (const q of groups) q.traverse((o) => { if ((o as Mesh).isMesh) { o.userData['solid'] = false; off.push(o); } }); const { at, facing, on } = v, high = f.hangs !== undefined && Array.isArray(at) && at.length === 2 && !on ? new Vector3(at[0], g.world.point(at).y + f.hangs, at[1]) : at;
-    if (on) { if (high) root.position.copy(Array.isArray(high) ? new Vector3(high[0], high.length === 3 ? high[1] : f.hangs ?? 0, high[high.length - 1]) : high); on.updateWorldMatrix(true, false); const turn = typeof facing === 'number' ? facing : g.world.heading(on.worldToLocal(g.world.point(facing)), root.position); root.rotation.y = (180 - turn) * RAD; on.add(root); g.world.add(root, { solid: 'mesh', surface: f.surface }); } else g.world.add(root, { at: high ?? [0, 0], facing, solid: 'mesh', surface: f.surface });
-    root.userData['opens'] = this; numbered(g, 'prop', root, { id: `opens:${kind}`, o: { age: v.age, color: v.color, width: v.width, height: v.height, seed: v.seed, empty: v.empty } });
-    this.parts = leaves.map((l, i) => new OpenPart(g, this, l, groups[i]!, v)); for (const [i, p] of this.parts.entries()) { if (p.solid) g.world.add(p.solid, { solid: 'mesh', moves: true, surface: leaves[i]!.surface ?? f.surface }); numbered(g, 'door', p); }
+    const more = leaves.flatMap((l) => l.more ?? []).map((m) => ({ ...m, of: this.under(root, m.name, [0, 0, 0]) })); for (const q of [...groups, ...more.map((m) => m.of)]) q.traverse((o) => { if ((o as Mesh).isMesh) o.userData['solid'] = false; }); const { at, facing, on } = v, high = f.hangs !== undefined && Array.isArray(at) && at.length === 2 && !on ? new Vector3(at[0], g.world.point(at).y + f.hangs, at[1]) : at;
+    if (on) { if (high) root.position.copy(Array.isArray(high) ? new Vector3(high[0], high.length === 3 ? high[1] : f.hangs ?? 0, high[high.length - 1]) : (high as Vector3)); on.updateWorldMatrix(true, false); const turn = typeof facing === 'number' ? facing : g.world.heading(on.worldToLocal(g.world.point(facing)), root.position); root.rotation.y = (180 - turn) * RAD; on.add(root); g.world.add(root, { solid: 'mesh', surface: f.surface }); } else g.world.add(root, { at: high ?? [0, 0], facing, solid: 'mesh', surface: f.surface });
+    root.userData['opens'] = this; const loose: Object3D[] = [];
+    this.parts = leaves.map((l, i) => new OpenPart(g, this, l, groups[i]!, v)); this.solids.push(root); for (const [i, p] of this.parts.entries()) { if (p.solid) this.solids.push(p.solid); if (p.solid) g.world.add(p.solid, { solid: 'mesh', moves: true, surface: leaves[i]!.surface ?? f.surface }); numbered(g, 'door', p); }
+    for (const { of, solid: [lo, hi], name } of more) { unseen ??= new MeshBasicMaterial(); const p = of.position, m = new Mesh(new BoxGeometry(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]).translate((lo[0] + hi[0]) / 2 - p.x, (lo[1] + hi[1]) / 2 - p.y, (lo[2] + hi[2]) / 2 - p.z), unseen); m.visible = false; m.userData['part'] = this.parts[0]; m.name = `solid ${name}`; this.solids.push(m); of.add(m); g.world.add(m, { solid: 'mesh', moves: true, surface: f.surface }); }
     for (const [i, l] of leaves.entries()) if (l.lamp) { const lamp = g.light.lamp({ kind: 'bulb', lm: l.lamp.lm, kelvin: l.lamp.kelvin, radius: 0.02 }); lamp.position.set(...l.lamp.at); lamp.on = false; root.add(lamp); this.lamps.push({ lamp, part: this.parts[i]! }); }
     if (!v.empty) f.fill?.(this, (id, part, at, turn = 0, name = id, tilt = 0) => { if (!(g as unknown as { assets: { has(id: string): boolean } }).assets.has(id)) return new Object3D(); // not among what this game has loaded
-      const own = part.endsWith('*'), leaf = this.parts.find((p) => p.name === (own ? part.slice(0, -1) : part)), holder = (own ? leaf?.object : leaf?.inside) ?? root, to: V3 = own ? [at[0] - holder.position.x, at[1] - holder.position.y, at[2] - holder.position.z] : at, o = unnumbered(g, () => g.props.add(id, { on: holder, at: to, facing: 180 - turn, tilt, solid: false })); this.things[name] = o; numbered(g, 'prop', o, { id, o: {} }); return o; });
-    if (v.open) this.parts[0]!.amount = v.open; this.lit(); if (v.prompt) for (const p of this.parts) this.offers(p);
+      const own = part.endsWith('*'), leaf = this.parts.find((p) => p.name === (own ? part.slice(0, -1) : part)), holder = (own ? leaf?.object : leaf?.inside) ?? root, to: V3 = own ? [at[0] - holder.position.x, at[1] - holder.position.y, at[2] - holder.position.z] : at, o = unnumbered(g, () => g.props.add(id, { on: holder, at: to, facing: 180 - turn, tilt, solid: false })); this.things[name] = o; loose.push(o); numbered(g, 'prop', o); return o; });
+    // For other copies of the run it is one thing, with the numbers of all its parts: what opens, what lies in it, its lamps.
+    numbered(g, 'prop', root, { id: `opens:${kind}`, o: { age: v.age, color: v.color, width: v.width, height: v.height, seed: v.seed, empty: v.empty, open: v.open, locked: v.locked }, parts: [...this.parts, ...loose, ...this.lamps.map((l) => l.lamp)] });
+    for (const p of this.parts) if (p.doorway) { const gap = new Object3D(), [lo, hi] = p.doorway; gap.name = 'doorway'; gap.position.set((lo[0] + hi[0]) / 2, 1.1, 0); root.add(gap); this.gaps.set(p, gap); } // on every copy, also where nobody is offered anything by it: another one says by this what its handle is
+    if (v.open) this.parts[0]!.amount = v.open; this.lit(); if (v.prompt) for (const [i, p] of this.parts.entries()) if (leaves[i]!.asks !== false) this.offers(p); for (const p of this.parts) if (p.shutsOff) gatesOf(g).add(p);
   }
+  /** Where what has run up under the ceiling is taken hold of. */ private readonly gaps = new Map<OpenPart, Object3D>();
   private under(root: Group, name: string, pivot: V3): Group { let q = root.children.find((x) => x.name === name) as Group | undefined; if (!q) { q = new Group(); q.name = name; q.position.set(...pivot); root.add(q); } return q; }
   private offers(p: OpenPart): void {
-    const [open, close] = SAYS[p.kind], free = (): boolean => !p.hand && !this.gone, base = { weak: true, reach: 1.9, gaze: this.parts.length > 1 ? 0.86 : 0.6 };
-    this.uses.push(this.g.player.usable(p.knob, { ...base, label: open, use: () => void p.open(), when: () => free() && p.amount < 0.12 && !p.locked }), this.g.player.usable(p.knob, { ...base, label: close, use: () => { p.noise('take'); void p.close(); }, when: () => free() && p.amount >= 0.12 }), this.g.player.usable(p.knob, { ...base, label: 'Locked', use: () => p.noise('locked'), when: () => free() && p.amount < 0.12 && p.locked }));
+    const [open, close] = SAYS[p.kind], free = (): boolean => !p.hand && !this.gone, base = { weak: true, reach: 1.9, gaze: this.parts.length > 1 ? 0.86 : 0.6 }, shuts = (): void => { p.noise('take'); void p.close(); };
+    // Of what one goes through each side has a handle of its own, or whoever is inside would stay there; and a door that has run up under the ceiling is taken hold of where it was.
+    for (const [at, side] of [[p.knob, 1], [p.back, -1]] as const) { if (!at) continue; const here = (who?: unknown): boolean => free() && (!p.back || p.behind((who as { position: Vector3 }).position) === side < 0);
+      this.uses.push(this.g.player.usable(at, { ...base, label: open, use: () => void p.open(), when: (who) => here(who) && p.amount < 0.12 && !p.locked }), this.g.player.usable(at, { ...base, label: close, use: shuts, when: (who) => here(who) && p.amount >= 0.12 }), this.g.player.usable(at, { ...base, label: 'Locked', use: () => p.noise('locked'), when: (who) => here(who) && p.amount < 0.12 && p.locked })); }
+    const gap = this.gaps.get(p); if (gap) this.uses.push(this.g.player.usable(gap, { ...base, label: close, use: shuts, when: () => free() && p.amount >= 0.12 }));
   }
   /** One of its parts by name; the main one without. */
   part(name?: string): OpenPart { return name === undefined ? this.parts[0]! : choose(`${this.kind}.part`, 'part', name, Object.fromEntries(this.parts.map((p) => [p.name, p]))); }
@@ -227,7 +256,7 @@ export class Opening {
   /** The main part: `fridge.part('freezer').open()` for another one. */
   open(seconds?: number, share?: number): Done { return this.parts[0]!.open(seconds, share); }
   /** Shuts whatever stands open. */
-  close(seconds?: number): Done { const all = this.parts.filter((p) => p.amount > 0).map((p) => p.close(seconds)); return { get done() { return all.every((x) => x.done); } }; }
+  close(seconds?: number): Done { const all = this.parts.map((p) => p.close(seconds)) /* also one that has only just been told to open */; return { get done() { return all.every((x) => x.done); } }; }
   get isOpen(): boolean { return this.parts.some((p) => p.isOpen); }
   /** Its lamps burn while their door is open. @internal */
   lit(): void { for (const { lamp, part } of this.lamps) lamp.on = part.amount > 0.012; }
@@ -254,7 +283,7 @@ export class Openings {
   constructor(g: Game, prefab: (id: string) => Prefab) { this.g = g; this.prefab = prefab; g.engine.use('openings', this, 4.6); }
   add(kind: string, o: OpensOptions = {}): Opening {
     if (Object.hasOwn(ALSO, kind)) kind = ALSO[kind]!; choose('props.opens', 'thing that opens', kind, FURNITURE, 'See ./gecam help props.');
-    const v = options('props.opens', o, { at: 'point?', facing: ['number|point', 180], on: 'object?', open: ['number', 0], locked: ['boolean', false], empty: ['boolean', false], age: ['number', 0.4], color: 'color?', width: 'positive?', height: 'positive?', prompt: ['boolean', true], seed: ['string', ''] }), x = new Opening(this.g, kind, v, (q) => this.awake.add(q), this.prefab); this.all.push(x); return x;
+    const v = options('props.opens', o, { at: 'point?', facing: ['number|point', 180], on: 'object?', open: ['number', 0], locked: ['boolean', false], empty: ['boolean', false], age: ['number', 0.4], color: 'color?', width: 'positive?', height: 'positive?', prompt: ['boolean', true], seed: ['string', ''] }); if (!v.on && (o.at as unknown as { isObject3D?: boolean } | undefined)?.isObject3D) v.at = o.at; /* a place on a deck stays one (`boat.spot`), and it goes along */ const x = new Opening(this.g, kind, v, (q) => this.awake.add(q), this.prefab); this.all.push(x); return x;
   }
   step(dt: number): void {
     if (--this.look < 0) { this.look = 30; for (let i = this.all.length - 1; i >= 0; i--) { let top: Object3D = this.all[i]!.object; while (top.parent) top = top.parent; if (top !== this.g.scene) { const [x] = this.all.splice(i, 1); this.awake.delete(x!); x!.end(); } } } // taken away

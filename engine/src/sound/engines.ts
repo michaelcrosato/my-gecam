@@ -27,6 +27,10 @@ export const ENGINES = {
   race10: P({ idle: 3500, redline: 14500, fire: even(10), bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: same(10, 0.55), pipe: 1.076, ring: 0.687, mute: 2191.2, open: 0.348, spl: 132, uneven: 0.068, lope: 0, rise: 0.397, intake: -4.688, airbox: 320, mech: -33.5, pops: 0.5, gearWhine: [5.1, -28], body: 0.732 }),
   /** 11 l turbo diesel, lorry or bus */
   diesel6: P({ idle: 620, redline: 2300, fire: even(6), bank: same(6, 0), runner: [0.5, 0.45, 0.4, 0.4, 0.45, 0.5], pipe: 4.305, ring: 0.548, mute: 699, open: 0, spl: 102, uneven: 0.113, lope: 0, rise: 1.162, intake: -6.485, airbox: 70.2, mech: -21, knock: 2.287, turbo: { level: -19.1, hz: 3300, lag: 1.2, valve: 'hiss' }, pops: 0, flow: 1.66, body: 0.766 }),
+  /** slow six-cylinder diesel below the deck of a fishing boat, its exhaust in the funnel */
+  marine6: P({ idle: 470, redline: 2050, fire: even(6), bank: same(6, 0), runner: [0.7, 0.62, 0.55, 0.55, 0.62, 0.7], pipe: 6.4, ring: 0.6, mute: 430, open: 0.01, spl: 100, uneven: 0.16, lope: 0.03, rise: 1.5, intake: -9, airbox: 58, mech: -15, knock: 3, pops: 0, flow: 1.3, body: 0.6 }),
+  /** two-stroke twin outboard: breathes out under water, so one hears its cowl and gears more than its exhaust */
+  outboard: P({ idle: 820, redline: 5700, fire: even(4), bank: same(4, 0), runner: [0.22, 0.24, 0.24, 0.22], pipe: 0.62, ring: 0.62, mute: 640, open: 0.02, spl: 101, uneven: 0.2, lope: 0.08, rise: 0.5, intake: -2, airbox: 188, mech: -9, pops: 0, flow: 0.8, body: 0.8 }),
   /** 600 cc sports motorcycle */
   bike4: P({ idle: 1300, redline: 14000, fire: even(4), bank: same(4, 0), runner: [0.50, 0.52, 0.52, 0.50], pipe: 0.632, ring: 0.635, mute: 986.8, open: 0.098, spl: 111, uneven: 0.103, lope: 0, rise: 0.274, intake: 3.474, airbox: 159.3, mech: -11.2, pops: 0.4, flow: 1.411, body: 0.646 }),
   /** 45-degree V-twin: fires at 0 and 315 degrees, the potato-potato idle */

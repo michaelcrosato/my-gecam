@@ -25,7 +25,7 @@ export class Ways {
   private all: readonly Building[];
   private plain: Path;
   private time: () => number;
-  private links = new WeakMap<Building, { at: number; list: Link[]; ends: string }>();
+  private links = new WeakMap<Building, { at: number; shut: number; list: Link[]; ends: string }>();
   private legs = new WeakMap<Building, Map<string, Leg>>();
   /** Searches outdoors that led nowhere, when, and World.thinned then: they are the dear ones. */
   private lost = new Map<string, { at: number; thinned: number }>();
@@ -214,10 +214,10 @@ export class Ways {
   private beside(b: Building, p: Building['portals'][number]): [Vector3, Vector3] { const m = (p.from + p.to) / 2, y = b.plan.levels[p.level].y, at = (o: number) => b.root.localToWorld(p.axis === 'x' ? new Vector3(m, y, p.c + o) : new Vector3(p.c + o, y, m)); return [at(-0.55), at(0.55)]; }
   /** An archway nobody gets through: a gate that is down, boards before it. */
   barred(b: Building, p: Building['portals'][number]): boolean { if (p.door || p.window) return false; const [u, v] = this.beside(b, p); return !this.w.sees(u.setY(u.y + 1), v.setY(v.y + 1)); }
-  /** Doorways with the steps in front of them, archways and stairs. Looked up again now and then, for the ground outside may come later. */
+  /** Doorways with the steps in front of them, archways and stairs. Looked up again now and then, for the ground outside may come later; and at once when a gate has gone up or down. */
   private passages(b: Building): Link[] {
-    const now = this.time(), old = this.links.get(b);
-    if (old && now - old.at < 6 && now >= old.at) return old.list;
+    const now = this.time(), old = this.links.get(b); let shut = 0; for (const p of b.portals) if (!p.door && !p.window) shut = (shut * 2 + (this.barred(b, p) ? 1 : 0)) % 0x3fffffff;
+    if (old && old.shut === shut && now - old.at < 6 && now >= old.at) return old.list;
     const list: Link[] = [], world = (x: number, y: number, z: number) => b.root.localToWorld(new Vector3(x, y, z));
     for (const p of b.portals) {
       if (p.window || this.barred(b, p)) continue;
@@ -237,7 +237,7 @@ export class Ways {
     }
     for (const q of b.outer ?? []) list.push({ a: OUT, b: ROOF, points: q.map(([x, y, z]) => world(x, y, z)), door: null, wide: 0.45 });
     const ends = list.map((l) => `${l.a} ${l.b} ${l.points.map((p) => p.toArray())}`).join(); if (old && old.ends !== ends) this.legs.delete(b); // pieces of ways are kept by the numbers of their passages: with one fewer those would be other rooms
-    this.links.set(b, { at: now, list, ends });
+    this.links.set(b, { at: now, shut, list, ends });
     return list;
   }
   /** Foot of the steps that lead straight away from an outside door, or null on level ground. A single step a good way off is none of its steps: that is the kerb of the pavement it stands at, and nobody goes down to the road first to come in from the side. */

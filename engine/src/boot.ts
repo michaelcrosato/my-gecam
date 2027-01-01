@@ -46,7 +46,8 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     session.loop();
     // The head of the page holds this place from the first moment on (tools/lib/head.mjs); whoever has asked meanwhile is answered now.
     const a = ((globalThis as any).attract ??= {}) as { clips: string[]; play(name: string): Promise<unknown>; asked?: { name: string; done(v: unknown): void; failed(e: unknown): void }[] }, asked = a.asked ?? []; delete a.asked;
-    a.clips = screens.reel.names; a.play = (name) => screens.play(name); for (const q of asked) await a.play(q.name).then(q.done, q.failed);
+    // Of several who have asked while the page was loading the last one counts, as it does later on: the others hear that theirs was stopped.
+    a.clips = screens.reel.names; a.play = (name) => screens.play(name); const last = asked.pop(); for (const q of asked) try { q.done({ clip: screens.reel.named(q.name).name, how: 'stopped', seconds: 0 }); } catch (e) { q.failed(e); } if (last) await a.play(last.name).then(last.done, last.failed);
   } catch (e) {
     if (round) hub!.fail(String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 300)); // the others need not wait for this one
     const screen = pageScreen(); screen?.fail(e instanceof NoWebGpu ? screen.text[isSecureContext ? 'noGpu' : 'insecure']! : `${screen.text['failed']}${crowded(e) ? ` ${screen.text['full']}` : ''}`, report(session, e), !round); if (screen && e instanceof NoWebGpu) return;
@@ -78,7 +79,7 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
 }
 
 /** For the command line: steps the game without a screen, and answers questions about it. */
-function hook(s: Session): void {
+export function hook(s: Session): void {
   const png = async (w: number, h: number) => {
     const c = new OffscreenCanvas(w, h);
     c.getContext('2d')!.putImageData(new ImageData(await s.engine.photo(w, h), w, h), 0, 0);
@@ -90,7 +91,8 @@ function hook(s: Session): void {
   s.engine.gpu.profile = true;
   const { args = {}, tune = {}, choose = {}, together = null, keys = false, captions = null } = (globalThis as any).__gecamTools ?? {}; if (captions) s.settings.set('captions', captions);
   s.replays = false; s.asPlayer = true; s.args = args; s.dev.from(tune); s.choices.from(choose);
-  let tail = 60; const spent = { step: 0, draw: 0 }, empty = (): void => { s.saved.locked = false; s.saved.clear(); }; // every run of the tools starts with nothing kept, whatever the one before was
+  /** Steps that are left of what comes after the end of a run, null before that; and whether a picture was taken of it. */
+  let tail: number | null = null, looked = false; const spent = { step: 0, draw: 0 }, empty = (): void => { s.saved.locked = false; s.saved.clear(); }; // every run of the tools starts with nothing kept, whatever the one before was
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
   const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
   /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
@@ -114,9 +116,11 @@ function hook(s: Session): void {
     /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */
     start: () => ({ title: s.spec.title, took: s.took, style: s.spec.style ?? styleFor(s.spec) }),
     // No seed arrives as null from outside: it must mean the same run in every tool.
-    begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = 60; s.asPlayer = !title; empty(); s.scene = scene; return s.begin(demo, seed ?? undefined); },
+    begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = null; s.asPlayer = !title; empty(); s.scene = scene; return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */
-    resume: (data: unknown, seed: number) => { tail = 60; s.scene = null; return s.begin(true, seed, data); },
+    resume: (data: unknown, seed: number) => { tail = null; s.scene = null; return s.begin(true, seed, data); },
+    /** What the game says it takes to go on from this moment (`resume` in game({...})), for a run that begins there; null if it says nothing, or not now. */
+    snapshot: () => s.snapshot(),
     /**
      * Runs so many seconds of game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. While somebody
      * reads a note the clock stands still: that comes on top, and if it happens right before the end, the note is what one gets to see.
@@ -124,20 +128,22 @@ function hook(s: Session): void {
     async advance(seconds: number, warm = 1.2): Promise<object> {
       const view = Math.round(warm * 60), all = Math.round(seconds * 60);
       for (let left = all, still = 0, i = 1; left > 0; i++) {
-        if (s.run.over) { if (tail === 0) break; left = Math.min(left, tail); tail = 0; } // a second of aftermath, then the run is done
+        if (s.run.over) { // a second of aftermath, or as long as the game wants its end to be seen; then the run is done. Whoever comes for a picture only then gets one of it all the same
+          if (tail === null) { tail = Math.max(60, Math.round((s.run.over.hold ?? 0) * 60)); looked = false; } if (tail <= 0) { if (looked || !view) break; tail = view; } left = Math.min(left, tail);
+        }
         const was = s.run.time, began = performance.now(); s.step(); spent.step += (performance.now() - began - spent.step) * 0.02; const goes = s.run.time > was, seen = left <= view;
-        if (goes) { left--; still = 0; if (left === view - 1 && all > view) for (const p of s.engine.panes) p.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
-        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; await s.engine.idle(); /* what has come while nobody looked is made for the card beside the game: whoever steps by hand has to give it the time */ const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (goes) { left--; if (tail !== null) tail--; still = 0; if (left === view - 1 && all > view) for (const p of s.engine.panes) p.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
+        if (left < view && s.engine.due) { looked = true; const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; await s.engine.idle(); /* what has come while nobody looked is made for the card beside the game: whoever steps by hand has to give it the time */ const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
         if (i % 240 === 0) await new Promise((r) => setTimeout(r));
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], /** Recordings somebody has moved by. */ played: [...((s.run as any).made?.get('people')?.played ?? [])], open: [...s.assets.open], seeded: [...s.assets.seeded], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over }, unlisted: unlisted(), /** Lines that were said and have no recording. */ mute: (s.run as any).sound?.murmured?.size ?? 0 }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), /** When it ended, in seconds; `time` goes on for a moment. */ ended: s.run.over ? s.run.journal.findLast(([, w]) => /^END /.test(w))?.[0] ?? null : null, over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], /** Recordings somebody has moved by. */ played: [...((s.run as any).made?.get('people')?.played ?? [])], open: [...s.assets.open], seeded: [...s.assets.seeded], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over }, unlisted: unlisted(), /** Lines that were said and have no recording. */ mute: (s.run as any).sound?.murmured?.size ?? 0 }),
     /** The game's own description, as far as it is words and numbers: for the head of its page. */
     spec: () => JSON.parse(JSON.stringify(s.spec)),
     /** A challenge from its beginning to its end, without pictures: by the autopilot, or by somebody who does nothing (null) or holds one thing down all the time, [action, how far]. */
     trial: async (id: string, seed: number, lazy?: [string, number | [number, number]] | null) => {
-      tail = 60; s.asPlayer = true; empty(); s.scene = { challenge: id }; await s.begin(lazy === undefined, seed); const bot = s.input.bot, t = s.trial!;
+      tail = null; s.asPlayer = true; empty(); s.scene = { challenge: id }; await s.begin(lazy === undefined, seed); const bot = s.input.bot, t = s.trial!;
       for (let n = 1; !t.over && !s.run.over && n < 60 * 700; n++) { if (lazy) { const [a, v] = lazy; if (Array.isArray(v)) bot.vector(a, v[0], v[1]); else bot.set(a, v); } s.step(); if (s.engine.due) (s.engine as any).pictureDebt -= 1; if (n % 600 === 0) await new Promise((r) => setTimeout(r)); }
       return { ...(t.over ?? t.end(!!s.run.over?.won)), seconds: s.run.time - t.from, of: t.seconds };
     },

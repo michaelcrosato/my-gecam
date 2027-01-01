@@ -2350,6 +2350,17 @@
   "author": "gecam",
   "source": "engine/src/place/nature"
  },
+ "place:sea": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "open sea, or a basin of water",
+  "files": {},
+  "needs": ["body_splash", "step_water", "swim_stroke", "water_lap"],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ },
  "place:shore": {
   "kind": "kit",
   "hidden": true,

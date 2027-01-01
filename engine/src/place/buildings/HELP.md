@@ -52,6 +52,9 @@ T workshop, O office, S shop, R storage, X closet, E empty; a blank or . is outd
 g.player.walk({ at: home.spots.kitchen, facing: home.views.kitchen });   // every room by name, and the heading with most to see
 home.spots.door  .entry      // outside the front door, looking at it; just inside, looking in. All with their coordinates: ./gecam look house
 home.rooms.kitchen.light(false)      // switches; .lamps are the lamps, .min .max its corners, .contains(p)
+const free = home.rooms.den.wall('file_cabinet_grey', { front: 0.6 });   // where it can still stand with its back to a wall, so much free floor before it: { at, facing }, or null
+if (free) g.props.opens('file_cabinet_grey', free);                          // wall(1.1, 0.5): for something 1.1 m wide and 0.5 m deep; .free(3): free places on its floor
+for (const o of home.opens) if (o.room === 'kitchen') g.props.add('key_ring', { on: o.part().inside!, at: [0, 0.01, 0] });   // built with `opens: true`: fridge, cooker, wardrobes, desks, drawers open (`help world`)
 home.roomAt(g.player.position)       // 'kitchen', or null outdoors; in a doorway the nearer room
 home.lights(false);                  // the whole house
 home.power = false;                  // a power cut: lamps, television, the hum of the fridge die, no switch is offered; true: all as it was
@@ -60,6 +63,7 @@ d.open(1.2); d.close(); d.toggle(); d.knock();   // seconds; can be waited for: 
 d.locked = true; d.locked = false;   // an open one shuts first
 d.strength = 3; d.strength = 'never';                   // so many kicks burst it, `d.kick()` then returns true; never: the prompt says "Locked"
 d.isOpen  d.angle  d.position  d.sides[0]               // sides: a step away on each side of it
+home.garage!.open(4);  home.garage!.close();            // the garage door of a house; `garage: true` in the options: the player may work it, too
 const c = home.closets[0];           // { door, at, facing, room, front }: bedrooms of house, rowhouse and cabin have one; letter X in your own plans
 const p = g.people.add('man_checked_shirt', { at: c.at, facing: c.facing });   // nobody sees him until c.door opens
 p.goTo(c.front);   // comes out: `front` is free floor before the door, which opens by itself

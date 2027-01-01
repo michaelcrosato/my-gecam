@@ -1,7 +1,10 @@
 // Runs small games in headless Chrome. GC_GPU=swiftshader does it without a graphics card (./gecam test --soft).
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { launch } from '../tools/lib/chrome.mjs';
 import { decodePng } from '../tools/lib/png.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
 import { reference } from './helpers/box.ts';
@@ -40,6 +43,11 @@ describe('a game in the browser', { timeout: 1200000 }, () => {
       const p = look(await s.photo(undefined, 640, 480)); assert.ok(p.mean > (id.startsWith('film') ? 8 : 14) && p.spread > 10, `${id}: brightness ${p.mean.toFixed(1)}, contrast ${p.spread.toFixed(1)}`);
     }
   });
+});
+
+test('far down in folders of long names a browser starts as anywhere else, and leaves nothing there', { timeout: 200000, skip: process.platform === 'win32' }, async () => { // nearly everybody who built a game in a folder of his own met this at ./setup
+  const was = process.env['TMPDIR'], home = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-deep-')), deep = path.join(home, 'a-folder-with-a-long-name-'.repeat(5)); fs.mkdirSync(deep); process.env['TMPDIR'] = deep;
+  try { const b = await launch(), page = await b.newPage({ hook: false }); assert.equal(await page.eval(() => 6 * 7), 42); await b.close(); assert.deepEqual(fs.readdirSync(deep), []); } finally { if (was === undefined) delete process.env['TMPDIR']; else process.env['TMPDIR'] = was; fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 test('a mistake names itself, the fix and the line', { timeout: 600000 }, async () => {

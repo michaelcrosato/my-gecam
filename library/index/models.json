@@ -10262,6 +10262,670 @@
   "author": "gecam",
   "source": "made by library/make/models/own/props.mjs"
  },
+ "buoy_red": {
+  "kind": "model",
+  "about": "Red channel buoy, rusty, gulls have been on it: can-shaped mark, number 4, lamp. Origin at the water line, 1.6 m stand out of it (1.1 x 3.0 x 1.1 m wide, high, deep)",
+  "tags": [
+   "buoy",
+   "channel",
+   "navigation",
+   "mark",
+   "water",
+   "sea",
+   "harbour",
+   "harbor",
+   "float",
+   "lamp",
+   "light",
+   "port"
+  ],
+  "files": {
+   "model": "models/buoy_red.glb"
+  },
+  "data": {
+   "size": [
+    1.15,
+    2.955,
+    1.15
+   ],
+   "surface": "metal",
+   "lamps": [
+    {
+     "at": [
+      0,
+      1.385,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 60,
+     "color": "#ff2210",
+     "radius": 0.03
+    }
+   ],
+   "surfaces": {
+    "lens": {
+     "thin": 0.9,
+     "lets": 0.85
+    }
+   }
+  },
+  "bytes": 101936,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "buoy_green": {
+  "kind": "model",
+  "about": "Green channel buoy, rusty, gulls have been on it: cone-shaped mark, number 7, lamp. Origin at the water line, 1.6 m stand out of it (1.1 x 3.0 x 1.1 m wide, high, deep)",
+  "tags": [
+   "buoy",
+   "channel",
+   "navigation",
+   "mark",
+   "water",
+   "sea",
+   "harbour",
+   "harbor",
+   "float",
+   "lamp",
+   "light",
+   "starboard"
+  ],
+  "files": {
+   "model": "models/buoy_green.glb"
+  },
+  "data": {
+   "size": [
+    1.15,
+    2.955,
+    1.15
+   ],
+   "surface": "metal",
+   "lamps": [
+    {
+     "at": [
+      0,
+      1.385,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 60,
+     "color": "#20ff70",
+     "radius": 0.03
+    }
+   ],
+   "surfaces": {
+    "lens": {
+     "thin": 0.9,
+     "lets": 0.85
+    }
+   }
+  },
+  "bytes": 103732,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "buoy_mooring": {
+  "kind": "model",
+  "about": "Orange mooring buoy with an iron ring and a tail of green rope that floats. Origin at the water line (1.3 x 1.1 x 0.63 m wide, high, deep)",
+  "tags": [
+   "buoy",
+   "mooring",
+   "float",
+   "ball",
+   "water",
+   "sea",
+   "harbour",
+   "harbor",
+   "boat",
+   "orange"
+  ],
+  "files": {
+   "model": "models/buoy_mooring.glb"
+  },
+  "data": {
+   "size": [
+    1.324,
+    1.068,
+    0.63
+   ],
+   "surface": "tile"
+  },
+  "bytes": 22880,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "life_ring": {
+  "kind": "model",
+  "about": "Life ring of white and red canvas over cork, with its line; lies flat (0.77 x 0.10 x 0.77 m wide, high, deep)",
+  "tags": [
+   "lifebuoy",
+   "lifebelt",
+   "life",
+   "ring",
+   "buoy",
+   "preserver",
+   "rescue",
+   "ship",
+   "boat",
+   "pool",
+   "harbour"
+  ],
+  "files": {
+   "model": "models/life_ring.glb"
+  },
+  "data": {
+   "size": [
+    0.774,
+    0.099,
+    0.774
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 10544,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "life_ring_board": {
+  "kind": "model",
+  "about": "Life ring on its white board with a hank of orange line, LIFE RING painted below; hangs from the middle of its back: on a wall or two posts, 1.5 m up (1.0 x 1.3 x 0.20 m wide, high, deep)",
+  "tags": [
+   "lifebuoy",
+   "lifebelt",
+   "life",
+   "ring",
+   "buoy",
+   "preserver",
+   "rescue",
+   "harbour",
+   "jetty",
+   "quay",
+   "board",
+   "wall"
+  ],
+  "files": {
+   "model": "models/life_ring_board.glb"
+  },
+  "data": {
+   "size": [
+    1.04,
+    1.284,
+    0.195
+   ],
+   "surface": "wood",
+   "solid": false
+  },
+  "bytes": 73608,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "oar": {
+  "kind": "model",
+  "about": "Oar of ash with a leather sleeve and a red tip, varnish worn off; lies along z, its blade at -z (2.0 m) (0.14 x 0.05 x 2.0 m wide, high, deep)",
+  "tags": [
+   "oar",
+   "oars",
+   "paddle",
+   "rowing",
+   "boat",
+   "boathouse"
+  ],
+  "files": {
+   "model": "models/oar.glb"
+  },
+  "data": {
+   "size": [
+    0.14,
+    0.046,
+    2.025
+   ],
+   "surface": "wood",
+   "solid": false
+  },
+  "bytes": 12848,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "fender": {
+  "kind": "model",
+  "about": "Boat's fender of white plastic with blue ends on a rope; hangs down from its origin (0.20 x 0.98 x 0.20 m wide, high, deep)",
+  "tags": [
+   "fender",
+   "boat",
+   "bumper",
+   "mooring",
+   "harbour",
+   "harbor",
+   "yacht",
+   "hull"
+  ],
+  "files": {
+   "model": "models/fender.glb"
+  },
+  "data": {
+   "size": [
+    0.2,
+    0.98,
+    0.2
+   ],
+   "surface": "tile",
+   "solid": false
+  },
+  "bytes": 10224,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "bollard": {
+  "kind": "model",
+  "about": "Heavy rusted iron bollard with rope and chain on its plate, scanned on a quay; the rope leads to +z, to the water (0.66 x 0.48 x 0.77 m wide, high, deep)",
+  "tags": [
+   "bollard",
+   "mooring",
+   "post",
+   "harbour",
+   "harbor",
+   "quay",
+   "pier",
+   "dock",
+   "ship",
+   "iron",
+   "rusty",
+   "rope"
+  ],
+  "files": {
+   "model": "models/bollard.glb"
+  },
+  "data": {
+   "size": [
+    0.661,
+    0.477,
+    0.768
+   ],
+   "surface": "metal"
+  },
+  "bytes": 110296,
+  "licence": "CC-BY-4.0",
+  "author": "orphanrtg",
+  "source": "https://sketchfab.com/3d-models/4bb0c24f0454468d9731600223801e3b"
+ },
+ "anchor": {
+  "kind": "model",
+  "about": "Old rusty anchor with a stock, lying on its side, a piece of chain at its ring (1.5 x 0.85 x 1.1 m wide, high, deep)",
+  "tags": [
+   "anchor",
+   "ship",
+   "boat",
+   "harbour",
+   "harbor",
+   "sea",
+   "iron",
+   "rusty",
+   "chain"
+  ],
+  "files": {
+   "model": "models/anchor.glb"
+  },
+  "data": {
+   "size": [
+    1.531,
+    0.849,
+    1.125
+   ],
+   "surface": "metal"
+  },
+  "bytes": 26284,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "lobster_pot": {
+  "kind": "model",
+  "about": "Lobster pot of grey laths on bows, netting at its ends, a stone inside, green line coiled on top (0.49 x 0.41 x 0.89 m wide, high, deep)",
+  "tags": [
+   "lobster",
+   "crab",
+   "pot",
+   "trap",
+   "creel",
+   "fishing",
+   "harbour",
+   "harbor",
+   "boat"
+  ],
+  "files": {
+   "model": "models/lobster_pot.glb"
+  },
+  "data": {
+   "size": [
+    0.493,
+    0.413,
+    0.894
+   ],
+   "surface": "wood"
+  },
+  "bytes": 33832,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "fish_crate": {
+  "kind": "model",
+  "about": "Empty orange fish box, scratched and stained (0.80 x 0.27 x 0.45 m wide, high, deep)",
+  "tags": [
+   "fish",
+   "box",
+   "crate",
+   "plastic",
+   "fishing",
+   "harbour",
+   "harbor",
+   "market",
+   "boat"
+  ],
+  "files": {
+   "model": "models/fish_crate.glb"
+  },
+  "data": {
+   "size": [
+    0.8,
+    0.27,
+    0.45
+   ],
+   "surface": "tile"
+  },
+  "bytes": 7608,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "fish_crate_full": {
+  "kind": "model",
+  "about": "Orange fish box full of cod on ice (0.80 x 0.28 x 0.47 m wide, high, deep)",
+  "tags": [
+   "fish",
+   "box",
+   "crate",
+   "cod",
+   "catch",
+   "ice",
+   "fishing",
+   "harbour",
+   "harbor",
+   "market",
+   "boat"
+  ],
+  "files": {
+   "model": "models/fish_crate_full.glb"
+  },
+  "data": {
+   "size": [
+    0.8,
+    0.281,
+    0.473
+   ],
+   "surface": "tile"
+  },
+  "bytes": 55788,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "rope_ladder": {
+  "kind": "model",
+  "about": "Rope ladder with nine wooden steps, 3 m; hangs down from its origin (0.49 x 3.2 x 0.13 m wide, high, deep)",
+  "tags": [
+   "rope",
+   "ladder",
+   "pilot",
+   "ship",
+   "boarding",
+   "climb",
+   "hull",
+   "tree",
+   "house"
+  ],
+  "files": {
+   "model": "models/rope_ladder.glb"
+  },
+  "data": {
+   "size": [
+    0.489,
+    3.239,
+    0.129
+   ],
+   "surface": "wood",
+   "solid": false
+  },
+  "bytes": 52868,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "ship_lamp": {
+  "kind": "model",
+  "about": "Anchor lamp of a ship: ribbed glass in a cage, galvanised, with a handle; glows after dark (0.20 x 0.37 x 0.20 m wide, high, deep)",
+  "tags": [
+   "lamp",
+   "lantern",
+   "ship",
+   "anchor",
+   "light",
+   "navigation",
+   "boat",
+   "storm",
+   "galvanised",
+   "harbour"
+  ],
+  "files": {
+   "model": "models/ship_lamp.glb"
+  },
+  "data": {
+   "size": [
+    0.202,
+    0.373,
+    0.202
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "lamps": [
+    {
+     "at": [
+      0,
+      0.142,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 90,
+     "kelvin": 2100,
+     "radius": 0.012,
+     "bare": true
+    }
+   ],
+   "surfaces": {
+    "lens": {
+     "thin": 0.8,
+     "lets": 0.8
+    }
+   }
+  },
+  "bytes": 21536,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "jetty": {
+  "kind": "model",
+  "about": "Three metres of a wooden jetty along z, 1.8 m wide: planks on piles. Origin at the water, deck 0.9 m above it, piles 2.6 m down; put the next one 3 m on (1.9 x 3.5 x 3.0 m wide, high, deep)",
+  "tags": [
+   "jetty",
+   "pier",
+   "dock",
+   "landing",
+   "stage",
+   "wooden",
+   "planks",
+   "boardwalk",
+   "harbour",
+   "harbor",
+   "lake"
+  ],
+  "files": {
+   "model": "models/jetty.glb"
+  },
+  "data": {
+   "size": [
+    1.87,
+    3.509,
+    3
+   ],
+   "surface": "wood"
+  },
+  "bytes": 122624,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "jetty_end": {
+  "kind": "model",
+  "about": "Head of the wooden jetty, 3 m, its end at +z: piles to make fast to, a ladder down to the water, tyre, cleat, rope. Origin at the water, deck 0.9 m above it (2.0 x 4.1 x 3.2 m wide, high, deep)",
+  "tags": [
+   "jetty",
+   "pier",
+   "dock",
+   "landing",
+   "stage",
+   "wooden",
+   "ladder",
+   "mooring",
+   "post",
+   "harbour",
+   "harbor",
+   "lake"
+  ],
+  "files": {
+   "model": "models/jetty_end.glb"
+  },
+  "data": {
+   "size": [
+    1.951,
+    4.128,
+    3.164
+   ],
+   "surface": "wood"
+  },
+  "bytes": 154448,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "quay_stone": {
+  "kind": "model",
+  "about": "Three metres of a stone quay along z, 2.3 m deep, the water on its -x side: coping, setts, weed below. Origin at the water, 1.6 m high, goes 2.4 m down; put the next one 3 m on (2.3 x 4.0 x 3.0 m wide, high, deep)",
+  "tags": [
+   "quay",
+   "wharf",
+   "harbour",
+   "harbor",
+   "wall",
+   "stone",
+   "pier",
+   "dock",
+   "granite",
+   "setts"
+  ],
+  "files": {
+   "model": "models/quay_stone.glb"
+  },
+  "data": {
+   "size": [
+    2.313,
+    4.002,
+    3
+   ],
+   "surface": "concrete"
+  },
+  "bytes": 131932,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "quay_stone_ladder": {
+  "kind": "model",
+  "about": "The stone quay with an iron ladder let into its wall, a bollard with rope and a mooring ring, 3 m along z, the water on its -x side. Origin at the water, 1.6 m high (2.4 x 4.6 x 3.0 m wide, high, deep)",
+  "tags": [
+   "quay",
+   "wharf",
+   "harbour",
+   "harbor",
+   "wall",
+   "stone",
+   "pier",
+   "dock",
+   "ladder",
+   "bollard",
+   "mooring",
+   "ring"
+  ],
+  "files": {
+   "model": "models/quay_stone_ladder.glb"
+  },
+  "data": {
+   "size": [
+    2.381,
+    4.578,
+    3
+   ],
+   "surface": "concrete"
+  },
+  "bytes": 152304,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
+ "shipwreck": {
+  "kind": "model",
+  "about": "Wreck of a small steel ship, 17 m, on its side: rusted through, frames showing, empty wheelhouse without panes, winch, its mast beside it in the sand. The ground is at y = 0 (11 x 5.9 x 17 m wide, high, deep)",
+  "tags": [
+   "wreck",
+   "ship",
+   "boat",
+   "shipwreck",
+   "trawler",
+   "stranded",
+   "aground",
+   "beach",
+   "shore",
+   "desert",
+   "rust",
+   "rusty",
+   "ruin",
+   "abandoned",
+   "hulk"
+  ],
+  "files": {
+   "model": "models/shipwreck.glb"
+  },
+  "data": {
+   "size": [
+    10.87,
+    5.895,
+    17.225
+   ],
+   "surface": "metal"
+  },
+  "bytes": 525644,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/boats/things.py"
+ },
  "place:rooms": {
   "kind": "kit",
   "hidden": true,
@@ -10390,6 +11054,7 @@
    "locker_metal",
    "loveseat_skirted_grey",
    "mattress_single",
+   "metal_cladding_red",
    "microwave",
    "nightstand_brown",
    "office_chair",
@@ -10418,6 +11083,7 @@
    "record_player",
    "rocking_chair_old",
    "rocking_horse",
+   "roof_shingle",
    "saucepan",
    "security_camera",
    "sheet_clothes",
@@ -10428,6 +11094,7 @@
    "sheet_stains",
    "sheet_tv",
    "sheet_wear",
+   "sheet_windows",
    "shelves_steel",
    "shopping_cart",
    "sideboard_ruined",
@@ -10623,6 +11290,7 @@
    "garden_hose",
    "gas_stove_white",
    "grandfather_clock",
+   "gravel_yard",
    "grill",
    "grime",
    "hatch_eu",
@@ -10644,6 +11312,7 @@
    "mailbox_us",
    "manhole_cover",
    "mattress_single",
+   "metal_cladding_red",
    "microwave",
    "nightstand_brown",
    "oil_lamp",
@@ -10848,6 +11517,7 @@
    "fridge_retro",
    "garden_gnome",
    "garden_hose",
+   "gravel_yard",
    "grill",
    "grime",
    "hatch_eu",
@@ -10859,6 +11529,7 @@
    "mailbox_us",
    "manhole_cover",
    "mattress_single",
+   "metal_cladding_red",
    "oil_lamp",
    "pickup_us",
    "picnic_table",
@@ -11030,6 +11701,7 @@
    "lino_brown",
    "lino_old_pattern",
    "loveseat_skirted_grey",
+   "metal_cladding_red",
    "microwave",
    "nightstand_brown",
    "phone_black",
@@ -11059,6 +11731,7 @@
    "sheet_stains",
    "sheet_tv",
    "sheet_wear",
+   "sheet_windows",
    "shelves_steel",
    "siding_cream",
    "sink_pedestal",
@@ -11211,6 +11884,7 @@
    "fabric_tartan_green",
    "fabric_velvet_brown",
    "facade_office_us",
+   "facade_rowhouse_brick",
    "facade_warehouse",
    "fire_hydrant",
    "fire_hydrant_old",
@@ -11441,6 +12115,7 @@
    "door_slam",
    "dumpster_blue",
    "facade_office_us",
+   "facade_rowhouse_brick",
    "facade_warehouse",
    "fire_hydrant",
    "fire_hydrant_old",
@@ -12105,6 +12780,7 @@
    "facade_desert_house",
    "facade_desert_shops",
    "facade_office_us",
+   "facade_rowhouse_brick",
    "facade_tiles_dark",
    "facade_tokyo_flats",
    "facade_tokyo_narrow",
@@ -12136,6 +12812,7 @@
    "garden_hose",
    "gas_stove_white",
    "grandfather_clock",
+   "gravel_yard",
    "grill",
    "grime",
    "hatch_eu",
@@ -12176,6 +12853,7 @@
    "market_stall",
    "mattress_double",
    "mattress_single",
+   "metal_cladding_red",
    "microwave",
    "milk_crate",
    "newspaper_box",
@@ -12448,6 +13126,8 @@
    "dumpster_blue",
    "fire_hydrant",
    "fire_hydrant_old",
+   "floor_boards_old",
+   "gravel_yard",
    "grime",
    "hatch_eu",
    "lawn_mown",
@@ -12457,6 +13137,7 @@
    "man_checked_shirt",
    "man_denim_jacket",
    "manhole_cover",
+   "metal_cladding_red",
    "newspaper_box",
    "parking_meter",
    "phone_booth",
@@ -12465,6 +13146,7 @@
    "plywood",
    "power_pole",
    "power_pole_simple",
+   "roof_shingle",
    "rubble_ground",
    "sedan_jp",
    "sedan_us",
@@ -12472,6 +13154,7 @@
    "sheet_shops",
    "sheet_windows",
    "siding_bare",
+   "siding_cream",
    "sign_ads_us",
    "stop_sign",
    "stucco_white",
@@ -12562,6 +13245,7 @@
    "fridge_white",
    "frying_pan",
    "gas_stove_white",
+   "gravel_yard",
    "grime",
    "hatch_eu",
    "ice_cream_freezer",
@@ -12581,6 +13265,7 @@
    "man_checked_shirt",
    "man_denim_jacket",
    "manhole_cover",
+   "metal_cladding_red",
    "microwave",
    "milk_crate",
    "newspaper_box",
@@ -12605,6 +13290,7 @@
    "range_old_white",
    "rocking_chair_old",
    "rocking_horse",
+   "roof_shingle",
    "rubble_ground",
    "saucepan",
    "security_camera",
@@ -12618,6 +13304,7 @@
    "sheet_windows",
    "shopping_cart",
    "siding_bare",
+   "siding_cream",
    "sign_ads_us",
    "sink_pedestal",
    "soap",
@@ -12682,6 +13369,7 @@
    "compact_eu",
    "concrete_grey",
    "facade_office_us",
+   "facade_rowhouse_brick",
    "facade_warehouse",
    "fire_hydrant",
    "fire_hydrant_old",
@@ -12785,6 +13473,7 @@
    "fabric_tartan_green",
    "fabric_velvet_brown",
    "facade_office_us",
+   "facade_rowhouse_brick",
    "facade_warehouse",
    "fire_hydrant",
    "fire_hydrant_old",
@@ -12943,13 +13632,17 @@
    "concrete_grey",
    "fire_hydrant",
    "fire_hydrant_old",
+   "floor_boards_old",
+   "gravel_yard",
    "grime",
    "hatch_eu",
    "lawn_mown",
    "man_beige_sweater",
    "manhole_cover",
+   "metal_cladding_red",
    "pickup_us",
    "place:trees",
+   "plywood",
    "power_pole",
    "power_pole_simple",
    "roof_shingle",
@@ -13061,6 +13754,7 @@
    "garden_hose",
    "gas_stove_white",
    "grandfather_clock",
+   "gravel_yard",
    "grill",
    "grime",
    "hatch_eu",
@@ -13081,6 +13775,7 @@
    "loveseat_skirted_grey",
    "man_beige_sweater",
    "manhole_cover",
+   "metal_cladding_red",
    "microwave",
    "nightstand_brown",
    "phone_black",
@@ -13276,6 +13971,7 @@
    "shutter_rusty",
    "siding_bare",
    "stucco_white",
+   "trash_bag",
    "trash_bags_pile",
    "tyre_old",
    "wall_blue",
@@ -13353,6 +14049,7 @@
    "switch_light",
    "tiles_beige_diagonal",
    "tiles_checker",
+   "trash_bag",
    "trash_bags_pile",
    "trunk_old",
    "tyre_old",
@@ -13637,6 +14334,7 @@
    "switch_light",
    "tiles_beige_diagonal",
    "tiles_checker",
+   "trash_bag",
    "trash_bags_pile",
    "trunk_old",
    "tyre_old",
@@ -13714,6 +14412,7 @@
    "lawn_mown",
    "lino_brown",
    "mattress_single",
+   "metal_cladding_red",
    "milk_crate",
    "newspaper_box",
    "oil_lamp",
@@ -13722,6 +14421,7 @@
    "plywood",
    "rocking_chair_old",
    "rocking_horse",
+   "roof_shingle",
    "security_camera",
    "sheet_clothes",
    "sheet_graffiti",
@@ -13729,7 +14429,9 @@
    "sheet_litter",
    "sheet_stains",
    "sheet_wear",
+   "sheet_windows",
    "shopping_cart",
+   "siding_cream",
    "sink_pedestal",
    "soap",
    "soda",
@@ -13824,6 +14526,7 @@
    "lino_brown",
    "lino_old_pattern",
    "mattress_single",
+   "metal_cladding_red",
    "microwave",
    "newspaper_box",
    "oil_lamp",
@@ -13835,6 +14538,7 @@
    "range_old_white",
    "rocking_chair_old",
    "rocking_horse",
+   "roof_shingle",
    "saucepan",
    "sheet_clothes",
    "sheet_graffiti",
@@ -13842,6 +14546,8 @@
    "sheet_litter",
    "sheet_stains",
    "sheet_wear",
+   "sheet_windows",
+   "siding_cream",
    "sink_metal_filthy",
    "sink_pedestal",
    "soda",
@@ -13907,6 +14613,7 @@
    "chair_tubular_green",
    "computer_beige",
    "concrete_floor",
+   "concrete_grey",
    "concrete_wall",
    "console_table_wood",
    "cover_grubby",
@@ -13939,6 +14646,7 @@
    "knock_door",
    "knock_pound",
    "laundry_basket_full",
+   "lawn_mown",
    "lino_brown",
    "mattress_single",
    "office_chair",
@@ -14020,6 +14728,7 @@
    "concrete_floor",
    "concrete_grey",
    "cover_grubby",
+   "crate_wood",
    "crates_dirty",
    "desk_lamp_teal",
    "desk_lamp_worn",
@@ -14049,6 +14758,7 @@
    "knock_pound",
    "ladder",
    "laundry_basket_full",
+   "lawn_mown",
    "lino_brown",
    "locker_metal",
    "mattress_single",
@@ -14082,10 +14792,11 @@
    "tiles_white_large",
    "tiles_white_small",
    "toilet",
-   "trash_bags_pile",
+   "trash_bag",
    "trash_can_metal",
    "trunk_old",
    "typewriter",
+   "tyre_old",
    "vanity_sink",
    "wall_clock",
    "wall_offwhite",
@@ -14159,6 +14870,7 @@
    "lino_brown",
    "mattress_single",
    "metal_cladding_green",
+   "metal_cladding_red",
    "office_chair",
    "oil_lamp",
    "pallet",
@@ -14176,6 +14888,7 @@
    "potting_bench",
    "rocking_chair_old",
    "rocking_horse",
+   "roof_shingle",
    "sedan_us",
    "sheet_clothes",
    "sheet_garden",
@@ -14185,6 +14898,7 @@
    "sheet_shops",
    "sheet_stains",
    "sheet_wear",
+   "sheet_windows",
    "shelves_steel",
    "shopping_cart",
    "shovel",

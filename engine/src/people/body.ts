@@ -45,7 +45,9 @@ export const WHOLE = mask(() => 1);
 
 export interface Layer { /** Counts the movements this body has begun. */ id: number; clip: Clip; t: number; w: number; to: number; fade: number; speed: number; loop: boolean; mask: Float32Array | null; /** Keeps the last pose when it is over. */ hold: boolean; done: boolean; from: number; until: number; /** Left for right. */ mirror?: boolean; /** Metres to his left and ahead that his hips are nearer to his middle than recorded: he has gone there himself. */ aside?: readonly [number, number] }
 /** A recording that was cut out of a longer one does not end as it began: for so many seconds its end goes over into its beginning. */
-const overlap = (l: Layer): number => (l.loop && l.clip.cut ? Math.min(0.8, (l.until - l.from) / 3) : 0);
+export const overlap = (l: Layer): number => (l.loop && (l.clip.cut || !l.clip.loop) ? Math.min(0.8, (l.until - l.from) / 3) : 0);
+/** How far its end has gone over into its beginning by now, 0..1. */
+export const joined = (l: Layer): number => { const o = overlap(l); return o ? smooth((l.t - l.until + o) / o) : 0; };
 /** Something in the hands, and how it is carried. */
 export interface Held { object: Object3D; kind: string; hand: 'left' | 'right'; grip: Matrix4; grip2: Matrix4 | null; /** Of a box in both arms: how wide, high and deep it is. */ size?: Vector3; /** A box on the palm of one hand. */ palmed?: boolean; /** How the hand closes round it, and the other one, as it was worked out for them (props/fit.ts). */ closed?: Closed; closed2?: Closed; /** Its own way of being carried by somebody who only stands or walks; `floor`: so high over the ground he has it who stands it there; `eyes`: seen from between his eyes, not from his chest. */ carry?: Carry & { floor?: number; eyes?: boolean } }
 export interface GroundPoint { y: number; nx: number; ny: number; nz: number }
@@ -141,7 +143,7 @@ const gently = (x: number, v: number, to: number, k: number, dt: number): [numbe
 const TWIST = 0.8;
 /** How high a foot is in a step of its own. It leaves the ground softly: a straight leg bends at the knee much faster than its foot rises. */
 const lifted = (f: Foot): number => { const s = Math.sin(Math.min(1, f.step) * Math.PI); return s * s * f.high; };
-interface Foot { left: boolean; /** Height of the ground it came down on, in the world. */ tread?: number; /** In the air on a walk: where it was in the last picture, how fast it was at its fastest since it left the ground, metres a second, and the height in the world at which it will land, once that is decided. */ went?: { x: number; z: number; most: number; lands?: number }; /** Height of its lowest part in the recording, above the ground he goes by. */ low?: number; /** How fast it comes down in a recording, metres a second, at its fastest just now. */ falls?: number; on: boolean; /** Lifts off a little before the recording says so. */ spent?: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; /** How far it is lifted in a step within the walk. */ high: number; sx: number; sz: number; syaw: number; y: number; /** How fast it goes up or down there. */ vy: number; slope: [number, number, number]; fell: boolean; seen: boolean; /** Heel, ball and tip of the toes over the ground as the recording had them in the last picture, and how far the foot is lifted or let down so that its sole lies on the ground. */ sole: Float64Array; known: boolean; raise: number }
+interface Foot { /** It rises onto something it met in the air, softly, until it is up there. */ soft?: boolean; left: boolean; /** Height of the ground it came down on, in the world. */ tread?: number; /** In the air on a walk: where it was in the last picture, how fast it was at its fastest since it left the ground, metres a second, and the height in the world at which it will land, once that is decided. */ went?: { x: number; z: number; most: number; lands?: number }; /** Height of its lowest part in the recording, above the ground he goes by. */ low?: number; /** How fast it comes down in a recording, metres a second, at its fastest just now. */ falls?: number; on: boolean; /** Lifts off a little before the recording says so. */ spent?: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; /** How far it is lifted in a step within the walk. */ high: number; sx: number; sz: number; syaw: number; y: number; /** How fast it goes up or down there. */ vy: number; slope: [number, number, number]; fell: boolean; seen: boolean; /** Heel, ball and tip of the toes over the ground as the recording had them in the last picture, and how far the foot is lifted or let down so that its sole lies on the ground. */ sole: Float64Array; known: boolean; raise: number }
 
 const backs = new WeakMap<Prototype, number>();
 /** How far his clothes reach behind the joint of the hips where cuffed hands lie, metres: a coat with a lining is 8 cm thicker than a shirt. */
@@ -206,7 +208,7 @@ export class Body {
   /** The right hand goes to the back of the belt, where a gun may be. */
   belt = 0; private beltW = 0;
   /** What the right hand holds on to: the arm of somebody who is led. */
-  grab: Vector3 | null = null; private grabW = 0; private readonly grabbed = new Vector3();
+  grab: Vector3 | null = null; private grabW = 0; /** Where that is, or was when he could still reach it, from his shoulder. */ private readonly grabbed = new Vector3();
   /** Hands that go to a place in the world by themselves, over whatever else the arms do: to give something, to take it, to hold a lamp up. Null: back again. */
   readonly out: { left: Vector3 | null; right: Vector3 | null } = { left: null, right: null };
   private readonly outW = { left: 0, right: 0 }; private readonly outAt = { left: new Vector3(), right: new Vector3() };
@@ -225,6 +227,8 @@ export class Body {
   /** How much each hand holds on to that, 0..1: less while somebody only gets in, or has one of them on the door. */
   readonly grip = { left: 1, right: 1 };
   dead = false;
+  /** In the water (swimming.ts): how much of him goes by it, how level he lies there, and how: laid over whatever he did on land, under what his arms do besides. @internal */
+  afloat: { readonly w: number; readonly flat: number; pose(q: Float32Array, hips: Float32Array, hip: number): void } | null = null;
   /** Set while a limp body drives the joints. */
   limp: ((sk: Skeleton80) => void) | null = null;
   ground: ((x: number, z: number, y: number) => GroundPoint) | null = null;
@@ -245,7 +249,7 @@ export class Body {
   base: Layer[] = [];
   uppers: Layer[] = [];
   private walk = 0;
-  /** While he is over something (over.ts): metres of the recording that the ground he goes by is above the floor and that are in its hips, the same in this place, and how high the thing was and is. */ over: { layer: Layer; by: number; up: number; high: number; real: number } | null = null; /** How much of the recording is seen while it comes in and goes. */ private part = 0;
+  /** While he is over something (over.ts): metres of the recording that the ground he goes by is above the floor and that are in its hips, the same in this place, and how high the thing was and is. */ over: { layer: Layer; by: number; up: number; high: number; real: number; /** The floor under a foot at this place, if it is not the same on both sides: from a quay onto a deck. */ floor?(x: number, z: number): number } | null = null; /** How much of the recording is seen while it comes in and goes. */ private part = 0;
   /** While a recording leads his feet: how much of him goes by the gait already, or still. Null: as fast as he moves. */ led: number | null = null;
   /** How much of him walks, 0..1. */ get striding(): number { return this.walk; }
   /** He is in the middle of a step, all of him. */ strides(): void { this.walk = 1; }
@@ -292,7 +296,7 @@ export class Body {
     this.root.name = proto.id;
     for (let i = 0; i < N; i++) { const b = new Bone(); b.name = JOINTS[i]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); this.bones.push(b); }
     this.skeleton = new Bones(this.bones, proto.inverses);
-    const size = new Group(); size.scale.set(...this.scale); this.root.add(size); size.userData.head = this.head = { joint: this.bones[J.head].matrixWorld, ...eyesOf(proto), hidden: true };
+    const size = new Group(); size.scale.set(...this.scale); this.root.add(size); size.userData.head = this.head = { joint: this.bones[J.head].matrixWorld, ...eyesOf(proto), hidden: true, of: size };
     const dye = (this.dye = like ? (like.map((v) => v.clone()) as unknown as Dye) : dress(proto.wear, proto.dye, r.fork('clothes'), original, notSkin, near)), id = new Matrix4(), top = proto.dye?.mean?.[0]; this.tone = notSkin && proto.wear !== 'uniform' && top ? toneOf(worn(top, dye[0])) : -1;
     const room = new Box3(new Vector3(-0.3, 0, -0.22), new Vector3(0.3, proto.height, 0.24)); // for whoever asks how big a person is
     for (const p of proto.parts) {
@@ -316,7 +320,7 @@ export class Body {
   get masked(): boolean { return this.hides; }
   set masked(on: boolean) { if (on === this.hides) return; this.hides = on; this.head.hidden = on; if (this.blobs) this.blobs.looks = blobLooks(on); this.meshes.forEach((m, i) => { if (FACE.test(m.name)) m.material = faceLook(this.proto.parts[i].material, on); }); }
   private hides = true;
-  private head!: { joint: Matrix4; eyes: Vector3; size: number; hidden: boolean };
+  private head!: { joint: Matrix4; eyes: Vector3; size: number; hidden: boolean; of: Object3D };
   /** What garment `only` (1 top, 2 trousers, 3 shoes) is multiplied with to have its dye; 0: all of them together. */
   private tint(dye: readonly { x: number; y: number; z: number; w: number }[], only: number): [number, number, number] {
     const d = this.proto.dye!, out: [number, number, number] = [0, 0, 0]; let W = 0;
@@ -360,10 +364,10 @@ export class Body {
     all.push(l);
     return l;
   }
-  /** The pose he is in as if somebody had recorded it: another recording can take over from it. `like`: for everything that is not asked for. */
-  held_(like: Clip): Clip {
+  /** The pose he is in as if somebody had recorded it: another recording can take over from it. `like`: for everything that is not asked for. `turned`: told by somebody who looks the other way. */
+  held_(like: Clip, turned = false): Clip {
     this.bend.left.ok = this.bend.right.ok = false; this.lately.left = this.lately.right = null; this.rolled = 1; // where his elbows pointed before does not hold them now, and the ground lays him flat by and by
-    const q0 = this.sk.q.slice(), h = this.sk.hips.slice(), own = {
+    const q0 = this.sk.q.slice(), h = this.sk.hips.slice(), H = J.hips * 4; if (turned) { const [x, y, z, w] = [q0[H], q0[H + 1], q0[H + 2], q0[H + 3]]; q0[H] = z; q0[H + 1] = w; q0[H + 2] = -x; q0[H + 3] = -y; h[0] = -h[0]; h[2] = -h[2]; } const own = {
       name: 'as he lies', loop: true, faces: (): void => {}, hips: (_: number, w: number, __: number, out: Float32Array): void => { for (let i = 0; i < 3; i++) out[i] += h[i] * w; },
       sample: (_: number, w: number, q: Float32Array): void => { for (let o = 0; o < N * 4; o += 4) { const m = q[o] * q0[o] + q[o + 1] * q0[o + 1] + q[o + 2] * q0[o + 2] + q[o + 3] * q0[o + 3] < 0 ? -w : w; for (let i = 0; i < 4; i++) q[o + i] += q0[o + i] * m; } },
     };
@@ -430,7 +434,7 @@ export class Body {
     if (this.legYaw) this.twistLegs();
     this.stance.pelvis(this);
     for (const o of this.workers) o.pelvis?.(this); this.bow.pelvis(this);
-    this.stand(t);
+    if (this.afloat && this.afloat.w > 0.999) this.replant(); else this.stand(t); /* in deep water there is no ground for his feet */
     for (const o of this.workers) o.legs?.(this, t);
     for (const o of this.workers) o.lean?.(this, t);
     this.look(t);
@@ -510,7 +514,7 @@ export class Body {
     if (this.ducked > 0 && this.squat) { const k = smooth(this.ducked), t = (this.breath * 0.4) % this.squat.seconds; for (let i = 0; i < N * 4; i++) q[i] *= 1 - k; for (let i = 0; i < 3; i++) sk.hips[i] *= 1 - k; this.squat.sample(t, k, q); this.squat.hips(t, k, this.proto.hip, sk.hips); }
     for (let i = 0; i < N; i++) { const o = i * 4, l = Math.hypot(q[o], q[o + 1], q[o + 2], q[o + 3]); if (l > 1e-6) { q[o] /= l; q[o + 1] /= l; q[o + 2] /= l; q[o + 3] /= l; } else q[o + 3] = 1; }
     if (this.walk > 0.05) this.manner(q);
-    this.stance.crossed(q, this.folded ?? undefined, this.q2, this.q3, ARMS, mixQ);
+    this.stance.crossed(q, this.folded ?? undefined, this.q2, this.q3, ARMS, mixQ); if (this.afloat) this.afloat.pose(q, sk.hips, this.proto.hip);
     // --- the upper body may do something else
     for (const l of this.uppers) if (l.w > 0.002) {
       const p = this.q2, m = l.mask ?? UPPER, k = smooth(l.w), o = overlap(l), u = o ? smooth((l.t - l.until + o) / o) : 0; p.fill(0); l.clip.sample(l.t, 1 - u, p); if (u > 0) { l.clip.sample(l.t - l.until + o + l.from, u, p); for (let j = 0; j < N * 4; j += 4) { const n = Math.hypot(p[j], p[j + 1], p[j + 2], p[j + 3]) || 1; for (let c = 0; c < 4; c++) p[j + c] /= n; } } this.h2.fill(0);
@@ -531,7 +535,7 @@ export class Body {
   private posture(sk: Skeleton80): void {
     const { q } = sk;
     const b = Math.sin(this.breath) * 0.5 + 0.5, deep = this.mood === 'scared' ? 2 : this.mood === 'tired' || this.mood === 'hurt' ? 1.6 : 1, f = this.flinch, m = this.bearing, [lf, ls, lt] = this.lean;
-    const up = smooth((sk.hips[1] / this.proto.hip - 0.3) * 6); // whoever lies neither stoops nor hangs his head
+    const up = smooth((sk.hips[1] / this.proto.hip - 0.3) * 6) * (this.afloat ? 1 - this.afloat.flat : 1); // whoever lies neither stoops nor hangs his head
     let wf = 0, ws = 0, wt = 0, hd = 0, ht = 0, hl = 0; for (const o of this.workers) { const a = o.trunk, h = o.head; if (a) { wf += a[0] * RAD; ws += a[1] * RAD; wt += a[2] * RAD; } if (h) { hd += h[0] * RAD; ht += h[1] * RAD; hl += h[2] * RAD; } } wf += this.bow.trunk * RAD;
     const bend = (this.ways.stoop + m[0]) * up + lf + f[0] + this.crouch * 0.12 + wf, side = ls + f[1] + ws, turn = lt + f[2] + wt, nod = m[1] * up;
     euler(e4, bend * 0.4, turn * 0.35, -side * 0.45); pre(q, J.spine * 4, e4);
@@ -556,8 +560,17 @@ export class Body {
     const sk = this.sk, a = this.legYaw; axisAngle(e4, 0, 1, 0, a); sk.turn(J.hips, e4); for (const j of [J.spine, J.chest, J.upperChest]) { axisAngle(e4, 0, 1, 0, -a * (j === J.spine ? 0.3 : 0.35)); sk.turn(j, e4); }
   }
 
+  /** The floor has moved and he with it (world/carry.ts): what his feet know of places goes along, or he would leave them where the deck was. `turn`: about the vertical, as three.js counts. */
+  carry(m: Matrix4, turn: number): void {
+    const e = m.elements, y = this.root.position.y, c = Math.cos(turn), s = Math.sin(turn), X = (x: number, z: number): number => e[0]! * x + e[4]! * y + e[8]! * z + e[12]!, Z = (x: number, z: number): number => e[2]! * x + e[6]! * y + e[10]! * z + e[14]!, up = e[1]! * this.root.position.x + e[5]! * y + e[9]! * this.root.position.z + e[13]! - y;
+    for (const f of this.feet) {
+      let x = f.x, z = f.z; f.x = X(x, z); f.z = Z(x, z); x = f.bx; z = f.bz; f.bx = X(x, z); f.bz = Z(x, z); f.yaw += turn; x = f.ox; z = f.oz; f.ox = x * c + z * s; f.oz = z * c - x * s; x = f.sx; z = f.sz; f.sx = x * c + z * s; f.sz = z * c - x * s;
+      for (let i = 0; i < 6; i += 2) { x = f.sole[i]!; z = f.sole[i + 1]!; f.sole[i] = X(x, z); f.sole[i + 1] = Z(x, z); } if (f.tread !== undefined) f.tread += up; if (f.went) { x = f.went.x; z = f.went.z; f.went.x = X(x, z); f.went.z = Z(x, z); if (f.went.lands !== undefined) f.went.lands += up; }
+    }
+    const x = this.lastX, z = this.lastZ; this.lastX = X(x, z); this.lastZ = Z(x, z); for (const s of SIDES) { this.outAt[s].applyMatrix4(m); this.out[s]?.applyMatrix4(m); } // what a hand of his is stretched out to goes along as well
+  }
   /** Forgets where his feet stood: from now on they stand where he has them. */
-  replant(): void { for (const f of this.feet) f.seen = false; }
+  replant(): void { for (const f of this.feet) f.seen = f.on = false; }
   /** No leg is twisted further than this: a foot that stands goes round on its ball. */
   private pivot(f: Foot, wyaw: number): void { const to = wyaw + Math.sign(f.oyaw) * TWIST, r = 0.13 * this.scale[0]; f.x += (Math.sin(f.yaw) - Math.sin(to)) * r; f.z += (Math.cos(f.yaw) - Math.cos(to)) * r; f.yaw = to; f.oyaw = Math.sign(f.oyaw) * TWIST; }
   /** The floor under his middle went up or down by so much in one step, as at a kerb: he and his feet stay at the height they had, and get to the new one by and by. */
@@ -592,7 +605,7 @@ export class Body {
         if (f.step >= 0) { f.step += dt / 0.32; const u = smooth(f.step); f.ox = f.sx * (1 - u); f.oz = f.sz * (1 - u); f.oyaw = f.syaw * (1 - u); lift = lifted(f); if (f.step >= 1) { f.step = -1; this.onStep?.(f.left, wx, wz, 0.5); } }
         else if (down) {
           if (was && best < 0.2) { f.ox -= bx; f.oz -= bz; } if (!f.on && was) { this.onStep?.(f.left, wx + f.ox, wz + f.oz, f.falls); f.falls = 0; } f.oyaw *= Math.exp(-dt * 3); const far = Math.hypot(f.ox, f.oz); if (far > 0.34) { const k = far > 0.95 ? 0.34 / far : Math.max(0.34 / far, 1 - dt * 5); f.ox *= k; f.oz *= k; } /* it comes nearer, and is not there at once */
-          if ((far > 0.13 || Math.abs(f.oyaw) > 0.5) && other.step < 0) { f.step = 0; f.high = 0.055; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; } // it stood somewhere else when this began
+          if ((far > (this.over?.floor ? 0.34 : 0.13) || Math.abs(f.oyaw) > 0.5) && other.step < 0) { f.step = 0; f.high = 0.055; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; } // it stood somewhere else when this began
         } else { const k = Math.exp(-dt * 7); f.ox *= k; f.oz *= k; f.oyaw *= k; }
         f.low = low3; const near = this.over ? Math.min(Math.abs(low3 + this.over.by * sh), Math.abs(low3 + this.over.by * sh - this.over.high)) : 0, flat = this.over ? (near > 0.1 ? 0 : clamp(Math.abs(low3 + this.over.by * sh) < Math.abs(low3 + this.over.by * sh - this.over.high) ? -low3 - this.over.by * sh : this.over.high - low3 - this.over.by * sh, -0.09, 0.09)) : clamp(-low3, -0.09, 0.09); const lifts = was && !this.over && own.w < 1 ? Math.sin(Math.PI * own.w) * Math.min(this.benched ? 0.05 : 0.025, (best / Math.max(dt, 1e-3)) * 0.05) : 0; /* while one movement goes over into another the foot that changes its place is lifted, not pushed over the floor: from one way of sitting into another, or where a recording begins in the middle of a step */ f.raise += ((down ? flat : this.over ? 0 : Math.max(0, flat) + lifts) - f.raise) * ease(flat > f.raise ? 45 : down ? 16 : 10, dt); /* out of the ground at once, down to it softly */ lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
       } else {
@@ -608,8 +621,9 @@ export class Body {
         } else { f.on = false; const k = Math.exp(-dt * 9); f.ox *= k; f.oz *= k; f.oyaw *= k; }
       }
       const gx = wx + f.ox, gz = wz + f.oz, ux0 = Math.sin(wyaw + f.oyaw), uz0 = Math.cos(wyaw + f.oyaw), g = this.over ? (own ? this.higher(f, gx, gz, Y, this.over) : 0) : walking && (!f.on || (f.went && f.tread === undefined)) ? this.ahead(gx, gz, Y, f, ux0, uz0, dt) : walking && f.on && f.tread !== undefined && Math.abs(f.tread - Y) < 0.4 ? f.tread - Y : !walking && f.step >= 0 && !own ? this.floorAt(wx, wz, Y, f, Math.sin(wyaw) * 0.1, Math.cos(wyaw) * 0.1) /* a small step goes to the height it will land on, whatever it passes over */ : this.stays(f, walking, this.floorAt(gx, gz, Y, f, ux0 * 0.1, uz0 * 0.1)); if (!walking || f.on) f.went = undefined; if (!walking || !f.on) f.tread = undefined; else f.tread ??= Y + g; // what it came down on stays under it, also when it rolls out over the edge of the next stair
-      if (!f.on && (this.over || walking || f.step >= 0 /* a small step on the spot, at the edge of a kerb: for one picture the ground is up there, and in the next it is not */)) { const k = 23, t = Math.min(dt, 0.05); f.vy += ((g - f.y) * k * k - f.vy * 2 * k) * t; f.y += f.vy * t; } else { const was = f.y; f.y += clamp(g - f.y, -dt * 2.6, dt * 3.4); f.vy = clamp((f.y - was) / Math.max(dt, 1e-3), -1.5, 1.5); } if (!own) { f.known = false; let deep = 0; if ((walking || this.walk > 0.02) && P[j * 3 + 1] < 0.24) { axisOf(sk.Q, j * 4, 0, -0.1, -0.055, v3); deep = P[j * 3 + 1] + v3[1]!; axisOf(sk.Q, (j + 1) * 4, 0, 0, 0.075, v3); deep = clamp(-Math.min(deep, P[(j + 1) * 3 + 1] + v3[1]! - 0.012) * sh, 0, 0.09); } /* the toes of somebody else's step do not go into the ground */ f.raise = deep > 0 && deep > f.raise ? Math.min(deep, f.raise + dt * 0.9) : f.raise + (deep - f.raise) * ease(12, dt); lift += f.raise; }
-      if (walking) { const w = f.on ? 0.02 + smooth(Math.min(1, this.gait.stance(f.left) / 0.35)) * smooth(Math.min(1, (1 - this.gait.stance(f.left)) / 0.25)) : 0; carried += w; sink += w * f.y; } else sink = Math.min(sink, f.y + Math.min(0, f.raise));
+      if (!own || Math.abs(g - f.y) < 0.01) f.soft = false; else if (g - f.y > 0.05) f.soft = true; // a recording swings or scuffs it against the foot of a bar stool
+      if (this.over?.floor && own) { f.vy = 0; f.y += clamp(g - f.y, -dt * 7, dt * 7); } /* what it is told there changes as evenly as the recording; a spring would be late, and he would tread through the deck */ else if (f.soft || !f.on && (this.over || walking || f.step >= 0 /* a small step on the spot, at the edge of a kerb: for one picture the ground is up there, and in the next it is not */)) { const k = f.soft ? 15 : 23, t = Math.min(dt, 0.05); f.vy += ((g - f.y) * k * k - f.vy * 2 * k) * t; f.y += f.vy * t; } else { const was = f.y; f.y += clamp(g - f.y, -dt * 2.6, dt * 3.4); f.vy = clamp((f.y - was) / Math.max(dt, 1e-3), -1.5, 1.5); } if (!own) { f.known = false; let deep = 0; if ((walking || this.walk > 0.02) && P[j * 3 + 1] < 0.24) { axisOf(sk.Q, j * 4, 0, -0.1, -0.055, v3); deep = P[j * 3 + 1] + v3[1]!; axisOf(sk.Q, (j + 1) * 4, 0, 0, 0.075, v3); deep = clamp(-Math.min(deep, P[(j + 1) * 3 + 1] + v3[1]! - 0.012) * sh, 0, 0.09); } /* the toes of somebody else's step do not go into the ground */ f.raise = deep > 0 && deep > f.raise ? Math.min(deep, f.raise + dt * 0.9) : f.raise + (deep - f.raise) * ease(12, dt); lift += f.raise; }
+      if (walking) { const w = f.on ? 0.02 + smooth(Math.min(1, this.gait.stance(f.left) / 0.35)) * smooth(Math.min(1, (1 - this.gait.stance(f.left)) / 0.25)) : 0; carried += w; sink += w * f.y; } else if (f.on || !this.over?.floor /* a leg that swings lower than it was recorded does not take his hips along */) sink = Math.min(sink, f.y + Math.min(0, f.raise));
       want.push({ x: gx, y: f.y, z: gz, yaw: f.oyaw, lift });
     }
     // As he walks his hips go by the leg that carries him, not by the one that is still a stair below, or he would climb with his knees bent; how far down they have to come for both to reach is seen to below.
@@ -619,7 +633,7 @@ export class Body {
       this.rolled += ((this.rolls ? 1 : 0) - this.rolled) * ease(9, dt); flat = this.limp ? 0 : (1 - this.rolled) * flatness(sk) * smooth((0.36 - P[J.hips * 3 + 1] / this.proto.hip) / 0.12) * smooth((0.5 - P[J.upperChest * 3 + 1] / this.proto.hip) / 0.2) /* who squats and bends over has a level back as well */; /* the ground gets hold of him as he comes down to it, not all at once */ let gap = 1e9; if (flat < 1) for (const [j, r] of REST) { const x = P[j * 3], z = P[j * 3 + 2], h = P[j * 3 + 1] - r; gap = Math.min(gap, (h - (h < 0.25 ? floor(x, z) : 0)) * sh); } if (flat > 0) { level(sk, this.proto, floor, flat); const own = clearance(sk, this.proto, floor) * sh; gap = flat < 1 ? gap + (own - gap) * flat : own; }
       this.sink += (-gap - this.sink) * ease(16, dt);
     } else if (this.wheel) this.sink = 0;
-    this.seatNow += (this.seat - this.seatNow) * ease(5, dt); const down = this.seat || Math.abs(this.seatNow) > 1e-3 ? smooth((this.proto.hip * 0.97 - P[1]) / Math.max(0.06, this.proto.hip * 0.97 - this.seatWas - 0.11)) : 0 /* it only counts as far as he is down on it: before that he stands on the floor like anybody */, drop = this.sink + this.seatNow * down - this.crouch * (1 - this.ducked) * 0.16 * sh; // creeping along: knees well bent
+    this.seatNow += (this.seat - this.seatNow) * ease(5, dt); const down = this.seat || Math.abs(this.seatNow) > 1e-3 ? smooth((this.proto.hip * 0.97 - P[1]) / Math.max(0.06, this.proto.hip * 0.97 - this.seatWas - 0.11)) : 0 /* it only counts as far as he is down on it: before that he stands on the floor like anybody */, dry = this.afloat ? 1 - this.afloat.w : 1, drop = dry * (this.sink + this.seatNow * down - this.crouch * (1 - this.ducked) * 0.16 * sh); // creeping along: knees well bent
     if (Math.abs(drop) > 1e-4) { sk.hips[1] += drop / sh; P[1] = sk.hips[1]; sk.below(0); }
     if (flat > 0) settle(sk, this.proto, floor, flat, 1 - 0.8 * smooth(this.pressW) * smooth(Math.sin(this.breath * 0.23 + 1) * 1.7 - 0.7), 1 - Math.max(this.pressW, this.boundW), this.rest, ease(9, dt)); else this.rest.fill(0); // somebody who is hurt lifts his head now and then, to look
     if (this.minds || this.roomNow.left + this.roomNow.right < 1.98) this.spare(dt);
@@ -628,7 +642,7 @@ export class Body {
     const legs = this.feet.map((f, i) => { const t = want[i], side = f.left ? 'left' : 'right', a = J[side + 'UpperLeg'], b = J[side + 'LowerLeg'], j = J[side + 'Foot'], dx = t.x - X, dz = t.z - Z, A = a * 3, B = b * 3, F = j * 3; return { a, b, j, x: (dx * c - dz * s) / sw, z: (dx * s + dz * c) / sw, y: P[F + 1] - drop / sh + (t.y + t.lift) / sh, long: Math.hypot(P[B] - P[A], P[B + 1] - P[A + 1], P[B + 2] - P[A + 2]) + Math.hypot(P[F] - P[B], P[F + 1] - P[B + 1], P[F + 2] - P[B + 2]), own: Math.hypot(P[F] - P[A], P[F + 1] - P[A + 1], P[F + 2] - P[A + 2]) }; });
     let dip = 0; if (!this.wheel && !this.sitting) for (const l of legs) { const A = l.a * 3, flat2 = (l.x - P[A]) ** 2 + (l.z - P[A + 2]) ** 2, most = Math.max(l.own, l.long * 0.985); dip = Math.max(dip, P[A + 1] - l.y - Math.sqrt(Math.max(0, most * most - flat2))); }
     this.dip += (Math.min(walking && this.gait.stride ? 0.3 : 0.1 * smooth((P[J.hips * 3 + 1] / this.proto.hip - 0.36) / 0.12) /* whoever crawls drags his feet: he does not go down for them */, dip) - this.dip) * ease(dip > this.dip ? 20 : 8, dt); if (this.dip > 1e-4) { sk.hips[1] -= this.dip; P[1] = sk.hips[1]; sk.below(0); }
-    const held = this.benched || this.over || this.wheel ? 1 : smooth((P[J.hips * 3 + 1] / this.proto.hip - 0.36) / 0.11); // whoever is nearly down on the ground does not stand on his feet any more
+    const held = dry * (this.benched || this.over || this.wheel ? 1 : smooth((P[J.hips * 3 + 1] / this.proto.hip - 0.36) / 0.11)); // whoever is nearly down on the ground does not stand on his feet any more
     this.feet.forEach((f, i) => {
       const t = want[i], { a, b, j, long } = legs[i]; let { x: mx, y: my, z: mz } = legs[i]; if (held < 1) { mx = P[j * 3] + (mx - P[j * 3]) * held; my = P[j * 3 + 1] + (my - P[j * 3 + 1]) * held; mz = P[j * 3 + 2] + (mz - P[j * 3 + 2]) * held; }
       if (Math.abs(mx - P[j * 3]) + Math.abs(mz - P[j * 3 + 2]) + Math.abs(my - P[j * 3 + 1]) + Math.abs(t.yaw) < 1e-4 && f.slope[1] > 0.999) return;
@@ -640,7 +654,8 @@ export class Body {
     });
   }
   /** A foot that was so high in the recording is higher or lower here by as much as the thing is that he goes over; and one that swings does not go through it. */
-  private higher(f: Foot, x: number, z: number, Y: number, o: { by: number; up: number; high: number; real: number }): number {
+  private higher(f: Foot, x: number, z: number, Y: number, o: NonNullable<Body['over']>): number {
+    if (o.floor) { const low = Math.max(0, f.low ?? 0); return (o.floor(x, z) - Y + (low < o.high ? low * (o.real / Math.max(0.05, o.high) - 1) : o.real - o.high)) * this.part; }
     const low = f.low ?? 0, by = o.by * this.scale[1], a = Math.max(0, low + by), g = (a < o.high ? a * (o.real / Math.max(0.05, o.high) - 1) : o.real - o.high) - (o.up - by), top = !f.on && o.real < 3 && this.ground ? this.ground(x, z, Y + 0.9).y - Y : -9, up = top + 0.03 - low; return (top > 0.05 && top < o.real - o.up + 0.06 ? Math.max(g, up * (1 - smooth((up - 0.08) / 0.1))) /* a hand's breadth; whoever is further down is beside it */ : g) * this.part;
   }
   /** Metres he has gone down at the hips so that both legs get to where their feet stand. */
@@ -706,7 +721,7 @@ export class Body {
     this.boundW += (this.bound - this.boundW) * ease(5, dt); if (this.boundW < 0.99) this.arms(dt); else this.upW = this.carryW = 0;
     const rests = this.boundW > 0.01; if (rests) this.behind(smooth(this.boundW)); if (rests !== this.irons.length > 0 && (this.bound >= 1 || !rests)) this.shackle(rests);
     this.beltW += (this.belt - this.beltW) * ease(9, dt); if (this.beltW > 0.02 && !rests) this.hipward(smooth(this.beltW));
-    this.grabW += ((this.grab ? 1 : 0) - this.grabW) * ease(6, dt); if (this.grab) this.grabbed.copy(this.grab); if (this.grabW > 0.02 && !rests) this.gripArm(smooth(this.grabW));
+    { let near = false; if (this.grab) { local(this, this.grab, v3); const { P } = this.sk, u = J.rightUpperArm * 3, x = v3[0] - P[u], y = v3[1] - P[u + 1], z = v3[2] - P[u + 2]; if (Math.hypot(x, y, z) < 0.95) { near = true; this.grabbed.set(x, y, z); } } /* too far away to be held: the hand lets go and sinks, and comes back once he is near enough; it is not here and there at once */ this.grabW += ((near ? 1 : 0) - this.grabW) * ease(near ? 6 : 8, dt); } if (this.grabW > 0.02 && !rests) this.gripArm(smooth(this.grabW));
     for (const s of SIDES) { const o = this.out[s]; if (o) { if (this.outW[s] < 0.03) this.outAt[s].copy(o); else this.outAt[s].lerp(o, ease(8, dt)); } this.outW[s] = clamp(this.outW[s] + (o ? dt : -dt) * 1.9, 0, 1); if (this.outW[s] > 0 && !rests) this.stretch(s, smooth(this.outW[s])); }
   }
   /** Which way a joint faces: front, left and up, in the body's space. */
@@ -762,7 +777,7 @@ export class Body {
   private hipward(w: number): void { const P = this.sk.P, h = J.hips * 3, { f, l, u } = this.facing(J.hips), at = (i: number) => P[h + i] + u[i] * 0.08 - f[i] * 0.13 - l[i] * 0.13; this.lay('right', at(0), at(1), at(2), [0, 1, 2].map((i) => -u[i] * 0.8 + l[i] * 0.5), [0, 1, 2].map((i) => -f[i]), [0, 1, 2].map((i) => -l[i] * 0.55 - f[i] * 0.45), w); this.curl('right', 'gun', w); }
   /** The hand of somebody who leads somebody else by the arm. */
   private gripArm(w: number): void {
-    const P = this.sk.P, u = J.rightUpperArm * 3; local(this, this.grabbed, v3); const x = v3[0] - P[u], y = v3[1] - P[u + 1], z = v3[2] - P[u + 2], d = Math.hypot(x, y, z) || 1, k = Math.min(1, 0.6 / d); if (d > 0.95) { this.grabW = 0; return; } // too far away to be held: once he is near enough the hand goes there, it is not there at once
+    const P = this.sk.P, u = J.rightUpperArm * 3, { x, y, z } = this.grabbed, d = Math.hypot(x, y, z) || 1, k = Math.min(1, 0.6 / d);
     this.lay('right', P[u] + x * k, P[u + 1] + y * k, P[u + 2] + z * k, [x / d, y / d + 0.15, z / d], [-0.5, 0.75, -0.2], [-0.35, -0.5, -0.1], w); this.curl('right', 'gun', w);
   }
 
@@ -798,7 +813,7 @@ export class Body {
     const quick = this.quick > 0, nears = (rate: number): number => (quick ? 1 : ease(rate, dt)); if (quick) this.quick--;
     if (this.aim) this.aimed.copy(this.aim); const goal = this.aim ?? (this.aimW > 0.01 && !quick ? this.aimed : null); this.aimW += ((this.aim ? 1 : 0) - this.aimW) * nears(9); this.readyW += (this.alert - this.readyW) * nears(7); this.foldW += (this.fold - this.foldW) * nears(16);
     // Position and direction in the chest's space, mixed from the three ways of carrying.
-    const rest = calm ?? c.ready, a = smooth(this.aimW), r = smooth(this.readyW) * (1 - a), n = 1 - a - r, on = main.kind === 'cup' ? 1 - this.played[main.hand] : calm || this.reload >= 0 ? 1 : Math.max(a, r + a), at = [0, 1, 2].map((i) => rest.at[i] * n + c.ready.at[i] * r + c.aim.at[i] * a), mirrored = main.hand === 'left' ? -1 : 1;
+    const rest = calm ?? c.ready, a = smooth(this.aimW), r = smooth(this.readyW) * (1 - a), n = 1 - a - r, on = (main.kind === 'cup' ? 1 - this.played[main.hand] : calm || this.reload >= 0 ? 1 : Math.max(a, r + a)) * (this.afloat ? 1 - this.afloat.flat : 1) /* whoever swims keeps it in his hand and needs his arms */, at = [0, 1, 2].map((i) => rest.at[i] * n + c.ready.at[i] * r + c.aim.at[i] * a), mirrored = main.hand === 'left' ? -1 : 1;
     const yaw = rest.yaw * n + c.ready.yaw * r, down = rest.down * n + c.ready.down * r + c.aim.down * a, both = (rest.both ? n : 0) + (c.ready.both ? r : 0) + (c.aim.both ? a : 0);
     if (main.size) { at[0] -= main.size.x / 2 / this.scale[0]; at[2] += main.size.z / 2 / this.scale[0]; }
     // A hand that lifts a camera sets off gently and arrives gently; a gun is up sooner.

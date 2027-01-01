@@ -9,6 +9,8 @@ export interface Shape {
   /** Samples in a line and lines in a picture, as the tape holds them. A line is as fine at every shape; an upright picture has more lines, for it is looked at from closer. */
   readonly samples: number;
   readonly lines: number;
+  /** Nothing of the 4:3 picture is cut off, whatever the window: `g.cam.whole`. */
+  readonly whole?: boolean;
 }
 /** Half the width and half the height of what is seen one metre away. */
 export interface Slopes { x: number; y: number }
@@ -28,13 +30,13 @@ export function shapeOf(aspect: number): Shape {
 /** How much of the old picture's middle is left, 1 all of it: the largest 4:3 part of any window shows that share of what a television would show, across and down. `fov` in radians, across a 4:3 picture. */
 export const shareOf = (aspect: number, fov: number): number => (aspect >= OLD ? Math.sqrt(Math.min(1, 1.9 / aspect)) : (0.75 * aspect) ** (0.35 * soft(fov, 27 * DEGREE, 60 * DEGREE)));
 /** What a lens that takes in `fov` radians across a 4:3 picture shows in this shape. */
-export function slopes(aspect: number, fov: number): Slopes {
-  const x = Math.tan(fov / 2), k = shareOf(aspect, fov), y = x * 0.75 * k;
+export function slopes(shape: number | Pick<Shape, 'aspect' | 'whole'>, fov: number): Slopes {
+  const plain = typeof shape === 'number', aspect = plain ? shape : shape.aspect, x = Math.tan(fov / 2), k = !plain && shape.whole ? 1 : shareOf(aspect, fov), y = x * 0.75 * k;
   return aspect >= OLD ? { x: y * aspect, y } : { x: x * k, y: (x * k) / aspect };
 }
 
 /** Half of what may be in anybody's picture: as wide as the widest window shows it, two monitors side by side, and as high as the narrowest. What is outside of that nobody sees, whatever window he has. */
-export const widest = (fov: number): Slopes => ({ x: slopes(WIDE, fov).x, y: slopes(NARROW, fov).y });
+export const widest = (fov: number, whole = false): Slopes => ({ x: slopes({ aspect: WIDE, whole }, fov).x, y: slopes({ aspect: NARROW, whole }, fov).y });
 
 /** How much a lens bends a straight line at the corner of what it sees: `barrel` at its widest (`fov` in degrees), less when it is zoomed in to `now`, in radians. */
 export const bendOf = ({ barrel, fov }: { barrel: number; fov: number }, now: number): number => barrel * Math.min(1, Math.tan(now / 2) / Math.tan((fov * DEGREE) / 2));
@@ -45,11 +47,12 @@ export function straighten(u: number, v: number, aspect: number, bend: number): 
 
 /**
  * How much wider and higher than the lens sees the scene is drawn: room for the shutter's blur at the edges, and for what a bent picture takes from beyond them. `barrel` bends by how
- * far a place is from the middle to the corner, so the ends of a long picture, being near its corners, take more than those of a 4:3 one, for which this was an eighth.
+ * far a place is from the middle to the corner, so the ends of a long picture, being near its corners, take more than those of a 4:3 one, for which this was an eighth. In the corners themselves that is enough for
+ * all machines but those whose lenses bend the most: the security camera, the one inside a race car, the vest camera of WARRANT. Their corners were smeared from the last dots that had been drawn.
  */
 export function marginOf(aspect: number, barrel: number): number {
-  if (aspect === OLD) return 1.12;
-  const far = Math.max(1, aspect * aspect) / (1 + aspect * aspect); return Math.max(1.12, 1.01 + barrel * far * (1 + 0.25 * far));
+  const corner = 1.12 + 1.33 * Math.max(0, barrel - 0.1); if (aspect === OLD) return corner;
+  const far = Math.max(1, aspect * aspect) / (1 + aspect * aspect); return Math.max(corner, 1.01 + barrel * far * (1 + 0.25 * far));
 }
 
 /**

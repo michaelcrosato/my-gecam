@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { load, play, slab, V } from './seats-lab.ts'; // before the engine: see there
 import { oval } from './labs/cars/route.ts';
+import { BOATS, model } from './boats-lab.ts';
 import { Party } from '../engine/src/camera/group.ts';
+import { Operator } from '../engine/src/camera/holders.ts';
+import { numbered } from '../engine/src/core/link.ts';
 import { FakePad } from '../engine/src/input/fake.ts';
 import { inputFor } from '../engine/src/input/share.ts';
+import { Boat } from '../engine/src/vehicles/boat.ts';
 
 before(load);
 const near = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z), wrap = (a: number): number => ((((a + 180) % 360) + 360) % 360) - 180, BODIES = ['police_vest', 'man_denim_jacket', 'woman_cardigan', 'soldier_desert'];
@@ -62,6 +66,35 @@ describe('cars in one picture', () => {
     const p = await cars(view), [a, b] = p.run.players, { r } = (p.session as any).state; let all = 0, n = 0; const steer = (k: number): void => { const c = p.run.players[k - 1].vehicle, q = r.nearest(c.position), to = r.at(q.distance + 9 + c.speed * 0.6, k === 1 ? -2 : 2), h = (Math.atan2(to.point.x - c.position.x, -(to.point.z - c.position.z)) * 180) / Math.PI; p.hold(k, 'steer', Math.max(-1, Math.min(1, wrap(h - c.heading) / 18))); };
     p.go(24, (t) => { steer(1); steer(2); p.hold(1, 'throttle', a.vehicle.speed < 24 ? 0.8 : 0); p.hold(2, 'throttle', t > 8 && t < 16 ? 0 : b.vehicle.speed < 24 ? 0.8 : 0); p.hold(2, 'brake', t > 8 && t < 12 ? 0.5 : 0); if ((t > 2 && t < 8) || t > 19) { n++; if (both(p)) all++; } });
     assert.ok(all / n > 0.9, `both in the picture for ${((all / n) * 100).toFixed(0)} % while both drive`); assert.ok(p.log().some((l) => /fetched: back beside RED \(BLUE\)/.test(l)), p.log().join('\n')); assert.ok(both(p) && near(a.vehicle.position, b.vehicle.position) < 60, `${near(a.vehicle.position, b.vehicle.position)}`);
+  });
+});
+
+describe('at sea in one picture', () => {
+  const boat = (g: any, kind: keyof typeof BOATS, x: number): any => { const b = new Boat(g, 'boat_lab', BOATS[kind], model(BOATS[kind]), { at: [x, 0] }); b.enters(); g.vehicles.boats.push(b); numbered(g, 'vehicle', b); return b; };
+  const sea = (n: number, put: (g: any) => object) => many(n, { controls: ['walk', 'drive'], build(g: any) { g.world.remove(g.scene.children.find((c: any) => c.isMesh)); const water = g.place.sea({ waves: 0.3 }); g.player.walk({ at: [0, -1.4, 0], facing: 0 }); return { water, ...put(g) }; } });
+  test('the crew films from above the water, and stays beside the boat on which both are, however fast it goes', async () => {
+    for (const what of ['one steers, one stands on deck', 'both swim'] as const) {
+      const p = await sea(2, (g) => { if (what === 'both swim') return {}; const b = boat(g, 'rescue', 0); g.players[0].warp(b.spot([0, 1.1]), 0); g.players[1].warp(b.spot([0.5, 2.2]), 0); return { b }; }), g = p.run, { water, b } = (p.session as any).state, eye = g.cam.position; if (b) { g.players[0].drive(b); g.cam.film(g.players); p.hold(1, 'throttle', 1); p.hold(1, 'steer', 0.15); }
+      let low = Infinity, far = 0, in_ = 0, n = 0, close = 0; p.go(14, (t) => { if (t < 1) return; n++; if (g.players.some((q: any) => near(eye, q.position) < 2)) close++; low = Math.min(low, eye.y - water.height(eye.x, eye.z)); far = Math.max(far, near(eye, g.players[0].position)); if (g.players.every((q: any) => g.cam.inFrame(q.position.clone().setY(q.position.y + 1.5), { seen: false }))) in_++; }); assert.ok(g.cam.holder instanceof Party);
+      assert.ok(low > 0.9, `${what}: the lens is ${low.toFixed(1)} m over the water at its lowest`); assert.ok(far < 14, `${what}: and up to ${far.toFixed(0)} m away`); if (!b) assert.ok(close / n < 0.1, `for ${((close / n) * 100).toFixed(0)} % of the time he is at their necks: he has looked for no place`); assert.ok(in_ / n > 0.95, `${what}: both are in the picture for ${((in_ / n) * 100).toFixed(0)} %`); if (b) assert.ok(b.speed > 12, `it goes at ${b.speed.toFixed(0)} m/s`);
+    }
+  });
+  test('whoever films a single person at sea does the same', async () => {
+    for (const what of ['swims', 'on the deck of a fast boat'] as const) {
+      const p = await play({ controls: 'walk', build(g: any) { g.world.remove(g.scene.children.find((c: any) => c.isMesh)); const water = g.place.sea({ waves: 0.3 }), b = boat(g, 'rescue', 0), joe = g.people.add('man_denim_jacket', { at: what === 'swims' ? [20, -1.4, 0] : b.spot([-0.5, 2]) }); g.player.walk({ at: [-30, -1.4, 0] }); if (what !== 'swims') b.sails([[0, -900]], { knots: 20 }); g.cam.film(joe, { style: 'documentary' }); return { water, b, joe }; } }), g = p.run, { water, b, joe } = (p.session as any).state, eye = g.cam.position;
+      let low = Infinity, far = 0, close = 0, in_ = 0, n = 0; p.go(14, (t) => { if (t < 1) return; n++; low = Math.min(low, eye.y - water.height(eye.x, eye.z)); far = Math.max(far, near(eye, joe.position)); if (near(eye, joe.position) < 1.9) close++; if (g.cam.inFrame(joe.position.clone().setY(joe.position.y + 1.4))) in_++; }); assert.ok(g.cam.holder instanceof Operator);
+      assert.ok(low > 0.9, `${what}: the lens is ${low.toFixed(1)} m over the water at its lowest`); assert.ok(far < 9, `${what}: and up to ${far.toFixed(0)} m away`); assert.ok(close / n < 0.1, `${what}: at his neck for ${((close / n) * 100).toFixed(0)} % of the time, for want of a place`); assert.ok(in_ / n > 0.85, `${what}: he is in the picture for ${((in_ / n) * 100).toFixed(0)} %`); if (what !== 'swims') assert.ok(b.speed > 8, `it goes at ${b.speed.toFixed(0)} m/s`);
+    }
+  });
+  test('a boat that stays behind is laid beside the leader\'s, into free water; whoever swims or stands on the quay when the boat leaves is put on its deck', async () => {
+    const two = await sea(2, (g) => { g.world.add(slab(-6.4, -1, -300, 4, 5, 700)); const b = [boat(g, 'rescue', 0), boat(g, 'rescue', 9)]; g.players.forEach((q: any, i: number) => q.drive(b[i])); return { b }; }), { b } = (two.session as any).state; two.hold(1, 'throttle', 1); let most = 0; two.go(20, () => { most = Math.max(most, near(b[0].position, b[1].position)); }); const back = two.log().find((l) => /fetched: back beside RED \(BLUE\)/.test(l)); assert.ok(back, `they are ${near(b[0].position, b[1].position).toFixed(0)} m apart`); assert.ok(most < 150, `${most.toFixed(0)} m`); for (const q of b) assert.ok(q.afloat && !q.sunk && q.damage < 0.2 && q.position.x > -4, `it lies at ${q.position.toArray().map(Math.round)}, damage ${q.damage}`);
+    for (const from of [[7, -1.4, 3], [4, 0.5, 3]]) { const one = await sea(2, (g) => { if (from[1]! > 0) g.world.add(slab(8.4, -1.5, 0, 10, 4, 30)); const b = boat(g, 'rescue', 0); g.players[1].warp(from); g.players[0].drive(b); return { b }; }), g = one.run; one.hold(1, 'throttle', 1); one.go(16); assert.ok(g.world.carry.under(g.players[1]) === (one.session as any).state.b.object, `from ${from}: he is ${near(g.players[0].position, g.players[1].position).toFixed(0)} m away`); }
+    const pier = await sea(2, (g) => { g.world.add(slab(8, 0, 0, 6, 1, 8), { moves: true }); const b = boat(g, 'rescue', 0); g.players[1].warp([8, 0.5, 0]); g.players[0].drive(b); return { b }; }); pier.hold(1, 'throttle', 1); pier.go(16); assert.ok(pier.run.world.carry.under(pier.run.players[1]) === (pier.session as any).state.b.object, 'from a pier that floats as well');
+    const dock = await play({ controls: ['walk', 'drive'], together: 'same-screen co-op 2', build(g: any) { g.world.remove(g.scene.children.find((c: any) => c.isMesh)); g.place.sea({ waves: 0, area: { from: [-90, -1500], to: [90, 90] }, depth: 6 }); const b = [boat(g, 'rescue', 0), boat(g, 'rescue', 9)]; g.players.forEach((q: any, i: number) => q.drive(b[i])); return { b }; } }, { way: 'same-screen co-op', count: 2 }); dock.hold(1, 'throttle', 1); dock.go(24); assert.ok(dock.log().some((l) => /fetched: back beside RED/.test(l)), 'in a basin whose floor nobody has built');
+  });
+  test('a car on the road and a boat in the harbour: neither is fetched to where the other one is, and the game goes on', async () => {
+    for (const first of ['car', 'boat'] as const) { const p = await play({ controls: ['walk', 'drive'], together: 'same-screen co-op 2', build(g: any) { g.world.remove(g.scene.children.find((c: any) => c.isMesh)); for (const [x0, x1, top] of [[-300, 0, 1], [0, 120, -3]] as const) g.world.add(slab((x0 + x1) / 2, (top - 6) / 2, 0, x1 - x0, top + 6, 2400), { surface: 'concrete' }); g.place.sea({ area: { from: [0, -1200], to: [120, 1200] }, waves: 0.1, depth: 3 });
+      const b = boat(g, 'rescue', 9), c = g.vehicles.add('sedan_us', { at: [-8, 1, 0] }), [one, two] = g.players; for (const [i, q] of g.players.entries()) q.walk({ at: [-14, 1, i * 4], facing: 0, as: ['police_vest', 'man_denim_jacket'] }); one.drive(first === 'car' ? c : b); two.drive(first === 'car' ? b : c); g.cam.cut(() => g.cam.film(g.players)); return { b, c }; } }, { way: 'same-screen co-op 2' }), { b, c } = (p.session as any).state; p.hold(1, 'throttle', 1); p.go(16); assert.ok(near(b.position, c.position) > 60, `the ${first} has gone ${near(b.position, c.position).toFixed(0)} m`); assert.ok(b.afloat && b.position.x > 0 && c.position.x < 0 && c.position.y > 0.5, `the boat is at ${b.position.toArray().map(Math.round)}, the car at ${c.position.toArray().map(Math.round)}`); assert.deepEqual(p.log().filter((l) => /fetched/.test(l)), []); }
   });
 });
 

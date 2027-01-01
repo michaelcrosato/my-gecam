@@ -4,9 +4,10 @@ import { headingTo, placeOf, wrap } from '../camera/holders.ts';
 import type { Group } from '../camera/group.ts';
 import { inNameOf, playersOf } from '../core/seats.ts';
 import { beside } from '../people/footing.ts';
+import type { Boat } from '../vehicles/boat.ts';
 import type { RoadVehicle } from '../vehicles/index.ts';
 import type { World } from '../world/index.ts';
-import type { Player } from './player.ts';
+import type { Player, Pool } from './player.ts';
 
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
 /** Half the picture is 1: from here on one is held back, and here one stands still. */
@@ -15,10 +16,14 @@ const EDGE = 0.64, STOP = 0.82;
 const TINY = 0.034;
 /** Seconds somebody may be out of the picture before he is put back: at a wheel, and on foot. */
 const LOST = { wheel: 2, foot: 5 };
+/** The boat somebody steers, if it is one. */
+const sails = (p: Player): Boat | null => (p.vehicle && 'helm' in p.vehicle ? (p.vehicle as unknown as Boat) : null);
+/** On foot, with a car, with a boat: only who goes as the other does can be brought to him. No boat comes along onto the road, and no car into the harbour. */
+const alike = (a: Player, b: Player): boolean => !a.vehicle === !b.vehicle && !sails(a) === !sails(b);
 
 /**
  * Several share one picture, and a camera that keeps them all in it. It steps back as far as it can; where that ends, nobody runs out of the picture: on foot one is held back softly at
- * its edge, more the further out, and a car that has fallen out of it is put back beside the one who leads.
+ * its edge, more the further out, and a car or a boat that has fallen out of it is put back beside the one who leads. Whoever stays in the water or on the quay when a boat leaves is put on its deck.
  */
 export class Leash {
   private readonly g: Game; private readonly away = new Map<Player, number>();
@@ -49,18 +54,39 @@ export class Leash {
     const list = all.members as unknown as readonly Player[]; for (const p of list) { const { x, y, far } = this.at(p), out = far < 0.3 || Math.abs(x) > 1.08 || Math.abs(y) > 1.12 || (!!p.vehicle && TINY > 4.5 / (2 * far * this.t)); this.away.set(p, out ? (this.away.get(p) ?? 0) + dt : 0); }
     const lost = list.find((p) => this.away.get(p)! > (p.vehicle ? LOST.wheel : LOST.foot)); if (!lost) return;
     // Whoever leads has run away from the picture: then it is the others who have fallen behind.
-    const by = this.leader(lost, all); if (!by) return; for (const p of by === lost ? list.filter((q) => q !== by && !!q.vehicle === !!by.vehicle) : [lost]) if (this.fetch(p, by)) for (const q of list) this.away.set(q, 0);
+    const by = this.leader(lost, all); if (!by) return; for (const p of by === lost ? list.filter((q) => q !== by && (alike(q, by) || (!q.vehicle && !!sails(by) && !this.aboard(q)))) : [lost]) if (this.fetch(p, by)) for (const q of list) this.away.set(q, 0);
   }
-  /** Who leads: of cars the foremost in the direction in which they go as a whole, whether the picture still has him or not; on foot whoever stands nearest to the middle of it. */
+  /** Who leads: of cars the foremost in the direction in which they go as a whole, whether the picture still has him or not; on foot whoever stands nearest to the middle of it, or whoever has left all of them behind with a boat, for nobody can walk after that. */
   private leader(p: Player, all: Group): Player | null {
-    const list = playersOf(this.g).filter((q) => all.members.includes(q as never) && !!q.vehicle === !!p.vehicle); if (!p.vehicle) return list.filter((q) => q !== p && this.at(q).far > 0.3).sort((a, b) => Math.abs(this.at(a).x) - Math.abs(this.at(b).x))[0] ?? null;
+    const both = playersOf(this.g).filter((q) => all.members.includes(q as never)), list = both.filter((q) => alike(q, p)), boat = both.find(sails) ?? null; if (!p.vehicle) return list.filter((q) => q !== p && this.at(q).far > 0.3 && !(boat && this.away.get(q))).sort((a, b) => Math.abs(this.at(a).x) - Math.abs(this.at(b).x))[0] ?? (this.aboard(p) ? null : boat);
     const way = list.reduce((s, q) => s.add(to.copy(q.vehicle!.velocity)), new Vector3()).setY(0).normalize(); return list.reduce((a, b) => (b.position.dot(way) > a.position.dot(way) ? b : a));
   }
   /** Back beside whoever leads. False when there is no room at the moment. */
   private fetch(p: Player, by: Player): boolean {
-    const g = this.g; if (!p.vehicle) { const at = beside(g, g.world as unknown as World, by.position, by.heading, (x, y, z) => playersOf(g).some((q) => q !== p && Math.hypot(q.position.x - x, q.position.z - z) < 0.75 && Math.abs(q.position.y - y) < 1.5)); p.warp([at.x, at.y, at.z], headingTo(at, by.position) / RAD); }
-    else if (!this.pull(p.vehicle as RoadVehicle, by.vehicle as RoadVehicle)) return false;
+    const g = this.g, boat = sails(by), his = sails(p); if (!p.vehicle && boat) { const at = this.deck(p, boat); p.warp([at.x, at.y, at.z], by.heading); }
+    else if (!p.vehicle) { const at = beside(g, g.world as unknown as World, by.position, by.heading, (x, y, z) => playersOf(g).some((q) => q !== p && Math.hypot(q.position.x - x, q.position.z - z) < 0.75 && Math.abs(q.position.y - y) < 1.5)); p.warp([at.x, at.y, at.z], headingTo(at, by.position) / RAD); }
+    else if (boat && his ? !this.tows(his, boat) : !this.pull(p.vehicle as RoadVehicle, by.vehicle as RoadVehicle)) return false;
     p.sought = g.time; inNameOf(g, p, () => g.log(`fetched: back beside ${by.name}`)); return true;
+  }
+  /** Does a boat that one of them steers take him along, and not only his legs? A pier that floats, a lift, a boat that drifts do not. */
+  private aboard(p: Player): boolean { const c = (this.g.world as World).carry, on = c?.vessel(c.bears(p)) ?? null; return !!on && playersOf(this.g).some((q) => sails(q)?.object === on); }
+  /** Where there is room on its deck, near whoever steers. */
+  private deck(p: Player, boat: Boat): Vector3 {
+    const z = (boat.data.points['helm_stand']?.[2] as number | undefined) ?? 0, all = [[0.5, 0.9], [-0.5, 0.9], [0.7, 0], [-0.7, 0], [0, 1.6], [0.4, -1.1], [-0.4, -1.1]].map(([x, back]) => boat.spot([x!, z + back!]).getWorldPosition(new Vector3()));
+    return all.find((at) => !playersOf(this.g).some((q) => q !== p && q.position.distanceTo(at) < 0.75)) ?? all[0]!;
+  }
+  /** A boat is laid beside the leader's or behind it, where it is deep enough for it and nothing else lies or swims. */
+  private tows(boat: Boat, by: Boat): boolean {
+    const g = this.g, W = g.world, seas = [...((((g as any).root ?? g).seas ?? []) as Iterable<Pool>)], h = by.heading * RAD, s = Math.sin(h), c = -Math.cos(h), { length: L, beam: B, draft } = boat.data.hull, lead = by.data.hull, made = (g as any).made as Map<string, { boats?: readonly Boat[]; all?: readonly { position: Vector3 }[] }> | undefined;
+    for (const [side, back] of [[1, 0], [-1, 0], [1, 1], [-1, 1], [0, 1], [0, 1.6], [1, 2], [-1, 2]] as const) {
+      const right = side * ((B + lead.beam) / 2 + 2.4), aft = back * ((L + lead.length) / 2 + 3), x = by.position.x - c * right - s * aft, z = by.position.z + s * right - c * aft, at = (u: number, w: number): Vector3 => new Vector3(x - c * u - s * w, 0, z + s * u - c * w);
+      const meets = (p: Vector3, wide: number, long: number): boolean => { const dx = p.x - x, dz = p.z - z; return Math.abs(s * dz - c * dx) < B / 2 + wide && Math.abs(s * dx + c * dz) < L / 2 + long; };
+      const deep = [[0, 0], [0, -L / 2], [0, L / 2], [B / 2, 0], [-B / 2, 0]].every(([u, w]) => { const p = at(u!, w!); return seas.some((q) => { if (!q.covers(p.x, p.z)) return false; const y = q.height(p.x, p.z), bed = W.ground(p.x, p.z, y + 0.3) as { y: number; none?: true }; return (bed.none ? q.depth ?? 0 : y - bed.y) > draft + 0.4; }); }); if (!deep) continue;
+      if ((made?.get('vehicles')?.boats ?? []).some((q) => { const a = (q.heading - by.heading) * RAD, [sin, cos, o] = [Math.abs(Math.sin(a)), Math.abs(Math.cos(a)), q.data.hull]; return q !== boat && !q.gone && meets(q.position, (o.length * sin + o.beam * cos) / 2 + 0.5, (o.length * cos + o.beam * sin) / 2 + 0.5); }) || [...playersOf(g), ...(made?.get('people')?.all ?? [])].some((q) => meets(q.position, 0.5, 0.5))) continue;
+      const own = [by, by.object, boat, boat.object], y = by.position.y + 0.6, mid = at(0, 0).setY(y); if (!W.sees(mid, to.copy(by.position).setY(y), own) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !W.sees(mid, at(Math.sin(k * 0.785) * (B / 2 + 0.6), Math.cos(k * 0.785) * (L / 2 + 0.6)).setY(y), own))) continue;
+      boat.place([x, z], by.heading, Math.max(0, by.speed * 0.96)); return true;
+    }
+    return false;
   }
   private pull(car: RoadVehicle, by: RoadVehicle): boolean {
     const g = this.g, W = g.world, h = by.heading * RAD, s = Math.sin(h), c = -Math.cos(h), cars = ((g as any).made?.get('vehicles')?.all ?? []) as readonly RoadVehicle[], at = new Vector3(), dir = new Vector3(), floor = W.ground(by.position.x, by.position.z, by.position.y + 1) as { surface: string; none?: true };

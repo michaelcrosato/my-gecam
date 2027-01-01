@@ -17,7 +17,9 @@ export class Sheet {
   readonly on: Space;
   /** What stands still between changes, a game's own drawing, and both together with what lies under them. */
   private still: OffscreenCanvas;
-  private kept: OffscreenCanvas | null = null;
+  private kept: OffscreenCanvas | HTMLCanvasElement | null = null;
+  /** A game's own drawing lies on a sheet of glass before the picture and does not go through the tape. */
+  private glass = false;
   private witness: Witness | null = null;
   /** A game has drawn something else than last time, or it lies somewhere else: it has to be sent. */
   news = false;
@@ -67,14 +69,16 @@ export class Sheet {
   origin(whole: boolean): { x: number; y: number } { return { x: whole || this.apart ? 0 : this.on.own, y: 0 }; }
   /**
    * A game draws, on a sheet of its own that is kept until the next time. It gets raw samples, 720 x 480 of them as if the picture were 4:3: they are the middle of a wider one, and
-   * whoever draws beyond them draws on the rest. With `whole` it gets units, and is told how many.
+   * whoever draws beyond them draws on the rest. With `whole` it gets units, and is told how many; so it does on a sheet of `glass` before the picture, which the tape never sees.
    */
-  own(fn: (c: Ink, time: number, picture: Whole) => void, time: number, whole: boolean): void {
-    const { on } = this, apart = this.apart && !whole, [w, h] = [apart ? SHEET : on.samples, on.H]; this.first ||= !this.kept || this.whole !== whole; this.whole = whole;
-    if (this.kept?.width !== w || this.kept.height !== h) { const c = penOn(w, h); this.kept = c.canvas; this.witness = new Witness(c); this.news = true; }
-    this.witness!.begin(); const c = wipe(this.kept); c.save(); if (whole) this.units(c); else if (!apart) c.translate(Math.round((on.samples - SHEET) / 2), 0);
-    handed(c, () => fn(c, time, { width: on.W, height: on.H, left: on.left, right: on.right, top: on.top, bottom: on.foot })); c.restore(); if (this.witness!.end()) { this.news = true; this.calm = 0; }
+  own(fn: (c: Ink, time: number, picture: Whole) => void, time: number, whole: boolean, glass: HTMLCanvasElement | null = null): void {
+    if (glass) whole = true; if (this.glass && this.kept !== glass) this.blank(); // from now on through the tape, or on another sheet
+    const { on } = this, apart = this.apart && !whole, [w, h] = glass ? [glass.width, glass.height] : [apart ? SHEET : on.samples, on.H]; this.first ||= !this.kept || this.whole !== whole; this.whole = whole;
+    if (glass ? this.kept !== glass || this.cut !== w * 1e5 + h : this.kept?.width !== w || this.kept.height !== h) { const c = glass ? (glass.getContext('2d') as unknown as Ink) : penOn(w, h); this.kept = glass ?? c.canvas; this.glass = !!glass; this.cut = w * 1e5 + h; this.witness = new Witness(c); this.news = true; }
+    this.witness!.begin(); const c = wipe(this.kept!); c.save(); if (glass) c.setTransform(w / on.W, 0, 0, h / on.H, 0, 0); else if (whole) this.units(c); else if (!apart) c.translate(Math.round((on.samples - SHEET) / 2), 0);
+    handed(c, () => fn(c, time, { width: on.W, height: on.H, left: on.left, right: on.right, top: on.top, bottom: on.foot })); c.restore(); if (this.witness!.end()) { this.news = true; this.calm = 0; } if (glass) this.news = false; // the page shows it, and nobody has to send anything
   }
+  private cut = 0;
   /**
    * Looks where that drawing is, on a shrunken copy. Costs about as much as the drawing itself: now and then, not every picture. `placed`: the game has asked where there is room and
    * drawn there, so on an upright picture its numbers are already those of the picture.
@@ -112,10 +116,10 @@ export class Sheet {
     return false;
   }
   /** The game has stopped drawing. */
-  blank(): void { if (this.now === NOTHING && !this.kept) return; this.kept = this.witness = null; this.last.fill(0); this.seen.fill(0); this.now = this.steady = NOTHING; this.lay = FLAT; this.side = 0.5; this.low = false; }
+  blank(): void { if (this.now === NOTHING && !this.kept) return; if (this.glass && this.kept) wipe(this.kept); this.glass = false; this.kept = this.witness = null; this.last.fill(0); this.seen.fill(0); this.now = this.steady = NOTHING; this.lay = FLAT; this.side = 0.5; this.low = false; }
   /** Sends the sheet to the recorder, with a game's own drawing on top if it has one. `under` goes below everything, in our own units: paper in front of the lens. */
   send(own: boolean, under: ((c: Ink) => void) | null = null): void {
-    let source = this.still; const { on, kept, lay } = this;
+    let source = this.still; const { on, lay } = this, kept = this.glass ? null : (this.kept as OffscreenCanvas | null);
     if ((own && kept) || under) {
       const c = wipe((source = this.moving ??= this.canvas()));
       if (under) { c.save(); this.units(c); under(c); c.restore(); }
@@ -126,4 +130,4 @@ export class Sheet {
     this.sent++; this.news = false;
   }
 }
-const wipe = (s: OffscreenCanvas): Ink => { const c = s.getContext('2d')!; c.clearRect(0, 0, s.width, s.height); return c; };
+const wipe = (s: OffscreenCanvas | HTMLCanvasElement): Ink => { const c = s.getContext('2d') as Ink; c.clearRect(0, 0, s.width, s.height); return c; };

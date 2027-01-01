@@ -10,7 +10,7 @@ export default game({
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch. none: only watched
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
   hub: { about: 'Three reels in a wood at night, and something that hears you.' },   // friends play it side by side on 52in1.com and see each other as ghosts: that is all it takes
-  words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
+  words: {                             // for whoever translates it: tone, who talks to whom, jokes explained; the game itself is written in English
     brief: 'Found footage, short and dry, meant to frighten. Somebody nobody ever sees, a man or a woman, is alone in a wood at night with a camcorder. "It" is a creature without a name.',
     names: ['Garrett County'],         // people, places, invented things
   },
@@ -30,7 +30,7 @@ export default game({
     const s = { found: 0, hide: 0, hunt, reels: [[12, 18], [-9, -14], [-20, -44]].map(([x, z]) => g.props.add('film_reel', { at: [x, z] })) };
     for (const reel of s.reels) g.player.usable(reel, { label: 'Take the reel', use() {
       g.world.remove(reel); s.found++; g.sound.play('tape_insert'); g.log('reel', s.found);
-      g.ui.goal(s.found < 3 ? `${3 - s.found} left` : 'Back to the car');
+      g.ui.goal(s.found < 3 ? `${3 - s.found} left` : 'Back the way you came');
     } });
     hunt.on('caught', () => g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: [`${s.found} of 3 reels`] }));
     g.run(function* () {               // a sequence: yield seconds, a condition, or anything that finishes

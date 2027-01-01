@@ -1,4 +1,4 @@
-import type { Matrix4, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import type { Matrix4, Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import type { ComputePass, Gpu } from '../gpu/gpu.ts';
 import { FLAG, ROW } from '../render/materials.ts';
 import { type Shape, slopes, straighten } from './frame.ts';
@@ -23,6 +23,8 @@ export interface Head {
   /** 1: as large as a grown-up's. */
   readonly size: number;
   readonly hidden: boolean;
+  /** What it belongs to: a lens that does not see that has nothing to hide. */
+  readonly of?: Object3D;
 }
 
 /** How many at once, and how many numbers the card gets for each. */
@@ -153,7 +155,7 @@ export class Faces {
   }
 
   private find(h: Head, kind: Exclude<Hides, 'shown'>, cam: PerspectiveCamera, shape: Shape, fov: number, bend: number, shutter: number, index: number): Found | null {
-    const J = h.joint.elements, V = cam.matrixWorldInverse.elements, E = cam.matrixWorld.elements, { aspect, samples, lines } = shape, see = slopes(aspect, fov), z = h.size * Math.hypot(J[4], J[5], J[6]), { up, ahead, reach } = COVER[kind];
+    const J = h.joint.elements, V = cam.matrixWorldInverse.elements, E = cam.matrixWorld.elements, { aspect, samples, lines } = shape, see = slopes(shape, fov), z = h.size * Math.hypot(J[4], J[5], J[6]), { up, ahead, reach } = COVER[kind];
     // A point in the head's own space, seen from the lens: samples and lines in the picture, and metres away.
     const away = (x: number, y: number, w: number): [number, number, number] => {
       const X = J[0] * x + J[4] * y + J[8] * w + J[12], Y = J[1] * x + J[5] * y + J[9] * w + J[13], Z = J[2] * x + J[6] * y + J[10] * w + J[14], d = Math.max(0.05, -(V[2] * X + V[6] * Y + V[10] * Z + V[14]));

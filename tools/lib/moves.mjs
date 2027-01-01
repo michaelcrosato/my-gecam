@@ -44,9 +44,9 @@ export function page(sets = []) {
 }
 
 // ---------------------------------------------------------------------------------------------- what a page takes along
-/** The recordings a game may play besides those that every page has: of each movement it may play (`movesIn`), and those the test run has seen. */
-export function playedBy(gameDir, noted = []) {
-  const out = new Set(noted); for (const n of movesIn(quoted(gameDir))) { const m = MOVES[n]; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...(m.enters ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); if (m.keyboard || /\btable\b/.test(/\bseat\b/.test(m.needs ?? '') ? m.needs : '')) for (const k of ['leave_table', 'leave_table_right']) { out.add(MOVES[k].m); out.add(MOVES[k].f); } /* there one gets up to the side */ }
+/** The recordings a game may play besides those that every page has: of each movement it may play (`movesIn`), and those the test run has seen. `parts`: what that run has come by, a sea for example, however the source calls it. */
+export function playedBy(gameDir, noted = [], parts = []) {
+  const out = new Set(noted), said = quoted(gameDir); for (const id of parts) if (id.startsWith('place:')) said.words.add(id); for (const n of movesIn(said)) { const m = MOVES[n]; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...(m.enters ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); if (m.keyboard || /\btable\b/.test(/\bseat\b/.test(m.needs ?? '') ? m.needs : '')) for (const k of ['leave_table', 'leave_table_right']) { out.add(MOVES[k].m); out.add(MOVES[k].f); } /* there one gets up to the side */ }
   for (const c of recordings().keys()) if (c.startsWith('own_')) out.add(c); /* the engine's own: how people stand, sit and talk by themselves */ return out;
 }
 const deflate = promisify(zlib.deflateRaw);

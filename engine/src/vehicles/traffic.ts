@@ -11,7 +11,7 @@ import { Line } from './line.ts';
 const RAD = Math.PI / 180, AT = new Vector3(), clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
 /** Metres within which nobody may appear or vanish in the picture, and within which it is better avoided. */
 const CLOSE = 90, FAR = 320;
-export interface TrafficOptions { /** Cars on each kilometre. */ perKm: number; ids?: readonly string[]; kmh?: number; /** Metres of empty road ahead of the player (or the camera) and behind him when it begins, and again whenever the game puts his car somewhere else. After that he meets them as usual. */ clear?: number; /** Share of the cars that change lanes at all, 0 calm .. 1 (default). */ overtake?: number; /** Cars coming the other way: on the left or right half of the road. */ oncoming?: 'left' | 'right' | false; /** Metres ahead and behind the camera in which the road is populated. */ reach?: number }
+export interface TrafficOptions { /** Cars on each kilometre. */ perKm: number; ids?: readonly string[]; kmh?: number; /** Metres of empty road ahead of the player (or the camera) and behind him when it begins, and again whenever the game puts his car somewhere else. After that he meets them as usual. */ clear?: number; /** Share of the cars that change lanes at all, 0 calm .. 1 (default). */ overtake?: number; /** false: they drive on when somebody is on the road or a barrier is down. */ careful?: boolean; /** Cars coming the other way: on the left or right half of the road. */ oncoming?: 'left' | 'right' | false; /** Metres ahead and behind the camera in which the road is populated. */ reach?: number }
 
 /** What g.vehicles.traffic() gives back. */
 export interface Flow { readonly count: number; /** All of them, near and far. */ readonly cars: readonly RoadVehicle[]; /** Takes all of them off the road at once, also the ones in the picture: call it in a cut. */ stop(): void }
@@ -19,16 +19,16 @@ export interface Flow { readonly count: number; /** All of them, near and far. *
 export class Traffic {
   readonly cars: Car[] = [];
   stopped = false;
-  private v: Vehicles; private line: Line; private route: Route; private rng: Random;
+  private readonly careful: boolean; private v: Vehicles; private line: Line; private route: Route; private rng: Random;
   private ids: readonly string[]; private kmh: number; private eager: number; private ahead: number; private behind: number; private perKm: number; private oncoming: 'left' | 'right' | false;
   /** Where along the road those are around whom it is populated, each with his pace; mostly one. */
   private where: number[] = []; private first = true; private clear: number;
   constructor(v: Vehicles, route: Route, opts: TrafficOptions, nth = 0) {
-    const o = options('vehicles.traffic', opts, { perKm: 'positive', ids: 'array?', kmh: ['positive', 80], oncoming: ['any', undefined], reach: ['positive', 1300], overtake: ['number', 1], clear: ['number', 0] }); if (!(o.clear >= 0 && o.clear < o.reach)) fail('vehicles.traffic', `clear is ${o.clear}, and the traffic only reaches ${o.reach} m`, o.clear < 0 ? 'give metres: clear: 800.' : `then nobody would be left: a smaller clear, or a larger reach: { clear: ${o.clear}, reach: ${Math.round(o.clear + 600)} }.`); if (!(o.overtake >= 0 && o.overtake <= 1)) fail('vehicles.traffic', `overtake is ${o.overtake}`, 'it is the share of cars that change lanes: 0 none, 0.2 calm, 1 all.');
-    if (![undefined, true, false, 'left', 'right'].includes(o.oncoming)) fail('vehicles.traffic', `oncoming is ${JSON.stringify(o.oncoming)}`, "say on which half of the road they come towards you, 'left' or 'right', or false for a road with one direction."); if (typeof route?.at !== 'function' || !(route.length > 0)) fail('vehicles.traffic', 'the first argument is not a route', 'pass the route a place gives you: const road = g.place.expressway({ km: 8 }); g.vehicles.traffic(road.route, { perKm: 8 }).');
+    const o = options('vehicles.traffic', opts, { perKm: 'positive', ids: 'array?', kmh: ['positive', 80], oncoming: ['any', undefined], reach: ['positive', 1300], overtake: ['number', 1], careful: ['boolean', true], clear: ['number', 0] }); if (!(o.clear >= 0 && o.clear < o.reach)) fail('vehicles.traffic', `clear is ${o.clear}, and the traffic only reaches ${o.reach} m`, o.clear < 0 ? 'give metres: clear: 800.' : `then nobody would be left: a smaller clear, or a larger reach: { clear: ${o.clear}, reach: ${Math.round(o.clear + 600)} }.`); if (!(o.overtake >= 0 && o.overtake <= 1)) fail('vehicles.traffic', `overtake is ${o.overtake}`, 'it is the share of cars that change lanes: 0 none, 0.2 calm, 1 all.');
+    if (![undefined, true, false, 'left', 'right'].includes(o.oncoming)) fail('vehicles.traffic', `oncoming is ${JSON.stringify(o.oncoming)}`, "say on which half of the road they come towards you, 'left' or 'right', or false for a road with one direction."); if (Array.isArray(route) /* has an `at` of its own */ || typeof route?.at !== 'function' || !(route.length > 0)) fail('vehicles.traffic', 'the first argument is not a route', 'pass the route a place gives you: const road = g.place.expressway({ km: 8 }); g.vehicles.traffic(road.route, { perKm: 8 }).');
     this.v = v; this.route = route; this.line = Line.of(route); this.rng = v.g.rng.fork(nth ? `traffic ${nth}` : 'traffic'); /* two flows on one road are not each other's mirror image */ this.kmh = o.kmh; this.eager = o.overtake; this.ids = v.trafficIds(o.ids); const two = (route as any).twoWay; this.oncoming = o.oncoming ?? (two ? ((route as any).drives === 'left' ? 'right' : 'left') : false);
     this.ahead = Math.min(o.reach, route.closed ? route.length * 0.5 : route.length); this.behind = Math.min(o.reach * 0.42, route.closed ? route.length * 0.3 : route.length);
-    this.perKm = o.perKm; this.clear = o.clear;
+    this.perKm = o.perKm; this.clear = o.clear; this.careful = o.careful;
   }
   /** Metres along the road that are populated right now. A road with two ends may have less than the reach. */
   private stretch(near: number): [number, number] { const l = this.line; return l.closed ? [near - this.behind, near + this.ahead] : [Math.max(0, near - this.behind), Math.min(l.length, near + this.ahead)]; }
@@ -48,13 +48,15 @@ export class Traffic {
     if (!l.closed && (d < 5 || d > l.length - 5)) return false; if (Math.abs(l.ahead(near, d)) < 45 || (this.where.length > 1 && this.where.some((n) => Math.abs(l.ahead(n, d)) < 45))) return false;
     // Room to everybody who is on the road already, driven or not: 60 m in front of them, 30 m behind.
     for (const o of this.v.all as Car[]) { if (o === car || o.gone) continue; const q = onLine(o, l, now); if (Math.abs(q.side) > l.half + 1.5 || Math.abs(q.high) > 3 || Math.abs(q.side - side) > 2.6) continue; const g = l.ahead(q.d, d) * (against ? -1 : 1), traffic = o.rail !== null || this.cars.includes(o); if (traffic ? Math.abs(g) < 26 : g > -30 - o.half[2] && g < 60 + o.half[2]) return false; }
+    // And to whoever stands in this lane, or a barrier across it: nobody begins right before them, and not faster than he can stop.
+    let free = 1e9; if (this.careful) for (const w of this.v.afoot) { const s = w.on(l, now), g = l.ahead(d, s.d) * (against ? -1 : 1); if (g > -4 && g < free && s.high < 2.2 && s.high > -1.5 && Math.abs(s.side - side) < s.wide + 1.5) free = g; } if (free < 16) return false;
     l.at(d, side); if (!this.first && onSecond(this.v.g, AT.set(l.x, l.y, l.z), CLOSE)) return false; // far from him who plays, but a second camera looks there
     const lane = lanes.length > 1 ? lanes.indexOf(i) / (lanes.length - 1) : 0.5, rank = this.oncoming === 'left' ? 1 - lane : lane; // slower ones keep to the outside
     const speed = (this.kmh / 3.6) * (0.84 + 0.3 * rank + r.bell(0.06)); let c = car;
     if (!c) { c = this.v.make(r.pick(this.ids), { at: [0, 0, 0], facing: 0, extra: true }); this.cars.push(c); }
-    const heavy = c.spec.mass > 3000, pace = Math.min(speed * (heavy ? 0.88 : 1), (c.spec.real?.top ?? 160) / 3.6 * 0.85), f = new Follow(this.v, this.route, { kmh: pace * 3.6, skill: r.range(0.45, 0.85), lane: i, overtake: !heavy && lanes.length > 1 && (this.eager >= 1 || r.chance(this.eager)) }); f.against = against;
-    c.damage = 0; c.driver = f; this.own.set(c, f); c.indicator = 'off'; l.at(d, side); c.place([l.x, l.y + 0.03, l.z], Math.atan2(l.hx, -l.hz) / RAD + (against ? 180 : 0), Math.min(pace, 25 + pace * 0.4));
-    (c as any).road = undefined; f.rolling = pace; c.rail = { hold: (x, dt) => this.slide(x, dt, f, against ? -1 : 1, side, pace) };
+    const heavy = c.spec.mass > 3000, pace = Math.min(speed * (heavy ? 0.88 : 1), (c.spec.real?.top ?? 160) / 3.6 * 0.85), f = new Follow(this.v, this.route, { kmh: pace * 3.6, skill: r.range(0.45, 0.85), lane: i, overtake: !heavy && lanes.length > 1 && (this.eager >= 1 || r.chance(this.eager)), careful: this.careful }); f.against = against;
+    c.damage = 0; c.driver = f; this.own.set(c, f); c.indicator = 'off'; l.at(d, side); c.place([l.x, l.y + 0.03, l.z], Math.atan2(l.hx, -l.hz) / RAD + (against ? 180 : 0), Math.min(pace, 25 + pace * 0.4, Math.sqrt(5 * (free - 14))));
+    (c as any).road = undefined; f.rolling = Math.min(pace, Math.sqrt(5 * (free - 14))); c.rail = { hold: (x, dt) => this.slide(x, dt, f, against ? -1 : 1, side, pace) };
     return true;
   }
   /**
@@ -78,9 +80,10 @@ export class Traffic {
 
   /** Cars on rails do not drive through each other: whoever catches a slower one follows it. */
   private queue(now: number): void {
-    const l = this.line; for (const c of this.cars) {
+    const l = this.line, afoot = this.careful ? this.v.afoot.filter((w) => { const s = w.on(l, now); return Math.abs(s.side) < l.half + s.wide && s.high < 2.2 && s.high > -1.5; }) : []; for (const c of this.cars) {
       const f = c.driver; if (!c.rail || c.gone || !(f instanceof Follow)) continue; const q = onLine(c, l, now), sign = f.against ? -1 : 1; let gap = 160, u = 99;
       for (const o of this.v.all as Car[]) { if (o === c || o.gone) continue; const w = onLine(o, l, now); if (Math.abs(w.side - q.side) > 1.7 || Math.abs(w.high - q.high) > 3) continue; const g = l.ahead(q.d, w.d) * sign - c.half[2] - o.half[2]; if (g > -6 && g < gap && l.ahead(q.d, w.d) * sign > 0) { gap = g; u = Math.max(0, w.v * sign); } }
+      for (const w of afoot) { const s = w.on(l, now), g = l.ahead(q.d, s.d) * sign - c.half[2]; if (g > 0 && g < gap && Math.abs(s.side - q.side) < s.wide + 1.5) { gap = g; u = w.shut ? 0 : Math.max(0, s.along * sign); } } // those far away stop for them as well
       const rest = l.closed || f.leads ? 1e9 : (f.against ? q.d : l.length - q.d) - 12, want = Math.min(f.wish, u + (gap - 6 - f.rolling * 0.9) * 0.3, Math.sqrt(4.4 * Math.max(0, rest))); f.rolling = Math.max(0, f.rolling + Math.min(0.12, Math.max(-0.5, want - f.rolling)));
     }
   }

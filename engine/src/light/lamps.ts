@@ -43,6 +43,8 @@ export class Lamp extends Object3D {
   shine = -1;
   /** Half way there, for a lamp that comes and goes softly. */
   lag = 0;
+  /** What the light's memory knows of it: lumens without any flicker, and what it gave before; when that last changed, whether it became more (1) or less (-1), whether it goes to and fro, in which picture it was last there (`LampList.hears`), and its place in the table. @internal */
+  readonly known = { lm: 0, before: 0, at: -99, way: 0, blinks: false, seen: 0, place: -1 };
   /** On for a moment only: a shot, a spark. Lit air and the memory of bounced light leave it out, so nothing glows on after it. */
   brief = false;
   readonly tint = new Color(1, 1, 1);
@@ -102,6 +104,8 @@ function shining(l: Lamp, time: number, soft: boolean): number {
 
 /** Lamps that can light one picture. When more are on, the ones that matter most from here win. */
 export const MAX_LAMPS = 256;
+/** How much of a lamp arrives here, as far as its distance goes. */
+function near(l: Lamp, from: Vector3 | readonly Vector3[]): number { p.setFromMatrixPosition(l.matrixWorld); if (!Array.isArray(from)) return 1 / (25 + p.distanceToSquared(from as Vector3)); let d = Infinity; for (const f of from as readonly Vector3[]) d = Math.min(d, p.distanceToSquared(f)); return 1 / (25 + d); }
 const p = new Vector3(), u = new Vector3(), v = new Vector3(), q = new Quaternion(), s = new Vector3();
 
 /** All lamps of the scene as one table on the graphics card, refreshed for every picture. */
@@ -112,6 +116,15 @@ export class LampList {
   windows = 0;
   /** A brief lamp shines in this picture. */
   flash = false;
+  /** How many are switched on, or not quite dark yet: also one that flickers, in the moments in which it is out. */
+  lit = 0;
+  /** Another number when there are others, or the same in another order. */
+  order = 0;
+  /** How many there were in the last picture. */
+  private were = 0;
+  /** When somebody last switched on or off, carried in or took away what made up a good part of the light here. Bounced light is remembered for seconds, and has to be learned anew then, or a room glows on in the dark. Not what flickers, flashes or blinks. */
+  news = -99;
+  private last: Lamp[] = []; private first = true;
   private data = new Float32Array(MAX_LAMPS * 16);
   private kinds = new Uint32Array(this.data.buffer);
   private gpu: Gpu;
@@ -121,10 +134,15 @@ export class LampList {
   }
 
   /** A new world: its lamps are counted from the first again. */
-  begin(): void { made = 0; }
+  begin(): void { made = 0; this.news = -99; this.found.length = this.last.length = 0; this.first = true; this.there.fill(-99); }
+  /**
+   * Who has which place in the table, by his number in the scene, and when he was last seen there. Light remembers lamps by their places: each dot which one it has chosen, each cell of the grid which ones lie in the shade. So whoever goes
+   * leaves his place dark and everybody else keeps his, or for a sixth of a second all light would be torn; and whoever comes takes the first that is free. Windows come first, whatever else there is.
+   */
+  private readonly whose = new Int32Array(MAX_LAMPS); private readonly there = new Int32Array(MAX_LAMPS).fill(-99); private calls = 0;
   /** `from` is where the camera is, or where all of them are on a divided screen: distant lamps give way when there are too many. `soft`: the player wants no flashes. */
   update(root: Object3D, time: number, from: Vector3 | readonly Vector3[], soft = false): void {
-    this.count = 0; this.soft = soft; this.step = soft ? 1 - Math.exp(-Math.max(0, time - this.time) / SLOW) : 1; this.time = time; // asked again for the same moment nothing goes on
+    const before = this.last; this.last = this.found; this.found = before; this.count = 0; this.soft = soft; this.step = soft ? 1 - Math.exp(-Math.max(0, time - this.time) / SLOW) : 1; this.time = time; // asked again for the same moment nothing goes on
     this.flash = false;
     this.found.length = 0;
     this.walk(root);
@@ -135,10 +153,24 @@ export class LampList {
       // Same order every picture, so the light passes recognise last picture's lamps.
       this.found.sort((a, b) => a.id - b.id);
     }
-    this.windows = 0;
-    for (const l of this.found) if (l.kind === 'window') { this.put(l, time); this.windows++; }
-    for (const l of this.found) if (l.kind !== 'window') this.put(l, time);
-    this.gpu.device.queue.writeBuffer(this.buffer, 0, this.data, 0, Math.max(1, this.count) * 16);
+    this.windows = this.lit = this.order = 0; const { whose, there } = this, now = ++this.calls; let next = 0;
+    for (const l of this.found) if (l.kind === 'window') this.put(l, this.windows++, now);
+    for (const l of this.found) if (l.kind !== 'window') { const k = l.known.place; if (k >= this.windows && whose[k] === l.id && there[k] !== now) this.put(l, k, now); else l.known.place = -1; }
+    for (const l of this.found) if (l.kind !== 'window' && l.known.place < 0) { for (next = Math.max(next, this.windows); next < MAX_LAMPS && there[next]! > now - 8; ) next++; /* not that of one who is only out of the way of this lens */ this.put(l, next < MAX_LAMPS ? next : there.findIndex((t) => t !== now), now); }
+    for (let i = 0; i < this.count; i++) { const on = there[i] === now; this.order = (this.order * 31 + (on ? whose[i]! : 0)) | 0; if (!on) this.data.fill(0, i * 16 + 4, i * 16 + 7); }
+    for (let i = this.count; i < this.were; i++) this.data.fill(0, i * 16 + 4, i * 16 + 7); // a phone asks for three more pictures for one that is gone: it is dark
+    this.gpu.device.queue.writeBuffer(this.buffer, 0, this.data, 0, Math.max(1, this.count, this.were) * 16); this.were = this.count; this.hears(from);
+  }
+  /** Is there news for the light's memory? Each lamp counts by how near it is. */
+  private hears(from: Vector3 | readonly Vector3[]): void {
+    let other = 0; const now = ++this.round; for (const l of this.found) { l.known.seen = now; if (!l.brief) other += this.turned(l, l.on ? (l.kind === 'window' ? 4000 : l.lm) * Math.max(0, l.level) : 0, from); } for (const l of this.last) if (l.known.seen !== now && l.known.lm) other += this.turned(l, 0, from);
+    if (other && !this.first) { let all = other; for (const l of this.found) if (!l.brief) all += l.known.lm * near(l, from); if (other > 0.2 * all) this.news = this.time; } this.first = false;
+  }
+  private round = 0;
+  /** It gives so many lumens now: how much that is more or less than the memory knows, seen from here. 0 for what has hardly changed, and for what goes to and fro until it has come to rest: a light that flickers and dies has gone out. */
+  private turned(l: Lamp, lm: number, from: Vector3 | readonly Vector3[]): number {
+    const k = l.known, was = k.lm, ago = this.time - k.at; if (Math.abs(lm - was) <= 0.25 * Math.max(lm, was)) { if (!k.blinks || ago < 1.2) return 0; k.blinks = false; return Math.abs(was - k.before) * near(l, from); }
+    const way = lm > was ? 1 : -1; k.blinks = ago >= 0 && ago < 1.2 && (way !== k.way || k.blinks); if (!k.blinks) k.before = was; k.lm = lm; k.at = this.first ? -99 : this.time; k.way = way; return k.blinks ? 0 : Math.abs(lm - was) * near(l, from);
   }
 
   private time = 0;
@@ -153,16 +185,16 @@ export class LampList {
     for (const c of o.children) this.walk(c);
   }
 
-  private put(l: Lamp, time: number): void {
-    const k = l.shine;
-    const o = this.count++ * 16, d = this.data, lm = l.lm * k;
+  private put(l: Lamp, place: number, now: number): void {
+    const k = l.shine; if (!l.brief && ((l.on && l.level > 0) || k > 0.01)) this.lit++;
+    this.whose[place] = l.id; this.there[place] = now; l.known.place = place; this.count = Math.max(this.count, place + 1); const o = place * 16, d = this.data, lm = l.lm * k;
     if (l.brief && lm > 1) this.flash = true;
-    l.matrixWorld.decompose(p, q, s);
+    l.matrixWorld.decompose(p, q, s); const wide = Math.abs(s.x); // in a room that is mirrored it is below zero, and the lamp would shine into the wall
     u.set(1, 0, 0).applyQuaternion(q); v.set(0, 1, 0).applyQuaternion(q);
     let level: number;
-    if (l.kind === 'window') { level = k; u.multiplyScalar((-l.size[0] / 2) * s.x); v.multiplyScalar((l.size[1] / 2) * s.y); }
+    if (l.kind === 'window') { level = k; u.multiplyScalar((-l.size[0] / 2) * wide); v.multiplyScalar((l.size[1] / 2) * s.y); }
     else if (l.kind === 'bulb') { level = lm / (4 * Math.PI * Math.PI * l.radius ** 2); d[o + 11] = l.brief ? 1 : 0; }
-    else if (l.kind === 'panel') { level = lm / (Math.PI * l.size[0] * l.size[1] * s.x * s.y); u.multiplyScalar((-l.size[0] / 2) * s.x); v.multiplyScalar((l.size[1] / 2) * s.y); }
+    else if (l.kind === 'panel') { level = lm / (Math.PI * l.size[0] * l.size[1] * wide * s.y); u.multiplyScalar((-l.size[0] / 2) * wide); v.multiplyScalar((l.size[1] / 2) * s.y); }
     else if (l.kind === 'tube') { level = lm / (Math.PI * Math.PI * 2 * l.radius * l.size[0]); u.multiplyScalar(l.size[0] / 2); }
     else {
       u.set(0, 0, -1).applyQuaternion(q);

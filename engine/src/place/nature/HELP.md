@@ -1,4 +1,4 @@
-# g.place: forest, wilderness, countryside, desert, shore, park, trees - and backdrops
+# g.place: forest, wilderness, countryside, desert, shore, park, trees - and backdrops (open sea with boats on it: `gecam help boats`)
 
 One call makes the whole place: ground, plants, collision, wind, seasons. The game's `date` decides leaves and snow line, `weather`
 decides fog and falling snow. North is -Z. Round [0, 0]. `seed: 7` is one place for ever; a `forest` without it follows the run.
@@ -51,7 +51,7 @@ follow g.sky.weather, slowly: `g.sky.change('snow', 60)`. `land.cloud(p)`, `land
 ```ts
 g.place.countryside({ size: 300, lanes: [[[-150, 10], [150, -5]]], farm: true, wires: true });  // fields, hedges, barn, power line
 g.place.desert({ kind: 'dunes' });      // or 'stony' with scrub, boulders and a dry river
-g.place.shore({ size: 260 });           // sea to the south (+Z), dunes to the north
+g.place.shore({ size: 260 });           // sea to the south (+Z), dunes to the north; one looks at it, boats and swimmers want g.place.sea()
 g.place.park({ size: 160, pond: true });
 ```
 All four return `spots`, `paths`, `height`, `clear`, `toEnd` and `wild` like the forest. Spots: `lane_start lane_end farm crossing` |

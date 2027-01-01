@@ -144,7 +144,7 @@ export default game({
   },
 
   *build(g) {
-    Object.assign(own, { read: '', dark: [], step: [], lamp: [], closer: [], candles: 0, sky: 0, wide: 0, leds: [] }); const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
+    Object.assign(own, { read: '', dark: [], step: [], lamp: [], closer: [], candles: 0, sky: 0, wide: 0, leds: [] }); const from: { found: number; tape: number; battery: number; /** Where he stood when he left in the middle of the wood (`resume`), and whether the spare battery still lay there. */ at?: [number, number]; facing?: number; cell?: boolean } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
     const found = from?.found ?? 0, whole = g.tune.tape! * 60, apart = g.tune.posts!;
 
     // ---- the wood
@@ -206,9 +206,9 @@ export default game({
     const room = upstairs(g, house), way = house.door('landing', 'child').position;        // it opens the door upstairs, and clears the way to it
     const starts: [P2 | any, number | any][] = [[[15.3, 78.3], 180], [[15.6, 79], 330], [[-16.6, 32], 5], [[37, -5], 356], [[-3, -46], 280], [room.exit, [way.x, way.z]]];
     const places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], photos: [[36.6, -2.6], 62], house: [[-41.5, -61.2], 251], door: [house.spots.child_corner, [way.x, way.z]], keys: [house.spots.child_corner, house.spots.child], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
-    const [at, facing] = places[g.args.at!] ?? starts[g.demo && !g.from && !g.args.stage ? 2 : Math.min(found, 5)]!;
+    const [at, facing] = from?.at ? [from.at, from.facing ?? 0] : places[g.args.at!] ?? starts[g.demo && !g.from && !g.args.stage ? 2 : Math.min(found, 5)]!;
     g.player.walk({ at, facing, stamina: 13, jump: false, ...(g.players.length > 1 ? { as: ['man_hoodie', 'woman_brown_jacket'] } : {}) });
-    for (const p of g.players) p.torch = { on: true, battery: from ? Math.max(from.battery, 0.5) : 0.9, drain: 1 / (g.tune.lamp! * 60), at: 'camera' };
+    for (const p of g.players) p.torch = { on: true, battery: from ? (from.at ? from.battery : Math.max(from.battery, 0.5)) : 0.9, drain: 1 / (g.tune.lamp! * 60), at: 'camera' };
     g.cam.held('hand'); g.cam.stamp('camcorder');
     if (g.players.length > 1) for (const { person } of g.players as any[]) { person.hold('camcorder'); person.act('film', { loop: true }); }        // each of them has one before the face, and that is where the light comes from
 
@@ -243,7 +243,7 @@ export default game({
 
     const s = {
       found, things, woods, house, car, twigs, room, atHouse: false, player2, road, hunt: null as any, it: it as any,
-      tape: from ? Math.max(from.tape, [0, 0, 480, 390, 290, 170][found]!) : whole, used: 0, stare: 0, over: false, scene: false, taught: false, warned: false, stuck: 0, hinted: 0,
+      tape: from ? (from.at ? from.tape : Math.max(from.tape, [0, 0, 480, 390, 290, 170][found]!)) : whole, used: 0, stare: 0, over: false, scene: false, taught: false, warned: false, stuck: 0, hinted: 0,
       cell: cell as any, loops: [] as any[], wp: 0, leg: -1, hide: 0, aside: 0, side: 1, free: false, praised: false, charged: 0, at: 0, far: 0, inCar: false, spot: null as any,
       /** What each of two has for himself: how long it has been in his picture, what he was told, how his bot gets on; whose turn it is to read; until when it leaves the other one alone; how many it has in its hands. */
       one: g.players.map(() => ({ stare: 0, warned: false, taught: false, praised: false, hide: 0, aside: 0, side: 1 })), paper: null as null | { n: number; what: 'notebook' | 'photos' }, peace: 0, taking: 0,
@@ -256,7 +256,7 @@ export default game({
     };
     s.used = whole - s.tape;
     for (let i = 0; i < found; i++) g.world.remove(things[i]);
-    if (found >= 3) extra.forEach((e) => g.world.remove(e));
+    if (found >= 3) extra.forEach((e) => g.world.remove(e)); if (from?.cell === false) { g.world.remove(cell); s.cell = null; }
     room.light(0);
 
     g.ui.gauge('light', () => (g.player.torch.battery > 0 ? g.player.torch.battery : 0), { bar: true, warn: (v) => v < 0.2 });
@@ -286,9 +286,15 @@ export default game({
     car.object.updateWorldMatrix(true, true); for (const x of [-0.9, 0.9]) for (const z of [-0.55, 0.6]) g.player.usable(car.object.localToWorld(new THREE.Vector3(x, 1, z)), { label: 'Get in', reach: 2.6, when: () => s.found === 5 && !s.over, use(who) { if (up(g).some((p) => p.position.distanceTo(car.position) > 7)) who.ui.tell(who.n === 1 ? 'Not without Kim' : 'Not without Sam'); else g.run(drive(g, s)); } });
 
     // ---- how it begins
-    if (found === 0) g.run(wake(g, s)); else { calls(g, s); goal(g, GOALS[found]!); if (found >= 2 && !/twigs|photos/.test(g.args.at ?? '')) g.after(g.demo ? 5 : 14, () => { if (!s.hunt) hunts(g, s); }); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
+    if (found === 0 && !from?.at) g.run(wake(g, s)); else { calls(g, s); goal(g, GOALS[found]!); if (found >= 2 && !/twigs|photos/.test(g.args.at ?? '')) g.after(g.demo ? 5 : 14, () => { if (!s.hunt) hunts(g, s); }); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
     g.run(noises(g, s));
     return s;
+  },
+
+  /** Whoever puts the page away in the wood stands there again, with what he has found, his light and his tape. In a scene, in the house, on the run and while it is near it is not the moment: then the one before stands, or the last thing that was found. */
+  resume(g, s) {
+    const p = up(g)[0]; if (!p || s.scene || s.over || s.only || s.found === 5 || s.hunt?.state === 'hunts' || s.about.metres < 30 || indoors(g, s) || (!s.found && g.time < 12)) return null; const near = (x: number) => Math.round(x * 10) / 10;
+    return { found: s.found, tape: Math.round(s.tape), battery: p.torch.battery, at: [near(p.position.x), near(p.position.z)], facing: Math.round(p.heading), cell: !!s.cell };
   },
 
   /** What is before his own eyes, in his ears and in his own hands. Online this runs on everybody's own machine, and so do the dark and the mist: each has his own. */

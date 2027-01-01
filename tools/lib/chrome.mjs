@@ -185,17 +185,18 @@ class Cdp {
 export async function launch(o = {}) {
   const want = o.gpu ?? process.env.GC_GPU ?? 'auto';
   if (!['auto', 'gpu', 'swiftshader'].includes(want)) throw new DriverError(`gpu must be auto, gpu or swiftshader, not ${want}`);
-  const tries = want === 'auto' ? ['gpu', 'swiftshader'] : [want];
+  // Where there is a card it is asked twice before anything is drawn in software: one that has much to do gives nothing now and then, and a game drawn by the processor takes twenty times as long.
+  const tries = want === 'auto' ? [...(hasCard() ? ['gpu'] : []), 'gpu', 'swiftshader'] : [want];
   const reasons = [];
-  for (const mode of tries) {
-    let browser;
+  for (const [n, mode] of tries.entries()) {
+    let browser; if (n && mode === 'gpu') await sleep(1000);
     try {
       browser = await start(mode, o);
       const info = await probe(browser, mode);
       const hardware = info.adapter && !info.software;
       if (mode === 'gpu' && !hardware) {
         const why = info.adapter ? `only a software adapter was offered (${info.adapter.architecture || info.adapter.vendor})` : `no adapter (${info.error ?? 'requestAdapter gave null'}; Chrome says webgpu is ${info.feature})`;
-        reasons.push(why);
+        if (!reasons.includes(why)) reasons.push(why);
         await browser.close();
         if (want === 'gpu') throw new DriverError(`WebGPU on the graphics card is not available: ${why}`);
         continue;
@@ -211,19 +212,26 @@ export async function launch(o = {}) {
       o.log?.(browser.gpu.summary);
       return browser;
     } catch (e) {
-      if (browser) await browser.close();
-      if (mode === tries.at(-1) || want !== 'auto') throw e;
-      reasons.push(e.message);
+      if (browser) await browser.close(); else if (tries[n + 1] === mode) tries.splice(n + 1, 1); // what never starts has been tried often enough
+      if (n === tries.length - 1 || want !== 'auto') throw e;
+      if (!reasons.includes(e.message)) reasons.push(e.message);
     }
   }
 }
 
+/** Does this machine have something that looks like a graphics card? Elsewhere than on Linux it always has. */
+const hasCard = () => process.platform !== 'linux' || ['/dev/dri', '/dev/nvidia0', '/dev/dxg'].some((p) => existsSync(p));
 // Containers, root shells and some Linux systems do not let Chrome build its sandbox. The only pages opened here are the
 // agent's own local games, so it then runs without one instead of not at all.
 let sandbox = !(process.platform === 'linux' && process.getuid?.() === 0);
+/** How often a Chrome that breaks down while it starts is started. On a machine with much to do that happens now and then ("Failed to receive boot message from zygote"), says nothing about the graphics card, and the next one starts. */
+const STARTS = 4;
 async function start(mode, o) {
-  try { return await startOnce(mode, o); }
-  catch (e) { if (!sandbox || !/sandbox/i.test(e.said ?? '')) throw e; sandbox = false; return startOnce(mode, o); }
+  for (let n = 1; ; n++) try { return await startOnce(mode, o); } catch (e) {
+    // The zygote is what the sandbox is built round: when it has died twice, the third time does without.
+    if (sandbox && (/sandbox/i.test(e.said ?? '') || (n > 1 && /zygote/i.test(e.said ?? '')))) { sandbox = false; if (n < STARTS) continue; }
+    if (!e.broke || n >= STARTS || /error while loading/.test(e.said)) throw e; await sleep(250 * n);
+  }
 }
 async function startOnce(mode, o) {
   guardExit();
@@ -245,11 +253,13 @@ async function startOnce(mode, o) {
     ...(enable.length ? [`--enable-features=${enable.join(',')}`] : []), `--disable-features=${disable.join(',')}`,
     ...(sandbox ? [] : ['--no-sandbox']), ...extra, 'about:blank',
   ];
-  const child = spawn(chrome, args, {
-    stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], detached: !isWin,
+  // Chrome puts a socket into the folder for temporary files, and a socket's path may have some 107 letters: whoever works far down in folders of long names had no browser at all. Told from its own folder the way is short.
+  const deep = !isWin && Buffer.byteLength(tmpdir()) > 60; if (deep) mkdirSync(join(root, 't'));
+  const child = spawn(chrome.includes('/') ? resolve(chrome) : chrome, args, {
+    ...(deep ? { cwd: root } : {}), stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], detached: !isWin,
     // Chrome keeps some files outside its profile; pointing HOME-like paths at the throw-away folder keeps the user's own clean.
     // Without the session bus it also stays in the control group it was started in, so that a memory limit set for us holds for it as well.
-    env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:', XDG_CONFIG_HOME: join(root, 'config'), XDG_CACHE_HOME: join(root, 'cache'), ...o.env },
+    env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:', XDG_CONFIG_HOME: join(root, 'config'), XDG_CACHE_HOME: join(root, 'cache'), ...(deep ? { TMPDIR: './t' } : {}), ...o.env },
   });
   const browser = new Browser(child, root, profile, o);
   live.add(browser);
@@ -258,9 +268,9 @@ async function startOnce(mode, o) {
   if (o.lifetime) browser.armLifetime(o.lifetime);
   try { browser.version = (await browser.cdp.send('Browser.getVersion', {}, undefined, o.timeout ?? 30000)).product; }
   catch (e) {
-    const said = browser.stderrTail(200); await browser.close();
+    const broke = await Promise.race([browser.exit.then(() => true), sleep(500).then(() => false)]), said = browser.stderrTail(200); await browser.close(); // its pipe may be shut a moment before it has gone
     const why = said.split('\n').find((l) => /FATAL|ERROR|error while loading/.test(l)) ?? said.split('\n').slice(-3).join('\n');
-    throw new DriverError(`Chrome did not answer after starting: ${e.message}${why ? `\n${why}` : ''}`, { said });
+    throw new DriverError(`Chrome did not answer after starting: ${e.message}${why ? `\n${why}` : ''}`, { said, broke });
   }
   await browser.cdp.send('Target.setDiscoverTargets', { discover: true });
   return browser;

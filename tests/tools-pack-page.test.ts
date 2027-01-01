@@ -1,0 +1,78 @@
+// What a packed game must survive: mistakes in the game itself, people made of blobs, houses and woods by their seeds; and what the last check of a finished page sees.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { promisify } from 'node:util';
+import { writeBlobs } from '../engine/src/people/blobs-file.ts';
+import { launch } from '../tools/lib/chrome.mjs';
+import { takeSlot } from '../tools/lib/queue.mjs';
+import { Stage } from '../tools/lib/stage.mjs';
+import { doll } from './helpers/doll.ts';
+import { ROOT, game, gpu, packed, soft, wait } from './pack-lab.ts';
+import { index, read } from './people-lab.ts';
+
+describe('the page of a packed game', { timeout: 3000000 }, () => {
+  test('take along what somebody made of blobs needs, and leave the model he was made from behind', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-soft-')), own = path.join(dir, 'assets'); fs.mkdirSync(own);
+    try {
+      const { rest, hip } = await read('man_denim_jacket'), f = doll(rest, hip); fs.writeFileSync(path.join(own, 'doll.blobs'), await writeBlobs(f, f.blobs)); fs.writeFileSync(path.join(own, 'doll.glb'), 'no model: whoever opens this has asked for too much');
+      fs.writeFileSync(path.join(own, 'index.json'), JSON.stringify({ doll: { kind: 'person', about: 'Somebody for tests', tags: [], files: { mesh: 'doll.glb', blobs: 'doll.blobs' }, needs: index.man_denim_jacket.needs, data: { age: 30, sex: 'm', height: 1.8, wear: 'civil' } } }));
+      fs.writeFileSync(path.join(dir, 'game.ts'), "import { game } from 'gecam';\nexport default game({ title: 'SOFT', camera: 'vhs', date: '1994-10-21 14:20', controls: 'walk', build(g) { const p = g.people.add('doll', { at: [0, -3] }); g.cam.tripod([0, 1.4, 0], [0, 1, -3]); return { p }; }, update(g, s) { if (g.time > 1) g.end({ won: true, title: ((s.p as any).body.blobs ? 'BLOBS FROM ' : 'A MODEL FROM ') + Object.keys((g as any).assets.source.items.doll.files) }); }, autopilot() {} });\n");
+      const seen = await packed(dir, [[1, null]], ['doll']); assert.deepEqual(seen.runs, [[1, 'BLOBS FROM blobs']]); assert.deepEqual(seen.missing, []); assert.equal(seen.error, undefined);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  test('the last check of a finished game sees what its first minute does not show: what it asks the network for in play, a world without an end, and what keeps fingers from it', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-last-')), asked: string[] = [], server = createServer((q, r) => { asked.push(q.url!); r.setHeader('content-type', 'image/png'); r.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); }); await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`; fs.writeFileSync(path.join(dir, 'game.ts'), `import { game, THREE } from 'gecam';
+export default game({ title: 'LAST', camera: 'vhs', date: '1994-06-18 16:20', controls: 'walk', seed: 1, words: { brief: 'A plain floor, for a test. Nobody speaks.', names: [] },
+  build(g) {
+    g.world.add(new THREE.Mesh(new THREE.BoxGeometry(400, 0.2, 400), new THREE.MeshStandardMaterial({ color: '#6a6a60' })), { at: [0, -0.1, 0], surface: 'asphalt' }); g.player.walk({ at: [0, 0], facing: 0 });
+    // On a phone it asks something first, and then a thing of its own lies over all of the picture but the pause button.
+    if (!g.demo && g.input.device === 'touch') g.run(function* () { yield g.ui.ask('Which side?', { left: 'Left', right: 'Right' }); new Image().src = '${url}answered'; const lid = document.createElement('div'); lid.style.cssText = 'position:fixed;left:0;right:0;top:90px;bottom:0;z-index:2147483647'; lid.addEventListener('pointerdown', (e) => e.stopPropagation()); document.body.append(lid); });
+    return { asked: false }; // once it was fetch('https://example.com/map')
+  },
+  update(g, s) { if (!g.demo && g.time > 1 && !s.asked) { s.asked = true; new Image().src = '${url}' + g.seed; } if (g.time > 20 && g.seed !== 2) g.end({ won: true, title: 'DONE' }); },
+  autopilot(g, s, pad) { pad.vector('move', 0, 0.5); },
+});`); fs.writeFileSync(path.join(dir, 'old.ts'), "export const old = (): Promise<Response> => fetch('https://example.com/old');\n"); // neither that comment nor this file is in the page
+      const said = await promisify(execFile)('./gecam', ['test', dir, ...(soft ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }).then(() => assert.fail('it says that all is well'), (e) => String(e.stdout) + (e.stdout ? '' : e.stderr)), failed = said.split('\n').filter((l) => l.startsWith('FAIL')).map((l) => l.slice(6).trim());
+      // A quarter of an hour in a minute is too much for a slow machine: that is told, and is no fault of the game.
+      const cut = /and 2 whole runs \(with seed 2 only the first \d+ s: this machine is too slow/.test(said); if (!cut) assert.match(said, /a run with seed 2 (?:had not ended after 15 minutes|was given up after \d+ s: for 300 s nobody had moved and nothing had happened)/); assert.ok(asked.some((u) => /^\/\d/.test(u)), 'nobody has asked for the picture'); assert.ok(asked.includes('/answered'), 'the question has been answered by touch');
+      const want = [...(cut ? [] : [/^the finished file plays through: .* and 2 whole runs/]), /^starts, plays, pauses and goes on by touch/, /^uses no network/]; assert.equal(failed.length, want.length, said); for (const w of want) assert.ok(failed.some((f) => w.test(f)), `${w}: ${said}`); /* each is told as soon as it is known, in whichever order */ assert.match(said, /Fix: fingers do not reach the game/); assert.match(said, /it asked for http:\/\/127\.0\.0\.1/); assert.match(said, new RegExp(`^${want.length} problems \\(\\d+ s\\)\\. These alone once more`, 'm'));
+      for (const well of ['starts with a key', 'pauses with Esc', 'prompts switch to the controller', 'no errors', 'its page has everything 52in1 reads']) assert.match(said, new RegExp(`^ok    ${well}`, 'm'));
+    } finally { server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  test("a mistake in the game leaves the menus alive: the next demo comes, the player can start and pause, and what cannot go on says so", async () => {
+    const s: any = await Stage.open(game('trouble'), { gpu, page: true, width: 640, height: 480 }), p = s.page;
+    try {
+      const state = () => p.eval(() => { const x = (globalThis as any).__gecamSession; return { phase: x.phase, count: x.count, time: x.run.time, card: document.querySelector('#gc-load[role=alert] pre')?.textContent ?? '' }; });
+      const until = async (what: string, ok: (x: any) => boolean, ms = 60000) => { for (const t = Date.now(); ; await wait(100)) { const x = await state().catch(() => null); if (x && ok(x)) return x; if (Date.now() - t > ms) assert.fail(`${what}: ${JSON.stringify(x)}`); } };
+      await until('a second demo after the first one broke', (x) => x.count >= 2 && x.phase === 'title'); await until('three broken demos are enough', (x) => x.count === 3 && x.time > 1.4); await wait(2500); assert.equal((await state()).count, 3);
+      await p.press('Enter', 80); await until('Enter starts a run', (x) => x.phase === 'play'); await until('the mistake a player meets', (x) => x.time > 1.4); await p.press('Escape', 80); await until('Esc pauses', (x) => x.phase === 'pause', 8000);
+      await p.press('Enter', 80); const said = await until('the blue card', (x) => !!x.card); assert.match(said.card, /In update\(\) of TROUBLE/);
+      await wait(1000); await p.press('Space', 80); await until('any button begins afresh', (x) => x.phase === 'title' && x.count === 1);
+      assert.ok(p.errors.length >= 2, 'both mistakes were reported'); assert.ok(p.errors.length < 12, `${p.errors.length} reports are too many`);
+    } finally { await s.close(); }
+  });
+  test('start with a wood that has a word as its seed and no house in it, and with a place that is only named in `assets`', async () => { // the part for houses is left out, and nobody may ask for it
+    const seen = await packed('word-seed', [[1, null]]); assert.equal(seen.error, undefined); assert.deepEqual(seen.runs, [[1, 'THROUGH']]);
+  });
+  test('furnish a house with a seed exactly as it was furnished while the game was made', async () => {
+    // Everything that stands in the rooms, by name and place: from the sources, where the whole library lies at hand, and from the finished file.
+    const list = () => { const s = (globalThis as any).gecam?.session ?? (globalThis as any).__gecamSession, out: string[] = []; s.run.scene.traverse((o: any) => { if (o.isMesh && !/plant|far |tree|veg/.test(o.name)) { o.geometry.computeBoundingSphere(); const p = o.getWorldPosition(o.position.clone()); out.push(`${o.name} ${o.geometry.index?.count ?? 0} ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}`); } }); return out.sort(); };
+    const s: any = await Stage.open(game('homely'), { gpu, width: 320, height: 240 }); let made: string[]; try { await s.call('begin', true, 1); await s.call('advance', 0.2, 0); made = await s.page.eval(list); } finally { await s.close(); }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-pack-')), file = path.join(dir, 'game.html');
+    try {
+      await promisify(execFile)('./gecam', ['build', game('homely'), '--out', file, ...(soft ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }); const free = await takeSlot(), b = await launch({ gpu, timeout: 240000 });
+      try {
+        const p = await b.newPage({ width: 320, height: 240 }); await p.goto(file, { timeout: 240000 }); await p.waitFor(() => (globalThis as any).__gecamSession?.phase === 'title', { timeout: 240000 });
+        await p.evalWith({ timeout: 240000 }, async () => { const s = (globalThis as any).__gecamSession; s.stop(); s.replays = false; await new Promise((r) => setTimeout(r, 200)); await s.begin(true, 1); for (let i = 0; i < 12; i++) s.step(); }); const packed: string[] = await p.eval(list);
+        assert.ok(made.length > 150, `${made.length} things`); assert.deepEqual(packed.filter((x) => !made.includes(x)).slice(0, 5), []); assert.deepEqual(made.filter((x) => !packed.includes(x)).slice(0, 5), []);
+      } finally { await b.close(); free(); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});

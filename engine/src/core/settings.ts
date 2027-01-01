@@ -1,5 +1,5 @@
 import type { Window } from '../engine.ts';
-import { type Fits, fitting, type Kept, VERSION } from './store.ts';
+import { type Fits, fitting, type Kept } from './store.ts';
 
 /** What a player may change about the picture and the sound. Kept between visits. */
 export interface Prefs {
@@ -42,8 +42,8 @@ export class Settings {
   constructor(kept: Kept, own: Partial<Prefs> = {}) {
     this.kept = kept; this.start = { ...DEFAULTS, ...calm(), ...own }; const { v, value } = kept.read();
     if (value['subtitles'] === false) value['captions'] ??= 'off'; // so it was called at first, and it was a switch
-    if (v < VERSION) for (const [k, was] of Object.entries(DEFAULTS)) if (value[k] === was) delete value[k]; // then everything was written down, also what nobody had ever touched
-    this.value = fitting(value, this.start, RULES); if (v < VERSION) this.keep();
+    if (v < 2) for (const [k, was] of Object.entries(DEFAULTS)) if (value[k] === was) delete value[k]; // then everything was written down, also what nobody had ever touched
+    this.value = fitting(value, this.start, RULES); if (v < 2) this.keep();
   }
   set<K extends keyof Prefs>(k: K, v: Prefs[K]): void { this.value[k] = v; this.keep(); this.tell(); }
   /** These go back to what a player starts with. */

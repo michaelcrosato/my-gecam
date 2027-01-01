@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
+import type { World } from '../world/index.ts';
 import { ACTS } from './acts.ts';
 import type { Person } from './person.ts';
 import { SMALL } from './small.ts';
@@ -29,24 +30,26 @@ const busy = (act: string, o: { item?: string; hand?: 'left' | 'right'; on?: [nu
 const stands: Make = (p) => { let asked = false; return { step() { if (!asked) { asked = true; p.lounge(0.6, 28, 0.55); } }, end() {} }; };
 /** Leans, and stands up now and then. */
 const leans: Make = (p) => { let left = 0; return { step(dt) { if (p.leaning || p.talking || p.speed > 0.1 || asked(p, null) || (left -= dt) > 0) return; left = p.act('lean', { seconds: p.rng.range(40, 150) }).done ? 1e9 : p.rng.range(3, 9); }, end() {} }; };
+/** The deck on which a place lies, if it is one: whoever goes his rounds on a boat stays on it, also while it lies at a quay. */
+const deck = (g: Game, at: Vector3): Object3D | null => { const W = g.world as World, c = W.carry; return c ? c.vessel(c.within(W.below(new Vector3(at.x, at.y + 0.4, at.z), 0.9)?.owner ?? null)) : null; };
 /** Goes to places near where he started, looks about, goes on. */
 const round = (radius: number, wait: [number, number], run = false): Make => (p, g) => {
-  const home = p.position.clone(), first = p.heading, points: Vector3[] = []; let next = 0, left = p.rng.range(0.5, 3), trip: { done: boolean } | null = null, looks: { done: boolean } | null = null;
-  const plan = () => { for (let i = 0; i < 14 && points.length < 4; i++) { const a = ((first + i * 97 + p.rng.range(-25, 25)) * Math.PI) / 180, d = radius * p.rng.range(0.55, 1), x = home.x + Math.sin(a) * d, z = home.z - Math.cos(a) * d, f = g.world.ground(x, z, home.y + 1.5); if (Math.abs(f.y - home.y) > 1.6) continue; const q = new Vector3(x, f.y, z), way = g.world.path(home, q); if (way.length && way[way.length - 1].distanceTo(q) < 1) points.push(q); } points.push(home); };
+  const home = p.position.clone(), first = p.heading, points: Vector3[] = []; let next = 0, left = p.rng.range(0.5, 3), trip: { done: boolean } | null = null, looks: { done: boolean } | null = null, goesOn = p.moored([home]);
+  const plan = () => { goesOn(); const on = deck(g, home); for (let i = 0; i < 14 && points.length < 4; i++) { const a = ((first + i * 97 + p.rng.range(-25, 25)) * Math.PI) / 180, d = radius * p.rng.range(0.55, 1), x = home.x + Math.sin(a) * d, z = home.z - Math.cos(a) * d, f = g.world.ground(x, z, home.y + 1.5); if (Math.abs(f.y - home.y) > 1.6) continue; const q = new Vector3(x, f.y, z); if (deck(g, q) !== on) continue; const way = g.world.path(home, q); if (way.length && way[way.length - 1].distanceTo(q) < 1) points.push(q); } goesOn = p.moored([home, ...points]); points.push(home); };
   return {
-    step(dt) { if (p.talking || asked(p, trip, looks)) return; if (!points.length) plan(); if (trip && !trip.done) return; if (trip) { trip = null; left = p.rng.range(...wait); if (p.rng.chance(0.6)) looks = p.act('look_around'); } if ((left -= dt) > 0) return; trip = p.goTo(points[next++ % points.length], { run }); },
+    step(dt) { if (p.talking || asked(p, trip, looks)) return; if (!points.length) plan(); if (trip && !trip.done) return; if (trip) { trip = null; left = p.rng.range(...wait); if (p.rng.chance(0.6)) looks = p.act('look_around'); } if ((left -= dt) > 0) return; goesOn(); trip = p.goTo(points[next++ % points.length], { run }); },
     end() { points.length = 0; },
   };
 };
 const still = (act: string): Make => (p) => { if (/^sit/.test(act)) p.seatAt(p.position.clone(), p.heading, act); else p.act(act); return { step() {}, end() {} }; };
 /** Stands at a post, now and then a few steps to one side and back. */
 const guard: Make = (p, g) => {
-  const post = p.position.clone(), facing = p.heading; let left = p.rng.range(4, 14), away = false, trip: { done: boolean } | null = null, stands: { done: boolean } | null = null;
+  const post = p.position.clone(), goesOn = p.moored([post]), faced = p.heading; let left = p.rng.range(4, 14), away = false, trip: { done: boolean } | null = null, stands: { done: boolean } | null = null;
   return {
-    step(dt) { if (p.talking || (trip && !trip.done) || asked(p, trip, stands)) return; if (trip) { trip = null; p.face(facing + (away ? p.rng.range(-50, 50) : 0)); } if ((left -= dt) > 0) return; left = p.rng.range(8, 26);
+    step(dt) { if (p.talking || (trip && !trip.done) || asked(p, trip, stands)) return; if (trip) { trip = null; p.face(faced + goesOn() + (away ? p.rng.range(-50, 50) : 0)); } if ((left -= dt) > 0) return; left = p.rng.range(8, 26); const facing = faced + goesOn();
       if (away) { away = false; trip = p.goTo(post); return; }
       if (p.rng.chance(0.35)) { stands = p.act(p.holding() ? 'look_around' : p.rng.pick(['arms_folded', 'look_around', 'hands_in_pockets']), { seconds: p.rng.range(6, 12) }); return; }
-      const s = ((facing + (p.rng.chance(0.5) ? 90 : -90)) * Math.PI) / 180, d = p.rng.range(1.5, 3.2), x = post.x + Math.sin(s) * d, z = post.z - Math.cos(s) * d; if (Math.abs(g.world.ground(x, z, post.y + 1).y - post.y) < 0.4 && g.world.sees(new Vector3(post.x, post.y + 0.9, post.z), new Vector3(x, post.y + 0.9, z))) { away = true; trip = p.goTo([x, post.y, z]); } },
+      const s = ((facing + (p.rng.chance(0.5) ? 90 : -90)) * Math.PI) / 180, d = p.rng.range(1.5, 3.2), x = post.x + Math.sin(s) * d, z = post.z - Math.cos(s) * d; if (Math.abs(g.world.ground(x, z, post.y + 1).y - post.y) < 0.4 && g.world.sees(new Vector3(post.x, post.y + 0.9, post.z), new Vector3(x, post.y + 0.9, z)) && deck(g, new Vector3(x, post.y, z)) === deck(g, post)) { away = true; trip = p.goTo([x, post.y, z]); } },
     end() {},
   };
 };

@@ -14,9 +14,11 @@ export class Far {
   ask(...a: unknown[]): { readonly done: boolean; readonly value: string | null } { this.tell_('ask', a); this.open = { value: null, done: false, ids: a[1] && typeof a[1] === 'object' ? [...Object.keys(a[1]), ...(Array.isArray(a[1]) ? a[1] : [])] : null }; return this.open; }
   /** One of the choices; or '' when nobody will answer any more, or his time was up: its value is null then, as on his own screen. */
   answer(id: string): boolean { const q = this.open; if (!q || (id && q.ids && !q.ids.includes(id))) return false; q.value = id || null; q.done = true; this.open = null; return true; }
-  /** The prompt of this moment, if the game itself has offered one; those for things to use come and go by themselves on his side. Whoever carries it to him forgets it before each step. */
-  prompt: readonly [action: string, label: string] | null = null;
-  offer(action: string, label: string): void { this.prompt = [action, label]; }
+  /** In a round nobody ends a line for the others: it has been listened to when it has been said (index.ts). Were it over at once, all lines of an opening would be said at the same moment wherever another copy than the first player's has the rules. */
+  listen(line: { readonly done: boolean }): { readonly done: boolean } { return line; }
+  /** What the game itself offers at this moment, of each button the last word, with how much of its time it has been held, in twentieths; prompts for things to use come and go by themselves on his side. Whoever carries them to him forgets them before each step. */
+  prompts: (readonly [action: string, label: string, held: number | null])[] = [];
+  offer(action: string, label: string, held?: number): void { const now = [action, label, held === undefined ? null : Math.round(Math.min(1, Math.max(0, held)) * 20) / 20] as const; this.prompts = [...this.prompts.filter(([a]) => a !== action), now]; }
   readonly voice = 0;
   room(): null { return null; }
 }

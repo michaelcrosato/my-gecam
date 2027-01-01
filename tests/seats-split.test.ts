@@ -1,12 +1,15 @@
 // A divided screen: how it is divided, who sees what in his part of it, and pictures of it in the browser. GC_GPU=swiftshader does it without a graphics card.
-import { load, type Play, play, V } from './seats-lab.ts'; // first of all: it reads the cars before the engine learns to decode sounds
+import { load, type Play, play, slab, V } from './seats-lab.ts'; // first of all: it reads the cars before the engine learns to decode sounds
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { before, describe, test } from 'node:test';
 import { shapeOf } from '../engine/src/camera/frame.ts';
+import { numbered } from '../engine/src/core/link.ts';
 import { divided, partOf, pixelsIn, turnOf } from '../engine/src/render/panes.ts';
+import { Boat } from '../engine/src/vehicles/boat.ts';
 import { decodePng } from '../tools/lib/png.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
+import { BOATS, model } from './boats-lab.ts';
 
 describe('how a screen is divided', () => {
   test('side by side in a wide window, one above the other in an upright one, three and four in quarters', () => {
@@ -37,6 +40,14 @@ describe('who sees what', () => {
     for (const [i, me, other] of [[0, a, b], [1, b, a]] as const) { const { view } = w.bench.panes[i], hidden = [...w.bench.systems.values()].flatMap((s) => [...(s.unseen?.(view) ?? [])]); assert.ok(hidden.includes(me.double.object), 'he looks at the inside of his own head'); assert.ok(!hidden.includes(other.double.object), 'the other one is not to be seen'); assert.equal(me.double.object.visible, true, 'light and shadows know him'); const arms = (p: any) => p.weapons.hands.root; assert.ok(hidden.includes(arms(other)) && !hidden.includes(arms(me)), 'arms'); }
     // Filmed from outside he is to be seen, also by himself.
     w.run.as(a, () => a.cam.film(b.figure)); w.go(0.5); w.bench.picture(); assert.ok(!gone(w, 0).some((t) => /player/.test(t)), gone(w, 0).join());
+  });
+  test('whoever steers a boat stands at its wheel for all others, with a body of his own and without one, also when he comes straight from a car; he sees none of it, and his hands come off the wheel with him', async () => {
+    for (const as of [undefined, ['police_vest', 'man_denim_jacket']]) {
+      const w = await play({ controls: ['walk', 'drive'], together: 'split-screen co-op 2', build(g: any) { g.world.remove(g.scene.children.find((c: any) => c.isMesh)); g.place.sea({ waves: 0.1 }); g.world.add(slab(40, -1, 0, 30, 3, 60)); const b = new Boat(g, 'boat_lab', BOATS.fishing, model(BOATS.fishing), { at: [0, 0] }); b.enters(); g.vehicles.boats.push(b); numbered(g, 'vehicle', b); g.player.walk({ at: [37, 0.5, 0], facing: 0, as }); return { b, car: g.vehicles.add('sedan_us', { at: [40, 0.5, 0] }) }; } }, { way: 'split-screen co-op', count: 2 }), { b, car } = (w.session as any).state, me = w.run.players[0], who = as ? 'with a body' : 'without one';
+      const seen = (when: string): void => { w.bench.picture(); const f = me.figure, hidden = w.bench.panes.map(({ view }) => [...w.bench.systems.values()].flatMap((s) => [...(s.unseen?.(view) ?? [])])); assert.ok(f?.object.visible && !hidden[1]!.includes(f.object), `${when}, ${who}: nobody is to be seen`); assert.ok(f.position.distanceTo(me.position) < 0.3, `${when}, ${who}: his figure is ${f.position.distanceTo(me.position).toFixed(1)} m from him`); if (when === 'at the wheel') assert.ok(hidden[0]!.includes(f.object), 'he looks at his own back'); };
+      me.drive(car); w.go(0.5); for (const from of ['the car', 'the deck']) { me.drive(b); w.go(1); seen('at the wheel'); assert.ok(me.figure.body.out.left, `no hand on it, coming from ${from}`); me.walk({ at: b.spot([1, 4]), facing: 0 }); w.go(0.5); seen('on deck'); assert.equal(me.figure.body.out.left, null, 'his arms still reach for it'); }
+      me.drive(b); w.hold(1, 'throttle', 1); w.go(0.5); me.drive(car); w.hold(1, 'throttle', 0); w.go(0.5); assert.equal(b.controls.throttle, 0, 'it goes on without him for ever'); if (as) assert.equal(me.figure.body.out.left, null, 'in the car his arms reach for the wheel of the boat');
+    }
   });
   test('three leave a quarter free: somebody films all of them for it, and no rule asks his camera', async () => {
     const w = await play({ ...SPEC, build(g: any) { g.player.walk({ at: [0, 0], as: ['police_vest', 'man_denim_jacket', 'woman_cardigan'] }); return {}; } }, { way: 'split-screen co-op', count: 3 }); w.go(3); assert.equal(w.bench.panes.length, 4); assert.equal(w.run.looks.length, 4); assert.equal(w.run.lenses.length, 3); assert.equal(w.run.eyes.length, 3);

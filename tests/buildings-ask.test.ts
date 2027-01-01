@@ -17,6 +17,33 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     await s.page.evalWith({}, (q: object) => { (globalThis as any).doors = q; }, { idle: true, ...o }); await s.call('begin', false, 1); await s.call('advance', 0.2, 0);
     return s.page.eval(`((f, a) => { const x = gecam.session, steps = (n) => { for (let i = 0; i < n; i++) x.step(); }; x.stop?.(); return f(x.state.b, x.run, steps, a); })(${fn}, ${JSON.stringify(a)})`);
   };
+  test('with opens: true the fridge, the cooker, wardrobes and drawers open, each says in which room it stands, the player is offered them, and a thing put inside is there; without it nothing does', async () => {
+    const r = await ask({ of: 'house', kind: 'colonial', seed: 'maple', opens: true }, (b, g, steps) => {
+      const out: any = { all: b.opens.map((o: any) => [o.kind, o.room, o.parts.length]), rooms: Object.keys(b.rooms) }, fridge = b.opens.find((o: any) => /fridge/.test(o.kind)), at = fridge.object.getWorldPosition(g.cam.position.clone()); out.inRoom = b.opens.every((o: any) => b.roomAt(o.object.getWorldPosition(at.clone())) === o.room);
+      const key = g.props.add('key_ring', { on: fridge.part().inside, at: [0, 0.01, 0] }); steps(2); const p0 = key.getWorldPosition(at.clone()); out.inside = Math.hypot(p0.x - at.x, p0.z - at.z); fridge.open(0.5); steps(60); out.open = fridge.isOpen; fridge.close(0.4); steps(60); out.shut = !fridge.isOpen; return out;
+    });
+    assert.ok(r.all.length >= 6, `only ${r.all.length} of its things open`); for (const k of ['fridge', 'stove', 'wardrobe']) assert.ok(r.all.some(([kind]: [string]) => kind.includes(k)), `no ${k} that opens: ${r.all.map((x: [string]) => x[0]).join(' ')}`); assert.ok(r.all.every(([, room, n]: [string, string, number]) => r.rooms.includes(room) && n > 0), JSON.stringify(r.all)); assert.ok(r.inRoom, 'one stands in another room than it says'); assert.ok(r.inside < 0.6 && r.open && r.shut, JSON.stringify(r));
+    const none = await ask({ of: 'house', kind: 'colonial', seed: 'maple' }, (b) => { let said = ''; try { void b.opens[0].kind; } catch (e) { said = String((e as Error).message); } return { n: b.opens.length, said }; }); assert.equal(none.n, 0); assert.match(none.said, /opens: true/);
+  });
+  test('a room says where something more can stand against its walls, and where its floor is free: nothing in the way of a door, nobody walled in, no place twice', async () => {
+    const r = await ask({ of: 'house', kind: 'colonial', seed: 'maple' }, (b, g, steps) => {
+      const bad: string[] = []; let walls = 0, spots = 0; for (const [name, room] of Object.entries<any>(b.rooms)) {
+        for (const [w, d, h] of [[0.9, 0.45, 1.1], [0.6, 0.4, 1.9]] as const) { const q = room.wall(w, d, { height: h, front: 0.5 }); if (!q) continue; walls++; const a = ((180 - q.facing) * Math.PI) / 180, n = { x: Math.sin(a), z: Math.cos(a) }, t = { x: n.z, z: -n.x }, from = q.at.clone(), V = q.at.constructor;
+          for (const k of [-0.45, 0, 0.45]) { from.copy(q.at); from.x += t.x * k * w; from.z += t.z * k * w; from.y += 0.7; const back = g.world.ray(from, new V(-n.x, 0, -n.z), 1.5); if (!back || back.distance > d / 2 + 0.12) bad.push(`${name}: ${w} m wide, and no wall behind it`); const fore = g.world.ray(from, new V(n.x, 0, n.z), d / 2 + 0.3); if (fore) bad.push(`${name}: ${w} m wide, and something before it`); }
+          for (const e of b.doors) if (Math.hypot(e.position.x - q.at.x, e.position.z - q.at.z) < w / 2 + 0.3 && Math.abs(e.position.y - q.at.y) < 1) bad.push(`${name}: before a door`); const o = g.props.add('crate_wood', { at: q.at, facing: q.facing }); void o; }
+        const all = room.free(4); spots += all.length; for (const p of all) if (!room.contains(p)) bad.push(`${name}: a free place that is not in it`); } steps(5); const cut: string[] = []; for (const [name, room] of Object.entries<any>(b.rooms)) for (const other of ['landing', 'hallway']) if (b.rooms[other] && name !== other) { const w = g.world.path(b.rooms[other].at, room.at), e = w[w.length - 1]; if (!e || Math.hypot(e.x - room.at.x, e.z - room.at.z) > 0.6) cut.push(`${other} to ${name}`); } return { bad, walls, spots, cut };
+    });
+    assert.deepEqual(r.bad, []); assert.ok(r.walls >= 6, `${r.walls} places by the wall in the whole house`); assert.ok(r.spots >= 20, `${r.spots} free places`); assert.deepEqual(r.cut, [], 'somebody is walled in');
+  });
+  test('a thing of the library finds its place at a wall by its name: its back is at the wall and not in it, whatever its model is drawn round', async () => {
+    const r = await ask({ of: 'house', kind: 'ranch', seed: 'maple', clutter: 0 }, (b, g, steps) => { // the picture of a model's middle is not always its middle
+      const out: any[] = []; for (const id of ['chest_of_drawers', 'nightstand_brown', 'freezer_chest']) for (const [name, room] of Object.entries<any>(b.rooms)) {
+        const q = room.wall(id, { front: 0.4 }); if (!q) continue; const o = g.props.add(id, q); steps(1); const a = ((180 - q.facing) * Math.PI) / 180, n = { x: Math.sin(a), z: Math.cos(a) }, V = q.at.constructor; let back = 1e9, y = q.at.y; o.updateWorldMatrix(true, true); const v = new V(); let low = 1e9, high = -1e9, left = 1e9, right = -1e9;
+        o.traverse((c: any) => { const P = c.geometry?.attributes?.position; if (!P || !c.isMesh) return; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(c.matrixWorld); const d = (v.x - q.at.x) * n.x + (v.z - q.at.z) * n.z, s = (v.x - q.at.x) * n.z - (v.z - q.at.z) * n.x; back = Math.min(back, d); low = Math.min(low, v.y - y); high = Math.max(high, v.y - y); left = Math.min(left, s); right = Math.max(right, s); } });
+        g.world.remove(o); const mid = (left + right) / 2, from = new V(q.at.x + n.z * mid + n.x * 0.2, y + 0.5, q.at.z - n.x * mid + n.z * 0.2), wall = g.world.ray(from, new V(-n.x, 0, -n.z), 3); out.push([id, name, +(back + (wall ? wall.distance - 0.2 : 9)).toFixed(3)]); } return { out };
+    });
+    assert.ok(r.out.length >= 4, `only ${r.out.length} places`); for (const [id, room, gap] of r.out) assert.ok(gap > -0.005 && gap < 0.08, `${id} in ${room}: ${gap} m between its back and the wall`);
+  });
   test('locking a door that stands open shuts it first, and a burst one is whole again', async () => {
     const r = await ask({ of: 'rowhouse' }, (b, _g, steps) => {
       const d = b.door('landing', 'bathroom'), out: any = {}; d.locked = false; d.open(0.1); steps(20); out.open = Math.round(d.angle); d.locked = true; out.at = d.locked; steps(6); out.moving = d.moving; steps(60); out.shut = d.angle; d.open(); steps(60); out.stays = d.angle;

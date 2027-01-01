@@ -9,7 +9,7 @@ import { Ghosts } from './ghosts.ts';
 import { Follower } from './guest.ts';
 import { Host } from './host.ts';
 import { type Hooks, type HubClient, Round, type RoundInfo, type Standing } from './round.ts';
-import { WORLDS } from './spec.ts';
+import { HOLD, WORLDS } from './spec.ts';
 import type { Verdict } from './trial.ts';
 import type { World } from './world.ts';
 
@@ -19,8 +19,11 @@ import type { World } from './world.ts';
  * manages fifty steps a second would otherwise be three seconds behind after twenty, and shoot at where people were.
  */
 const FORGIVE = { apart: 600, decides: 60, told: 15 };
-/** Steps between the end of a shared world and the word to the hub: the others see it that much later, and a little more. */
-const LAST = 24;
+/**
+ * Steps between the end of a run and the word to the hub, which covers the game with its results as soon as it has heard of all of them: until then one sees how it has ended, whoever sits elsewhere as well, a
+ * moment later. That is half a second less than on a page of its own: the hub's results come up in place of ours, and not after them.
+ */
+const lasts = (r: Results): number => Math.max(24, Math.round((r.hold ?? HOLD) * 60) - 30);
 /** Seconds a page that is alive may take no notice of the clock: at a hard moment. Longer than that it stands still altogether. */
 const STILL = 1;
 /** Milliseconds one picture may spend on steps that are owed, and one call without a picture. */
@@ -57,7 +60,7 @@ export class RoundPlay implements Hooks {
     this.s = s; const r = (this.round = new Round(client, info, this)); this.world = r.mode !== 'shared-world' ? null : r.hosts ? new Host(r) : new Follower(r);
     this.part = { mode: r.mode, players: r.players, me: r.me, limit: r.limit, get seconds() { return r.now; } }; tongue.meet(r.players.map((p) => nameOf(p)));
     // A page that nobody sees gets no refreshes: the world begins and goes on all the same. What comes in from others wakes it as well.
-    this.ticks = ticking(() => { this.round.tick(); this.woken(); });
+    this.ticks = ticking(() => { this.round.tick(); this.woken(); }); globalThis.document?.addEventListener?.('visibilitychange', this.hides);
   }
   woken(): void { if (this.round.now >= 0 && performance.now() - this.s.turned > 150) this.s.turn(performance.now(), false); }
 
@@ -90,13 +93,17 @@ export class RoundPlay implements Hooks {
     if (run.over && !this.round.outcome) this.ended(run.over);
     this.round.step(this.steps);
   }
-  /** Alone each reports for himself. In one world the copy that decides tells the others at once, and the hub, which covers the game with its results, when they have seen the end as well. */
+  /** Alone each reports for himself, as it was when it ended. In one world the copy that decides tells the others at once. The hub hears of it when everybody has seen the end. */
   private ended(r: Results): void {
-    const { world } = this; if (!world) { this.round.result(this.sum(r)); return; } if (!(world instanceof Host)) return;
-    if (!this.last) { this.last = { at: this.steps, r }; world.ends(r); const { run } = this.s, mine = r.players?.find((p) => run.players[p.n - 1]!.here); if (mine) run.over = { ...r, won: mine.won }; } else if (this.steps - this.last.at >= LAST) this.round.result(world.sum(this.last.r));
+    const { world } = this; if (world && !(world instanceof Host)) return; if (this.last) { if (this.steps - this.last.at >= lasts(this.last.r)) this.reports(); return; }
+    this.last = { at: this.steps, r, sum: world ? null : this.sum(r) }; if (!world) { this.hides(); return; } world.ends(r); const { run } = this.s, mine = r.players?.find((p) => run.players[p.n - 1]!.here); if (mine) run.over = { ...r, won: mine.won };
   }
   /** When it ended, and how: for whoever sits here it may have gone another way than for the one who has won. */
-  private last: { at: number; r: Results } | null = null;
+  private last: { at: number; r: Results; sum: Record<string, unknown> | null } | null = null;
+  /** The hub hears now how it has ended. */
+  private reports(): void { const { last, world } = this; if (last) this.round.result(world instanceof Host ? world.sum(last.r) : last.sum!); }
+  /** Whoever looks away has seen enough, and nobody knows whether his phone lets this page go on. */
+  private readonly hides = (): void => { if (globalThis.document?.hidden) this.reports(); };
   /** The state goes to the others, as numbers. */
   state(): number[] | null { return this.ghosts?.state() ?? null; }
   heard(d: unknown, from: number, sent: number): void { this.world?.heard(d, from, sent); this.ghosts?.heard(d, from); }
@@ -123,18 +130,18 @@ export class RoundPlay implements Hooks {
   /** Time is up, and this player was still at it. */
   final(): Record<string, unknown> {
     const { trial, run } = this.s, { world } = this; if (world instanceof Host) { const r = this.last?.r ?? world.called(); if (!this.last) world.ends(r); return world.sum(r); }
-    return run.over ? this.sum(run.over) : trial ? this.told(trial.late(this.round.now, Math.max(run.time - trial.from, this.present()))) : { score: this.standing().score };
+    return this.last?.sum ?? (run.over ? this.sum(run.over) : trial ? this.told(trial.late(this.round.now, Math.max(run.time - trial.from, this.present()))) : { score: this.standing().score });
   }
 
   // ---- how it ends --------------------------------------------------------------------------------------------------
   over(): void {
-    this.ticks(); this.s.stop(); this.s.drop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
+    this.ticks(); globalThis.document?.removeEventListener?.('visibilitychange', this.hides); this.s.stop(); this.s.drop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
     void Desk.current?.context.suspend().catch(() => undefined); // after this nothing here makes a sound
     this.s.screens?.done?.();
   }
   /** The game has broken down, or the graphics card is gone. What the player had counts, but nobody has held out in a world that is no more; before the start nobody waits for him. */
   broke(e: unknown): void {
-    if (this.round.outcome) return; if (!this.round.playing || this.world) { this.round.fail(e); return; } // one world for several: without its host there is none, and whoever is only told has left it
+    if (this.round.outcome) return; if (this.last) { this.reports(); return; } if (!this.round.playing || this.world) { this.round.fail(e); return; } // one world for several: without its host there is none, and whoever is only told has left it
     const { trial } = this.s; this.round.result(trial ? this.told(trial.over ?? trial.end(false)) : this.final());
   }
 }

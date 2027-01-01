@@ -34,8 +34,15 @@ const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0), v = new Vector3()
 /** Of streams only: these live through a whole step while the ones above are used and used again. */
 const move = new Vector3(), vel = new Vector3(), heading = new Vector3(), spot = new Vector3(), base = new Vector3(), over = new Vector3(), toss = new Vector3();
 
-interface Stream { kind: Effect; on: Object3D | Vector3; size: number; rate: number; per: number; debt: number; last: Vector3; at: Vector3; lamp: Lamp | null; sound: any; heat: number; time: number; floor: number; floorAt: Vector3; stopped: boolean; /** What the game has got for it: whoever ends it otherwise ends it through this, for that is told to the other copies. */ handle: { stop(fade?: number): void } | null; /** What it hangs on has been in the world. */ there: boolean; /** Under a cloud of powder, 0..1: its light no longer gets far. */ choked: number }
+interface Stream { kind: Effect; /** Its own colour, instead of what such a thing has. */ dye: Dye | null; on: Object3D | Vector3; size: number; rate: number; per: number; debt: number; last: Vector3; at: Vector3; lamp: Lamp | null; sound: any; heat: number; time: number; floor: number; floorAt: Vector3; stopped: boolean; /** What the game has got for it: whoever ends it otherwise ends it through this, for that is told to the other copies. */ handle: { stop(fade?: number): void } | null; /** What it hangs on has been in the world. */ there: boolean; /** Under a cloud of powder, 0..1: its light no longer gets far. */ choked: number }
 
+type Dye = readonly [number, number, number];
+/** What can have a colour of the game's choice: what only throws back the light that falls on it. */
+const DYES = { smoke: 1, steam: 1, dust: 1, exhaust: 1, tyre: 1, splash: 1 } as const;
+function dyeOf(where: string, kind: Effect, color: string | undefined): Dye | null {
+  if (color === undefined) return null; if (!Object.hasOwn(DYES, kind)) fail(where, `"${kind}" has a colour of its own`, `leave color out; ${Object.keys(DYES).join(', ')} take one.`);
+  if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) fail(where, `"${color}" is not a colour`, "write it as '#c8401e', signal orange for example."); const c = new Color(color); return [c.r, c.g, c.b];
+}
 /** Smoke, fire, sparks, dust, glass, blood, water, weather, and the marks they leave. All of it is lit by the lamps of the scene. */
 export class Fx implements FxPart {
   readonly sprites: Sprites;
@@ -84,27 +91,27 @@ export class Fx implements FxPart {
   }
 
   // ------------------------------------------------------------------------------------------------ calls for games
-  burst(kind: Effect, at: Vector3, o: { size?: number; direction?: Vector3; count?: number; surface?: Surface } = {}): void {
+  burst(kind: Effect, at: Place, o: { size?: number; direction?: Vector3; count?: number; surface?: Surface; color?: string } = {}): void {
     choose('fx.burst', 'effect', kind, EFFECTS);
-    const x = options('fx.burst', o, { size: ['positive', 1], direction: 'any?', count: 'positive?', surface: 'string?' }), p = this.point(at, 'fx.burst');
+    const x = options('fx.burst', o, { size: ['positive', 1], direction: 'any?', count: 'positive?', surface: 'string?', color: 'string?' }), p = this.point(at, 'fx.burst'), dye = dyeOf('fx.burst', kind, x.color);
     if (x.surface && !(x.surface in DUST)) choose('fx.burst', 'surface', x.surface, DUST);
     if (x.direction && !Number.isFinite(x.direction.x + x.direction.y + x.direction.z)) fail('fx.burst', 'the direction is broken', 'pass a Vector3 with numbers in it, for example hit.normal.');
     const dir = x.direction ? u.copy(x.direction).normalize() : u.set(0, 1, 0);
-    this.make(kind, p.clone(), dir.clone(), x.size, x.count && Math.min(x.count, 4096), x.surface); // there is room for no more
+    this.dye = dye; this.make(kind, p.clone(), dir.clone(), x.size, x.count && Math.min(x.count, 4096), x.surface); /* there is room for no more */ this.dye = null;
   }
 
-  stream(kind: Effect, on: Object3D | Place, o: { size?: number; rate?: number } = {}): { rate: number; stop(): void } {
+  stream(kind: Effect, on: Object3D | Place, o: { size?: number; rate?: number; color?: string } = {}): { rate: number; stop(): void } {
     choose('fx.stream', 'effect', kind, EFFECTS);
-    const x = options('fx.stream', o, { size: ['positive', 1], rate: ['number', 1] });
+    const x = options('fx.stream', o, { size: ['positive', 1], rate: ['number', 1], color: 'string?' }), dye = dyeOf('fx.stream', kind, x.color);
     if (!on) fail('fx.stream', 'there is nothing to stream from', 'pass an object (car.mount("exhaust"), a mesh) or a place such as [2, 0, -4].');
     const thing = (on as Object3D).isObject3D ? (on as Object3D) : this.point(on as Place, 'fx.stream').clone(), at = this.where(thing, new Vector3());
-    const st: Stream = { kind, on: thing, size: x.size, rate: Math.max(0, x.rate), per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: (kind === 'fire' ? this.g.rng.fork(`fire ${this.fires++}`).next() : this.rnd()) * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, handle: null, there: (thing as Object3D).isObject3D && this.within(thing as Object3D), choked: 0 };
+    const st: Stream = { kind, dye, on: thing, size: x.size, rate: Math.max(0, x.rate), per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: (kind === 'fire' ? this.g.rng.fork(`fire ${this.fires++}`).next() : this.rnd()) * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, handle: null, there: (thing as Object3D).isObject3D && this.within(thing as Object3D), choked: 0 };
     if (kind === 'fire') { st.lamp = new Lamp({ kind: 'bulb', lm: 2600 * x.size ** 2, kelvin: 1950, radius: 0.13 * x.size }); st.lamp.level = 1e-7; this.hold.add(st.lamp); st.sound = this.sound(x.size > 1.7 ? 'fire_big' : 'fire_camp', thing, { loop: true, gain: Math.min(2, 0.4 + x.size * 0.5) }); }
     const back = { get rate() { return st.rate; }, set rate(r: number) { if (typeof r !== 'number' || Number.isNaN(r)) fail('fx.stream', `the rate would become ${String(r)}`, 'give a number: 1 is the usual, 0 none.'); st.rate = Math.max(0, r); }, stop: (fade?: unknown): void => { if (st.stopped) return; st.stopped = true; st.sound?.stop?.(typeof fade === 'number' ? fade : 1.5); } }; // a game may hand `s.stop` to whatever calls it back
     st.handle = back; this.streams.push(st); return back;
   }
 
-  mark(kind: MarkKind, at: Vector3, normal: Vector3, o: { size?: number; turn?: number } = {}): void {
+  mark(kind: MarkKind, at: Place, normal: Vector3, o: { size?: number; turn?: number } = {}): void {
     choose('fx.mark', 'mark', kind, MARKS);
     const x = options('fx.mark', o, { size: 'positive?', turn: 'number?' }), p = this.point(at, 'fx.mark');
     if (!((normal as any)?.lengthSq?.() > 1e-6)) fail('fx.mark', 'the normal has no direction', 'pass the way the surface faces: hit.normal, or new THREE.Vector3(0, 1, 0) for a floor.');
@@ -196,11 +203,13 @@ export class Fx implements FxPart {
     }
   }
 
+  /** The colour of what is being made just now, if the game wants another than it has. */
+  private dye: Dye | null = null;
   /** The way out of a cone: 0 straight along `dir`, 1 half a sphere. */
   private cone(dir: Vector3, spread: number, out: Vector3): Vector3 { const r = this.rnd, a = r() * 6.283, z = 1 - spread * r(), h = Math.sqrt(Math.max(0, 1 - z * z)); e.set(Math.abs(dir.y) > 0.9 ? 1 : 0, Math.abs(dir.y) > 0.9 ? 0 : 1, 0).cross(dir).normalize(); s.crossVectors(dir, e); return out.copy(dir).multiplyScalar(z).addScaledVector(e, Math.cos(a) * h).addScaledVector(s, Math.sin(a) * h); }
   private puffs(r: Recipe, p: Vector3, dir: Vector3, o: { n: number; speed: [number, number]; spread: number; scale: number; color?: [number, number, number]; jitter?: number; floor?: boolean; base?: Vector3; dim?: number; low?: number; long?: number }): void {
     const rnd = this.rnd, calm = r.wind && r.life[1] > 1.5 ? this.windy(p) : 1, j = o.jitter ?? 0, floor = o.low ?? (o.floor ? this.floorUnder(p) : -1e4), b = o.base;
-    for (let i = 0; i < o.n && !this.sprites.full; i++) { const d = this.cone(dir, o.spread, u), k = o.speed[0] + (o.speed[1] - o.speed[0]) * rnd() ** 1.6; this.sprites.add(r, p.x + (rnd() - 0.5) * 2 * j, p.y + (rnd() - 0.5) * 2 * j, p.z + (rnd() - 0.5) * 2 * j, d.x * k + (b?.x ?? 0), d.y * k + (b?.y ?? 0), d.z * k + (b?.z ?? 0), o.scale, rnd, floor, o.dim ?? 1, o.color, calm, o.long); }
+    for (let i = 0; i < o.n && !this.sprites.full; i++) { const d = this.cone(dir, o.spread, u), k = o.speed[0] + (o.speed[1] - o.speed[0]) * rnd() ** 1.6; this.sprites.add(r, p.x + (rnd() - 0.5) * 2 * j, p.y + (rnd() - 0.5) * 2 * j, p.z + (rnd() - 0.5) * 2 * j, d.x * k + (b?.x ?? 0), d.y * k + (b?.y ?? 0), d.z * k + (b?.z ?? 0), o.scale, rnd, floor, o.dim ?? 1, this.dye ?? o.color, calm, o.long); }
   }
   /** Wind reaches a place only if nothing stands in front of it or right behind it: smoke must not drift through walls. */
   private windy(p: Vector3): number { if (this.indoors) return 0.12; const l = this.wind.length(); if (l < 0.05) return 1; const d = v.copy(this.wind).multiplyScalar(1 / l), o = { people: false, vehicles: 'block' } as const; return this.g.world.ray(p, d, 3.5, o) || this.g.world.ray(p, d.negate(), 2.5, o) ? 0.12 : 1; }
@@ -298,7 +307,7 @@ export class Fx implements FxPart {
   /** Plays a library sound if there is one of that name; effects must never stop a game. */
   sound(id: string, at: Vector3 | Object3D, o: { gain?: number; loop?: boolean; far?: number; rate?: number } = {}): any { const a = (this.g as any).assets; if (!a.source.items[id] || !a.has(id)) return null; try { return this.g.sound.play(id, { at: at as any, ...o }); } catch { return null; } }
   contact(kind: 'step' | 'hit' | 'scrape' | 'drop', surface: Surface, at: Vector3, strength = 1): void { try { this.g.sound.contact(kind, surface, at, strength); } catch { /* no sound part yet */ } }
-  private point(at: Place, where: string): Vector3 { if (!at || (!Array.isArray(at) && typeof (at as Vector3).x !== 'number')) fail(where, `the place is ${at === undefined ? 'missing' : 'not a place'}`, 'pass a Vector3 or [x, y, z].'); const p = this.g.world.point(at); if (!Number.isFinite(p.x + p.y + p.z)) fail(where, `the place is ${p.toArray().join(', ')}`, 'a calculation before this call produced a broken number.'); return p; }
+  private point(at: Place, where: string): Vector3 { if (!at || (!Array.isArray(at) && !(at as unknown as Object3D).isObject3D && typeof (at as Vector3).x !== 'number')) fail(where, `the place is ${at === undefined ? 'missing' : 'not a place'}`, 'pass a Vector3 or [x, y, z].'); const p = this.g.world.point(at); if (!Number.isFinite(p.x + p.y + p.z)) fail(where, `the place is ${p.toArray().join(', ')}`, 'a calculation before this call produced a broken number.'); return p; }
   private where(on: Object3D | Vector3, out: Vector3): Vector3 { if (!(on as Object3D).isObject3D) return out.copy(on as Vector3); (on as Object3D).updateWorldMatrix(true, false); return out.setFromMatrixPosition((on as Object3D).matrixWorld); }
 
   // ------------------------------------------------------------------------------------------------ time
@@ -355,7 +364,7 @@ export class Fx implements FxPart {
       st.debt += dt * st.per * st.rate * (d2 > 3600 ? 0.5 : 1);
       const n = Math.min(24, Math.floor(st.debt)); st.debt = Math.min(24, st.debt - n); // what there was no time for is not made up for ever after
       if ((st.on as Object3D).isObject3D && st.kind !== 'fire' && st.kind !== 'smoke' && st.kind !== 'embers' && st.kind !== 'tyre') heading.set(0, 0, 1).transformDirection((st.on as Object3D).matrixWorld); else heading.copy(UP);
-      for (let i = 0; i < n; i++) this.drip(st, spot.copy(st.last).addScaledVector(move, (i + r()) / n), heading, vel);
+      this.dye = st.dye; for (let i = 0; i < n; i++) this.drip(st, spot.copy(st.last).addScaledVector(move, (i + r()) / n), heading, vel); this.dye = null;
     }
     st.last.copy(p);
   }

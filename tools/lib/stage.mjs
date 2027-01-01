@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { loadingParts } from './loading.mjs';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
-import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, shown, withNeeds } from './library.mjs'; import { asked, inside, serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
+import { fileOf, LIBRARY, loadIndex, madeOf, ROOT, mentioned, shown, withNeeds } from './library.mjs'; import { asked, inside, serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { learns, takeSlot } from './queue.mjs'; import { guard, heldBy, inGB } from './guard.mjs'; import { meant } from './types.mjs';
 
 /** Our own frames say nothing to the person who wrote the game: keep the message, and point at the game's own lines. */
 function explain(e, dir, where) {
@@ -18,22 +18,27 @@ function explain(e, dir, where) {
   // No line of the game on the stack: then the engine itself is at fault, and its lines are the clue.
   return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 5)].join('\n');
 }
+/** Several browsers of one command show the same game: it is put together once for all of them, as long as nobody changes it. Each time took a second, and three at once a gigabyte and a half. */
+const once = new Map(), shared = (what, dir, make) => { const k = `${what} ${dir}`, stamp = madeOf(dir).map((f) => { const { mtimeMs, size } = fs.statSync(f); return `${f} ${mtimeMs} ${size}`; }).join('\n'), had = once.get(k); if (had?.stamp === stamp) return had.made; const made = make(); once.set(k, { stamp, made }); made.catch(() => { if (once.get(k)?.made === made) once.delete(k); }); return made; };
 export class Stage {
-  /** `wait: false`: gives null when this machine has no room for one more game right now. `lang`: one of the three test languages, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
+  /** Those that are open. */
+  static #all = new Set();
+  /** `wait: false`: gives null when this machine has no room for one more game right now. `lang`: one of the three test languages, or one the game has been translated into, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
   static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, choose = {}, together = null, keys = false, lang = null, captions = null, wait = true } = {}) {
-    const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot(wait ? undefined : 0); if (!s.free) return null; // no room for one more just now
+    const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; for (const x of Stage.#all) learns(heldBy(x.browser?.processes() ?? [])); s.free = await takeSlot(wait ? undefined : 0); if (!s.free) return null; // no room for one more just now, with what those take that are there already
+    Stage.#all.add(s);
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
       try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang, captions }); } catch (e) {
-        if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
+        if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { Stage.#all.delete(s); s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
       }
     }
   }
   async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang, captions }) {
-    const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), lines = tagOf((s.words = await wordsOf(s.dir)).block); // the same list as in the finished page
-    const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
+    const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), { translated, translationsTag } = await import('./translate.mjs'), block = (s.words = await shared('words', s.dir, () => wordsOf(s.dir))).block, lines = tagOf(block) + translationsTag(translated(s.dir, block).all); // the same list as in the finished page
+    const items = (s.items = loadIndex(s.dir)), { code } = await shared('code', s.dir, () => bundle(s.dir)), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
     // A page as players get it knows of no --set: its session hears of it as soon as there is one, before its first world.
     const told = page && Object.keys(args).length ? `{let s;Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(x){(s=x).args=${JSON.stringify(args)}}})}` : '';
@@ -102,7 +107,7 @@ export class Stage {
     // An end counts from the first picture it has missed: its last moment may be another place.
     await this.page.evalWith({ timeout: 240000 }, async (n) => { const { engine: e, run } = gecam.session; if (!(e.time - e.shotAt > (run.over ? 1.5 / e.rate : 0.1))) return; const debt = e.pictureDebt; for (const p of e.panes) p.view.electronics.reset(); for (; n--; ) { await e.draw(); await e.idle(); } e.pictureDebt = debt; }, this.browser.gpu.hardware ? 40 : 8);
     const over = await this.page.eval(async () => {
-      if (![...document.querySelectorAll('.over:not([hidden]) :is(.menu, .leaf, .mark:not([hidden])), .over:not([hidden], [data-inside]) :is(.goal.on, .notice, .offer)')].some((e) => e.getClientRects().length)) return false;
+      if (![...document.querySelectorAll('.over:not([hidden]) :is(.menu, .leaf, .mark:not([hidden])), .over:not([hidden], [data-inside]) :is(.goal.on, .notice, .offer), .glass')].some((e) => e.getClientRects().length)) return false;
       for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }
       const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); // the canvas is empty between two pictures: the photo stands in for it
       i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo()}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i); return true;
@@ -111,5 +116,5 @@ export class Stage {
     if (file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, b); } return b;
   }
   /** Once, however often it is called: by then the place may be somebody else's. */
-  close() { return (this.closing ??= (async () => { this.unguard?.(); await this.browser?.close(); await this.server?.close(); this.free?.(); })()); }
+  close() { return (this.closing ??= (async () => { Stage.#all.delete(this); this.unguard?.(); await this.browser?.close(); await this.server?.close(); this.free?.(); })()); }
 }

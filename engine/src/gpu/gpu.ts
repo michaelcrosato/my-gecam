@@ -22,6 +22,8 @@ const viewOf = (t: GPUTexture): GPUTextureView => {
 const isTexture = (r: any): r is GPUTexture => typeof GPUTexture !== 'undefined' && r instanceof GPUTexture;
 const isBuffer = (r: any): r is GPUBuffer => typeof GPUBuffer !== 'undefined' && r instanceof GPUBuffer;
 
+/** A part of a buffer. Whoever keeps such a note may write another part on it before he uses it again, so it is known by what it says. */
+const partOf = (r: Bindable): { buffer: GPUBuffer; offset?: number; size?: number } | null => (!isTexture(r) && !isBuffer(r) && (r as { buffer?: GPUBuffer }).buffer ? (r as { buffer: GPUBuffer }) : null);
 function toResource(r: Bindable): GPUBindingResource {
   if (isTexture(r)) return viewOf(r);
   if (isBuffer(r)) return { buffer: r };
@@ -89,14 +91,14 @@ export class ComputePass {
 
   private bind(res: Record<string, Bindable>): GPUBindGroup[] {
     const { used, recent } = this; for (let k = 0; k < recent.length; k++) { const { given, groups } = recent[k]; let i = 0; while (i < used.length && given[i] === res[used[i]]) i++; if (i === used.length) return groups; }
-    const groups = this.found(res); recent.unshift({ given: used.map((n) => res[n]), groups }); if (recent.length > 4) recent.pop(); return groups;
+    const groups = this.found(res); if (used.some((n) => partOf(res[n]))) return groups; recent.unshift({ given: used.map((n) => res[n]), groups }); if (recent.length > 4) recent.pop(); return groups;
   }
   private found(res: Record<string, Bindable>): GPUBindGroup[] {
     let key = '';
     for (const n of this.used) {
       const r = res[n];
       if (!r) throw new Error(`GPU pass "${this.label}" needs a resource called "${n}" but got only: ${Object.keys(res).join(', ') || 'none'}. Pass it in run({ ${n}: ... }).`);
-      key += idOf(r as object) + ',';
+      const part = partOf(r); key += part ? `${idOf(part.buffer)}:${part.offset ?? 0}:${part.size ?? ''},` : idOf(r as object) + ',';
     }
     let g = this.cache.get(key);
     if (g) return g;

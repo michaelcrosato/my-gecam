@@ -66,6 +66,16 @@ section p{max-width:36em;text-wrap:pretty;margin-bottom:calc(var(--u)*2.4)}
 .hi8::after{content:"Hi8";position:absolute;visibility:hidden;left:1.2em;top:calc(var(--u)*-.95);font-size:calc(var(--u)*1.35);line-height:1.2;color:#ebe5d5;transform:rotate(-.8deg)}
 .hi8.on{color:#1b2550}.hi8.on .name{padding-top:calc(var(--u)*.9)}
 
+/* The tape of a harbour office: typed on the label that came with the cassette, and its number in the corner. */
+.office .name{font:400 calc(var(--u)*4.5)/1.1 Typewriter;letter-spacing:-.05em}.office .about{font-family:Typewriter;letter-spacing:-.045em}.office .no{visibility:hidden}
+.office::before{background:linear-gradient(#0d5f63 calc(var(--u)*1.7),#e9eef0 0 calc(var(--u)*2),#0d5f63 0 calc(var(--u)*2.3),#eef1ec 0);border-radius:calc(var(--u)*.35);transform:rotate(-.5deg);inset:calc(var(--u)*-1.1) 0 calc(var(--u)*-.2)}
+.office.on{color:#10282b}.office.on .name{padding-top:calc(var(--u)*1.5)}.office.on .no{visibility:visible;position:absolute;right:calc(var(--u)*1);top:calc(var(--u)*1.9);font:400 calc(var(--u)*3)/1.15 Typewriter;letter-spacing:-.05em;padding:0 calc(var(--u)*.6);border:max(1px,calc(var(--u)*.16)) solid #10282b}
+
+/* New Year's Eve after the lights have gone: what one can read by a candle. */
+.candle .name{font:400 calc(var(--u)*8)/1 Hand;letter-spacing:.02em}.candle .about{font:400 calc(var(--u)*3)/1 Hand;letter-spacing:.02em}
+.candle::before{background:radial-gradient(ellipse at 84% 38%,#fff3c4 0,#ffc35c calc(var(--u)*1.1),#a8591b calc(var(--u)*3.4),#3b1d0c calc(var(--u)*12),#120a07 calc(var(--u)*26));border-radius:calc(var(--u)*.35);inset:calc(var(--u)*-.9) 0 calc(var(--u)*-.2)}
+.candle.on{color:#ffe3a6}
+
 /* The slate of a film studio: chalk on black, the clapper over it, and the line of code below as it stands on every slate in there. */
 .slate .name{font:400 calc(var(--u)*7.6)/1 Hand;letter-spacing:.05em}.slate .about{font:400 calc(var(--u)*2.05)/1.35 Typewriter;letter-spacing:-.05em}
 .slate::before{background:repeating-linear-gradient(115deg,#f1eee4 0 calc(var(--u)*1.7),#15171a 0 calc(var(--u)*3.4)) 0 0/100% calc(var(--u)*1.5) no-repeat,#1b1f23;border-radius:calc(var(--u)*.35);transform:rotate(.6deg);inset:calc(var(--u)*-1.2) 0 calc(var(--u)*-.3)}

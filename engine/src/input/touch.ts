@@ -1,14 +1,14 @@
 // Touch controls for phones, as an add-on: they appear when a finger touches the screen and vanish when a pad or key is used.
 import { show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest } from './errors.ts';
-import { icon } from './icons.ts';
+import { icon, iconOf } from './icons.ts';
 import { Throw } from './swipe.ts';
 import { SIZES, touchLayout } from './touch-layout.ts';
 import type { Insets, Spot, TouchLayout } from './touch-layout.ts';
 import type { Input } from './input.ts';
 import type { Prompts } from './prompts.ts';
 
-export interface TouchButton { action: string; /** Dragging the finger that holds this button also turns the view, so the player can fire and aim with one thumb. */ drag?: boolean; label?: string; icon?: string }
+export interface TouchButton { action: string; /** The finger that holds this button turns the view with its slightest move, so the player can fire and aim with one thumb. On any other button it does so once it has clearly gone somewhere. */ drag?: boolean; label?: string; icon?: string }
 /** Something written into the picture that a finger can throw out of it, as it does with a card that lies on it. */
 export interface Held { /** How wide it is on the screen, in pixels. */ size: number; /** It goes along with the finger, so many pixels to the right; 0: it is back in its place. */ push(by: number): void; away(): void }
 export interface TouchOptions {
@@ -20,7 +20,7 @@ export interface TouchOptions {
   stick?: string;
   /** Button action held while the stick is pushed past its rim, usually 'run'. */
   run?: string;
-  /** Look action turned by dragging anywhere that is not a control. */
+  /** Look action turned by dragging anywhere that is not a control. Or a vector, for eyes that come back when the finger goes: looking round at the wheel. */
   look?: string;
   /** Right thumb, most important first, six at most. */
   buttons?: readonly (string | TouchButton)[];
@@ -41,6 +41,8 @@ export interface TouchOptions {
 }
 interface Finger { role: 'stick' | 'look' | 'button' | 'throw'; x: number; y: number; x0: number; y0: number; t0: number; t: number; path: number; action?: string; drag?: boolean; el?: HTMLElement; held?: boolean; /** What it came down on, until it is clear that it means the view. */ on?: Held; pull?: Throw }
 
+/** So many pixels a finger draws the eyes of somebody at the wheel all the way round; and so far one on a button goes before it means the view as well. */
+const ROUND = 90, OFF = 14;
 /** What the entry of the browser's history is called that catches the first Back. */
 const GUARD = 'back guard';
 const TICK = { tick: [10], bump: [22], thud: [45], shot: [28], crash: [70, 40, 45], success: [12, 60, 24], error: [30, 40, 30, 40, 30] } as const;
@@ -59,6 +61,8 @@ export class Touch {
   private readonly fingers = new Map<number, Finger>();
   private readonly buttons: { b: TouchButton; el: HTMLElement }[] = [];
   private readonly corner: HTMLElement[] = [];
+  /** All of them, with what each is called right now in the game's own words. */
+  private readonly named: { action: string; el: HTMLElement; says: string | undefined }[] = [];
   private readonly offers = new Map<string, { el: HTMLElement; frame: number }>();
   private readonly offerBox: HTMLElement;
   private readonly base: HTMLElement;
@@ -88,6 +92,8 @@ export class Touch {
     o.root.addEventListener('pointerup', (e) => this.up(e, false), { signal }); o.root.addEventListener('pointercancel', (e) => this.up(e, true), { signal });
     o.root.addEventListener('contextmenu', (e) => { if (input.device === 'touch') e.preventDefault(); }, { signal }); // long press
     window.addEventListener('popstate', () => { if (this.guarded) { this.guarded = false; input.requestPause('back'); } }, { signal });
+    // Whoever has another window in front has no finger here any more, though in a round of 52in1 the game goes on; and not every browser says so.
+    window.addEventListener('blur', () => this.releaseAll(), { signal }); document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); }, { signal });
     window.addEventListener('resize', () => this.place(), { signal }); screen.orientation?.addEventListener('change', () => this.place(), { signal });
     this.unhook = [input.addUi((dt) => this.step(dt)), input.on('device', (d) => this.show(d === 'touch')), input.on('settings', (c) => { if ('touchSide' in c || 'touchSize' in c) this.place(); })];
     this.show(input.device === 'touch'); this.place();
@@ -118,7 +124,7 @@ export class Touch {
     for (const k of Object.keys(o)) if (!known.includes(k)) throw new InputError(`createTouch() has no option "${k}".`, nearest(k, known) ? `Write "${nearest(k, known)}".` : `Options: ${list(known)}.`);
     const meta = document.querySelector<HTMLMetaElement>('meta[name=viewport]')?.content ?? '';
     if (!/width=device-width/.test(meta) || !/viewport-fit=cover/.test(meta)) throw new InputError(`The page's viewport tag is ${meta ? `"${meta}"` : 'missing'}, so phones shrink the page or leave bars beside the notch.`, `Put this in <head>: <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">.`);
-    need(o.stick, ['vector', 'axis'], 'stick'); need(o.look, ['look'], 'look'); need(o.run, ['button'], 'run');
+    need(o.stick, ['vector', 'axis'], 'stick'); need(o.look, ['look', 'vector'], 'look'); need(o.run, ['button'], 'run');
     for (const b of o.buttons ?? []) need(typeof b === 'string' ? b : b.action, ['button', 'axis'], 'button');
     for (const b of o.corner ?? []) need(b, ['button'], 'corner');
     if ((o.corner?.length ?? 0) > 2) throw new InputError(`${o.corner!.length} corner buttons next to Pause are too many for a phone.`, 'Keep two; put the rest in the pause menu.');
@@ -131,7 +137,7 @@ export class Touch {
   }
   private button(b: TouchButton, cls: string): HTMLElement {
     const el = div(cls); el.dataset['touch'] = b.action; if (b.drag) el.dataset['drag'] = ''; el.setAttribute('role', 'button');
-    const label = b.label !== undefined ? show('use', b.label) : show('action', this.input.need(b.action, null, 'touch').def.label ?? b.action); const pic = icon(b.icon ?? b.action);
+    const label = b.label !== undefined ? show('use', b.label) : show('action', this.input.need(b.action, null, 'touch').def.label ?? b.action); const def = this.input.need(b.action, null, 'touch').def, pic = b.icon ? icon(b.icon) : iconOf(b.action, def); if (cls !== 'touch-offer') this.named.push({ action: b.action, el, says: def.label });
     el.setAttribute('aria-label', label); el.innerHTML = `${pic ?? ''}<span></span>`; const words = tongue.guide(el.querySelector('span')!); words.textContent = label; if (!pic) el.classList.add('text');
     return el;
   }
@@ -139,7 +145,7 @@ export class Touch {
   private place(): void {
     const { root, picture } = this.o; const w = root.clientWidth || innerWidth; const h = root.clientHeight || innerHeight;
     if (this.input.device !== 'touch') { for (const p of ['left', 'top', 'width', 'height', 'position']) picture.style.removeProperty(p); for (const k of ['x', 'w', 'b']) root.style.removeProperty(`--notes-${k}`); return; }
-    const l = touchLayout(w, h, this.room(), this.buttons.length, this.o.aspect, SIZES[this.input.settings.touchSize], this.o.scores?.(), this.mirrored); this.layout = l;
+    const l = touchLayout(w, h, this.room(), this.buttons.length, this.o.aspect, SIZES[this.input.settings.touchSize], this.o.scores?.(), this.mirrored); if (this.layout && this.layout.kind !== l.kind) this.releaseAll(); this.layout = l; // the phone was turned: where the fingers are now, nothing is that they held
     this.el.dataset['kind'] = l.kind; this.el.classList.toggle('mirrored', this.mirrored);
     put(picture, l.picture.x, l.picture.y, l.picture.w, l.picture.h); picture.style.position = 'absolute';
     const body = this.el.querySelector<HTMLElement>('.touch-body')!; body.style.top = l.kind === 'portrait' ? `${l.picture.y + l.picture.h}px` : '0';
@@ -171,11 +177,12 @@ export class Touch {
     const f = this.fingers.get(e.pointerId); if (!f) return;
     const x = this.across(e), way = this.mirrored ? -1 : 1; if (f.on && this.drag(f, (x - f.x0) * way, e.clientY - f.y0, e.timeStamp)) return;
     const dx = x - f.x; const dy = e.clientY - f.y; f.x = x; f.y = e.clientY; f.path += Math.hypot(dx, dy);
-    if (f.role === 'stick') { this.stick(f); return; }
-    if (this.o.look && (f.role === 'look' || f.drag)) {
+    if (f.role === 'stick') { this.stick(f); return; } const { look } = this.o, eyes = !!look && this.input.need(look, null, 'touch').type === 'vector';
+    if (eyes) { if (f.role === 'look') { const k = this.input.settings.touchSensitivity / ROUND; this.input.touch.vector(look!, (x - f.x0) * way * k, (f.y0 - e.clientY) * k); } }
+    else if (look && (f.role === 'look' || (f.drag ||= f.role === 'button' && Math.hypot(x - f.x0, e.clientY - f.y0) > OFF))) {
       const ms = Math.max(1, e.timeStamp - f.t); const speed = Math.hypot(dx, dy) / ms; // quick flicks turn further, slow drags stay precise
       const k = ((0.3 * Math.PI) / 180) * (1 + 0.8 * Math.min(1, Math.max(0, (speed - 0.4) / 1.2)));
-      this.input.touch.look(this.o.look, -dx * way * k, -dy * k);
+      this.input.touch.look(look, -dx * way * k, -dy * k);
     }
     f.t = e.timeStamp;
   }
@@ -188,7 +195,7 @@ export class Touch {
     if ((typeof this.o.fullscreen === 'function' ? this.o.fullscreen() : this.o.fullscreen !== false) && e.pointerType === 'touch' && !cancelled && !document.fullscreenElement) void this.input.fullscreen(); // lifting a finger counts as a user action, touching does not
     // Android's back gesture starts where thumbs are. The first one opens the pause menu; a second one in a row leaves the game.
     if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; if (history.state?.game !== GUARD) history.pushState({ game: GUARD, deep: (history.state?.deep ?? 0) + 1 }, ''); } // one is enough for the page, however often its controls are laid out anew
-    const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.release(f); if (!cancelled && f.role !== 'button' && !f.pull && f.path < 12 && this.now - f.t0 < 0.3) this.input.tap(); if (f.pull && !cancelled && f.pull.gone(f.on!.size, e.timeStamp)) f.on!.away();
+    const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); if (cancelled && f.role === 'button') this.input.takeBack(f.action!); this.release(f); if (!cancelled && f.role !== 'button' && !f.pull && f.path < 12 && this.now - f.t0 < 0.3) this.input.tap(); if (f.pull && !cancelled && f.pull.gone(f.on!.size, e.timeStamp)) f.on!.away();
     const g = this.o.gestures; if (cancelled || f.role !== 'look' || !g || f.held) return;
     const long = this.now - f.t0; const dx = (f.x - f.x0) * (this.mirrored ? -1 : 1); const dy = f.y - f.y0;
     if (f.path < 12 && long < 0.25) {
@@ -211,11 +218,17 @@ export class Touch {
     if (f.role === 'button') { f.el!.classList.remove('down'); this.input.touch.set(f.action!, 0); }
     if (f.role === 'stick') { if (this.base.classList.contains('flat')) this.input.touch.set(this.o.stick!, 0); else this.input.touch.vector(this.o.stick!, 0, 0); if (this.o.run) this.input.touch.set(this.o.run, 0); this.base.classList.remove('down', 'run'); this.knob.style.transform = ''; if (this.layout) spot(this.base, this.layout.stick); }
     if (f.held) this.input.touch.set(this.o.gestures!.hold!, 0); if (f.pull) f.on!.push(0);
+    if (f.role === 'look' && this.o.look && this.input.need(this.o.look, null, 'touch').type === 'vector') this.input.touch.vector(this.o.look, 0, 0);
   }
-  private releaseAll(): void { for (const f of this.fingers.values()) this.release(f); this.fingers.clear(); }
+  /** Interrupted, and not lifted: what had only begun is no tap, as with a finger that the system takes away. */
+  private releaseAll(): void { for (const f of this.fingers.values()) { if (f.role === 'button') this.input.takeBack(f.action!); this.release(f); } this.fingers.clear(); }
   private step(dt: number): void {
     this.now += dt; const g = this.o.gestures;
     if (this.input.mode === 'ui') { if (this.fingers.size) this.releaseAll(); this.el.classList.add('resting'); } else this.el.classList.remove('resting');
+    for (const x of this.named) {
+      x.el.classList.toggle('on', this.input.latched(x.action)); // switched on with a tap: one sees it
+      const { label } = this.input.need(x.action, null, 'touch').def; if (label !== x.says) { x.says = label; const words = show('action', label ?? x.action); x.el.setAttribute('aria-label', words); x.el.querySelector('span')!.textContent = words; } // it does something else now
+    }
     if (this.pendingTap > 0 && (this.pendingTap -= dt) <= 0 && g?.tap) this.input.touch.press(g.tap);
     if (g?.hold) for (const f of this.fingers.values()) if (f.role === 'look' && !f.held && f.path < 12 && this.now - f.t0 > 0.38) { f.held = true; this.input.touch.set(g.hold, 1); haptic(this.input, 'bump'); }
     for (const [a, s] of this.offers) if (this.input.frame - s.frame > 1) { for (const [id, f] of this.fingers) if (f.el === s.el) { this.release(f); this.fingers.delete(id); } s.el.remove(); this.offers.delete(a); }
@@ -255,9 +268,10 @@ export const TOUCH_CSS = `
 .touch-knob{position:absolute;inset:27%;border-radius:50%;background:radial-gradient(circle at 50% 35%,#54565e,#33353b 70%);box-shadow:0 2px 6px #000a,inset 0 0 0 1.5px #eceae366}
 .touch-run{position:absolute;left:50%;top:-56%;width:26%;transform:translateX(-50%) rotate(-90deg);opacity:.45}.touch-stick.run .touch-run{opacity:1;color:#ffb938}
 .touch-button{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#1e2025d9;box-shadow:0 0 0 2px #eceae359,0 3px 8px #0007}
-.touch-button svg{width:44%;height:44%;flex:none}.touch-button span{text-align:center;max-width:calc(var(--r)*1.7);font-size:min(10.5px,calc(var(--r)*.3))}
+.touch-button svg{width:44%;height:44%;flex:none}.touch-button span{text-align:center;max-width:calc(var(--r)*1.7);font-size:clamp(9.25px,calc(var(--r)*.3),10.5px)}
 .touch-button.text span{font-size:12px;white-space:normal;text-align:center;padding:0 4px}
 .touch-button:first-of-type svg{width:50%;height:50%}
+.touch-button.on{color:#ffb938;box-shadow:0 0 0 2.5px #ffb938,0 3px 8px #0007}
 .touch-button.down,.touch-offer.down{background:#eceae3;color:#17181b;box-shadow:0 0 0 2px #eceae3}
 .touch-button.small span{display:none}.touch-button.small.text span{display:block;font-size:9px;padding:0 2px;overflow-wrap:anywhere}.touch-button.small svg{width:54%;height:54%}.touch-button.small{background:#1e2025a6}
 .touch-offers{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.touch[data-kind=landscape] .touch-offers{flex-direction:row}

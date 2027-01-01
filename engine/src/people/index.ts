@@ -27,7 +27,7 @@ registerLoaders();
 export { Person } from './person.ts';
 export { ACTS, GAITS, MOVES } from './acts.ts';
 export { HABITS } from './habits.ts';
-const ear = new Vector3(), spot = new Vector3(), beam = new Vector3(), UP = new Vector3(0, 1, 0), NOBODY: readonly any[] = [];
+const ear = new Vector3(), spot = new Vector3(), beam = new Vector3(), UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0), NOBODY: readonly any[] = [];
 /** Lux that a lamp gives a place, roughly: all round, or nine times that inside its beam, which goes from `at` along `to`. */
 const shed = (l: Lamp, at: Vector3, to: Vector3 | null, p: Vector3): number => { const d2 = Math.max(0.2, at.distanceToSquared(p)), k = (l.lm * l.level) / (12.57 * d2); return !to ? k : (to.x * (p.x - at.x) + to.y * (p.y - at.y) + to.z * (p.z - at.z)) / Math.sqrt(d2) > Math.cos((l.angle * Math.PI) / 360) ? k * 9 : 0; };
 
@@ -249,6 +249,7 @@ export class People implements PeoplePart, Hittable {
   }
 
   private ready(where: string): void { if (this.clips.size) return; for (const p of [...PACKS, ...MORE.filter((m) => this.assets.has(m))]) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
+  /** Is that recording in this page? @internal */ has_(name: string): boolean { return this.clips.has(name); }
   clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the recording "${name}" is not here`, 'a finished page has only the movements whose names stand in the source of its game as plain strings: write them out, person.act(\'shake_hands\'), or in a list. If it is missing in the tools as well the library is incomplete: run ./setup again.'); this.played.add(name); return c; }
   /** Every recording that somebody has moved by: the packer asks. @internal */
   readonly played = new Set<string>();
@@ -262,7 +263,19 @@ export class People implements PeoplePart, Hittable {
     const rng = diceFor(this.g, sown), dice = rng.dice, on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original, ...(twin instanceof Person ? { like: twin } : {}) }); p.sown = sown; p.original = original;
     p.introduced = v.name !== undefined; if (v.signed) p.signed = true;
     this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p, { id, dice, o: { name: p.name, voice: v.voice, mood: v.mood, health: v.health, signed: v.signed, ...(twin === undefined ? {} : { like: original }) } }); if (v.holds) p.hold(v.holds); if (v.doing && !follows(this.g)) p.habit = habit(v.doing, p, this.g);
-    return p;
+    this.fresh.push({ p, since: this.g.time }); return p;
+  }
+  /** Who sits there, or is on his way to that seat, besides `me`; `there`: only who sits already. @internal */
+  sitter(at: Vector3, me: Person, within: number, there = false): Person | null { for (const q of this.all) if (q !== me && q.has(at, within, there)) return q; return null; }
+  /** Who has come into the world and has not been looked after yet. */
+  private readonly fresh: { p: Person; since: number }[] = [];
+  /** Whoever was put into a wall, under a staircase or between furniture stands there for the whole game, and in the picture nobody misses him: the report of `./gecam play` says so. Once for each, a second after he has come, when everything stands. */
+  private shutIn(p: Person): void {
+    if (!p.alive || p.driven || p.riding || p.afloat || !p.object.visible || /^(down|lie|sleep|prone|sit)/.test(p.busy)) return; const W = this.g.world as World; if (W.roomy(p.position) || ((this.g as any).made?.get('vehicles')?.boats as readonly { skipper: unknown; holds(at: Vector3): boolean }[] | undefined)?.some((b) => b.skipper === p || b.holds(p.position)) /* close to his wheel, on a deck that heels */) return; // a small room is a pocket as well: from there he gets to somebody through its door
+    let from = this.stand(); if (!from.length) from = this.all.filter((q) => q !== p && W.roomy(q.position)).slice(0, 2).map((q) => q.position.clone()); if (!from.length || this.follows(p.position, from)) return; const { x, y, z } = p.position;
+    // On a soap box, on a wall or in deep water no way leads to him either, and that is as it should be: he has to be closed in, by walls at his chest or by furniture at his knees, or have hardly a roof over his head.
+    let door = false; const at = new Vector3(), dir = new Vector3(), closed = (h: number): boolean => { let n = 0; for (let i = 0; i < 8; i++) { const q = W.solidRay(at.set(x, y + h, z), dir.set(Math.sin(i * 0.7854), 0, Math.cos(i * 0.7854)), 1.1); if (q?.object && W.moves(q.object)) door = true; /* whoever hides in a wardrobe does so on purpose */ if (q) n++; } return n > 6; }, walls = closed(1.2), things = closed(0.45); if (door) return; if (!W.inside(at.set(x, y + 1, z)) && !walls && !things && !W.solidRay(at.set(x, y + 0.4, z), UP, 1.15)) return;
+    this.g.log(`${p.name} stands at [${x.toFixed(1)}, ${z.toFixed(1)}], and no way leads there: is that in a wall, under the stairs, between furniture?`);
   }
   /** Somebody of whom nobody here knows: he is in no list, meets nobody and is met by nobody. The other players of a ghost race (hub/ghosts.ts). */
   apart(id: string, name: string, rng: Random): Person {
@@ -303,11 +316,11 @@ export class People implements PeoplePart, Hittable {
   lensNear(p: Vector3): Target & { isLens: true } { let best = this.lenses[0]!; if (this.lenses.length > 1) for (const l of this.lenses) if (l.position.distanceToSquared(p) < best.position.distanceToSquared(p)) best = l; return best; }
   /** A push away from everybody who is too close, stronger ahead than behind. */
   keepOff(me: Person, wx: number, wz: number): [number, number] {
-    let x = 0, z = 0; const v = Math.hypot(wx, wz), p = me.position, add = (qx: number, qz: number, qy: number, r: number) => {
+    let x = 0, z = 0; if (me.slim) return [0, 0]; const v = Math.hypot(wx, wz), p = me.position, add = (qx: number, qz: number, qy: number, r: number) => {
       const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz); if (d > 1.7 || Math.abs(qy - p.y) > 1.6) return;
       if (d < r) { const k = (r - d) * 3.2; x += (dx / (d || 1)) * k; z += (dz / (d || 1)) * k; }
       if (v > 0.3) { const ahead = -(dx * wx + dz * wz) / v / (d || 1); if (ahead > 0.35) { const side = dx * wz - dz * wx > 0 ? 1 : -1, k = (1.7 - d) * ahead * 0.75; x += (wz / v) * side * k; z += (-wx / v) * side * k; } } };
-    for (const q of this.all) if (q !== me && q.alive && !q.driven && q.object.visible && q !== me.led && q !== me.leads) add(q.position.x, q.position.z, q.position.y, 0.55);
+    for (const q of this.all) if (q !== me && q.alive && !q.driven && q.object.visible && q !== me.led && q !== me.leads && !q.slim) add(q.position.x, q.position.z, q.position.y, 0.55);
     if (!me.driven && !(me.passes > 0)) for (const pl of this.players) add(pl.position.x, pl.position.z, pl.position.y, 0.65);
     return [x, z];
   }
@@ -342,7 +355,7 @@ export class People implements PeoplePart, Hittable {
   }
   /** Somebody speaks: those who stand near turn their eyes. */
   spoken(who: Person, seconds: number, loud: boolean): void { for (const p of this.all) if (p !== who && p.position.distanceTo(who.position) < (loud ? 18 : 6)) p.listen(who, seconds); }
-  ground(x: number, z: number, y: number): GroundPoint { const w = this.g.world as World, g = w.ground(x, z, y + 0.38), t = g.normal.y < 0.97 && w.flights.length ? w.stair(x, z, g.y) : null; return t === null ? { y: g.y, nx: g.normal.x, ny: g.normal.y, nz: g.normal.z } : { y: t, nx: 0, ny: 1, nz: 0 }; }
+  ground(x: number, z: number, y: number): GroundPoint { const w = this.g.world as World; let g: { y: number; normal: Vector3 } = w.ground(x, z, y + 0.38); if (y - g.y > 0.4) { const h = w.solidRay(ear.set(x, y + 0.38, z), DOWN, 0.8); if (h && h.normal.y > 0.45) g = { y: h.point.y, normal: h.normal }; } /* a table that is of one piece with the floor of its house hides the floor under it: feet went half a metre into the ground there */ const t = g.normal.y < 0.97 && w.flights.length ? w.stair(x, z, g.y) : null; return t === null ? { y: g.y, nx: g.normal.x, ny: g.normal.y, nz: g.normal.z } : { y: t, nx: 0, ny: 1, nz: 0 }; }
 
   ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
     let best: Hit | null = null, d = max;
@@ -407,7 +420,7 @@ export class People implements PeoplePart, Hittable {
     const walk = this.players.filter((q) => !q.vehicle && q.alive !== false); if (!walk.length) return; let pl = walk[0], at = pl.position as Vector3;
     for (const p of this.all) {
       if (walk.length > 1) { let near = Infinity; for (const q of walk) { const d = (q.position.x - p.position.x) ** 2 + (q.position.z - p.position.z) ** 2 + (Math.abs(q.position.y - p.position.y) > 1.5 ? 1e6 : 0); if (d < near) { near = d; pl = q; } } at = pl.position; } // of several the one who stands nearest to him
-      if (!p.solid || Math.abs(p.position.y - at.y) > 1.5) continue; const dx = p.position.x - at.x, dz = p.position.z - at.z, d = Math.hypot(dx, dz), lack = 0.46 - d, vx = pl.velocity?.x ?? 0, vz = pl.velocity?.z ?? 0, v = Math.hypot(vx, vz);
+      if (!p.solid || p.slim || Math.abs(p.position.y - at.y) > 1.5) continue; const dx = p.position.x - at.x, dz = p.position.z - at.z, d = Math.hypot(dx, dz), lack = 0.46 - d, vx = pl.velocity?.x ?? 0, vz = pl.velocity?.z ?? 0, v = Math.hypot(vx, vz);
       if (p.leads || p.led) { if (p.passes > 0) { p.passes -= dt; continue; } if (p.getsOn(d < 1.05 && (p.busy === 'walk' || !!p.leads), dt) > 0.5) p.passes = 1.6; } else p.passes = 0;
       if (v > 0.4 && d < 0.95) p.aside(dx, dz, vx / v, vz / v, dt);
       if (lack <= 0 || d < 1e-4) { p.pressed = Math.max(0, p.pressed - dt); continue; }
@@ -474,7 +487,7 @@ export class People implements PeoplePart, Hittable {
   }
   private heardOf = new Map<unknown, { stepIn: number; shots: number }>();
 
-  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); this.listenToPlayers(dt, told); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) if (this.there(c)) c.step(dt, this.sight ? this : null); }
+  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); this.listenToPlayers(dt, told); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); if (this.fresh.length && this.g.time - this.fresh[0]!.since > 1) this.shutIn(this.fresh.shift()!.p); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) if (this.there(c)) c.step(dt, this.sight ? this : null); }
   frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); film(this.crowds.filter((c) => this.there(c)), dt, this.g.engine.low, this.all.filter((p) => p.body.proto.blobs && p.object.visible).length); }
   end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }

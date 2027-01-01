@@ -53,6 +53,9 @@ export const LIGHT_QUALITY = {
   phone: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 4, giSpp: 1, cacheCells: 1 << 18, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, mirrors: 0.45, directFrames: 10, giFrames: 24, reflFrames: 14, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14, cloudSteps: 24, pairs: true, turns: 4, teach: 6, air: [9, 32] },
 } satisfies Record<string, LightQuality>;
 
+/** Up to so many lamps all cells of their grid are made anew when there are others. On a phone that is as much work as the usual quarter of the cells for all the lamps of a city, where some come and go in every picture. */
+const EVERY = MAX_LAMPS / 4;
+
 const CLOUD_BINDINGS = /* wgsl */ `
 @group(3) @binding(0) var<uniform> cu: Clouds;
 @group(3) @binding(1) var cShape: texture_3d<f32>;
@@ -305,7 +308,7 @@ export class Lighting {
     const clouds = sky.cloudBindings; if (!sky.backdrop) run('clouds', { ...clouds, nId: tex(gb.id), nDepth: tex(gb.depth), dst: t.veil }, [t.veil.width, t.veil.height]);
     run('prepare', { ...clouds, veil: t.veil, nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, photo: sky.backdrop?.texture ?? sky.map });
     const half = q.pairs ? [Math.ceil(W[0] / 2), W[1]] : W;
-    run('light grid', {}, [this.fd[79] ? 8192 : 8192 / q.turns], [64]);
+    run('light grid', {}, [this.fd[79] > 0 ? 8192 : 8192 / q.turns], [64]);
     run('lamps: pick', { prevRes: res[j], outRes: res[2] });
     run('lamps: shade', { inRes: res[2], outRes: res[i], outDiff: t.dir, outSpec: t.dspec }, half);
     run('bounce', { outGi: t.gi }, H);
@@ -338,6 +341,10 @@ export class Lighting {
   /** Little work goes into each picture. */
   get weak(): boolean { return this.q.giPasses < LIGHT_QUALITY.high.giPasses; }
 
+  /** Which lamps there were in the last picture, and in which order (`LampList.order`). */
+  private lamps = 0;
+  /** How bright sun or moon were in the last picture, and when that last changed at once: it is evening all of a sudden. */
+  private lux = -1; private dawned = -99;
   private setFrame(f: LightFrame, lamps: LampList, sky: Sky): void {
     const { fd, fu } = this, c = f.camera, e = c.matrixWorld.elements, tanY = Math.tan((c.fov * Math.PI) / 360), tanX = tanY * c.aspect;
     fd.copyWithin(16, 0, 16);
@@ -345,7 +352,7 @@ export class Lighting {
     fd.set([e[12], e[13], e[14], 0, e[0] * tanX, e[1] * tanX, e[2] * tanX, 1 / (tanX * tanX), e[4] * tanY, e[5] * tanY, e[6] * tanY, 1 / (tanY * tanY), e[8], e[9], e[10], 0], 0);
     fd[36] = this.jitter[0];
     fd[37] = this.jitter[1];
-    fd[79] = this.cut ? 1 : 0; if (this.cut) { fd.copyWithin(16, 0, 16); fd.copyWithin(38, 36, 38); this.cut = false; this.lastExposure = f.exposure; }
+    fd[79] = this.cut ? 1 : lamps.order !== this.lamps && lamps.count <= EVERY ? 0.5 : 0; this.lamps = lamps.order; if (this.cut) { fd.copyWithin(16, 0, 16); fd.copyWithin(38, 36, 38); this.cut = false; this.lastExposure = f.exposure; }
     fu[32] = this.width; fu[33] = this.height; fu[34] = this.frame; fu[35] = lamps.count;
     fd[40] = 1 / f.exposure; fd[41] = f.time; fd[42] = f.wet ?? 0; fd[43] = f.exposure / (this.lastExposure || f.exposure);
     this.lastExposure = f.exposure;
@@ -354,7 +361,8 @@ export class Lighting {
     for (let l = 0; l < 4; l++) { const s = this.lampCell * 2.5 ** l; for (let a = 0; a < 3; a++) fd[60 + l * 4 + a] = Math.floor(e[12 + a] / s) - [8, 4, 8][a]; fd[63 + l * 4] = s; }
     fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows; fd[55] = f.heat ?? 0; fd[56] = sky.halo; fd[57] = 0.012; fd[58] = 0.35; fd[59] = 0.055;
     fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28; fd[78] = this.gpu.software ? (0.6 * tanY) / this.height : 6e-5; // .z: how far off a surface rays start, per metre from the camera. What a processor draws lies up to a quarter of a pixel off: 4 mm at 3 m in 136 lines
-    fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near; fu[83] = lamps.flash ? 1 : 0;
+    fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near; const lux = sky.flash > 0 ? this.lux : sky.keyLux[1]; if (this.lux >= 0 && Math.abs(lux - this.lux) > 0.3 * Math.max(lux, this.lux)) this.dawned = f.time; this.lux = lux;
+    const long = this.q.teach * 0.7, gone = f.time - Math.max(lamps.news, this.dawned <= f.time ? this.dawned : -99); fu[83] = (lamps.flash ? 1 : 0) | (gone >= 0 && gone < long ? Math.round(255 * Math.min(1, 2 - (2 * gone) / long)) << 8 : 0); // for two seconds, four on a phone, the memory learns six times as fast
     this.gpu.device.queue.writeBuffer(this.fb, 0, fd);
   }
 }

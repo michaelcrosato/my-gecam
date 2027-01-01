@@ -52,3 +52,11 @@ test('real furniture from eight sides: no hopping on the spot, no climbing of so
   }
   assert.ok(hops <= 4, `${hops} hops`);
 });
+test('a jump that falls short of the far edge ends below it; one that gets there, and a hole one steps over, are as before', () => {
+  const over = (gap: number, speed: number, up: number): THREE.Vector3 => {
+    const w = room(box(0, 3, 10, 6, 1, 20), box(0, 3, -gap - 10, 6, 1, 20)), b = { position: V(0, 3.5, 3), velocity: V(0, 0, 0), radius: 0.27, height: 1.75 }; let off = false;
+    for (let i = 0; i < 150; i++) { b.velocity.z = -speed; b.velocity.y -= 9.81 / 60; if (!off && b.position.z < 0.05) { off = true; if (up) b.velocity.y = up; } w.walk(b, 1 / 60); }
+    return b.position;
+  };
+  for (const [gap, speed, up, there] of [[3.6, 4.35, 3.9, true], [4, 4.35, 3.9, false], [5, 5.5, 3.9, false], [2.5, 2.65, 3.9, false], [0.7, 1.4, 0, true]] as const) { const p = over(gap, speed, up); assert.equal(p.y > 3.4, there, `${gap} m at ${speed} m/s: he is at ${p.y.toFixed(2)}`); }
+});

@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three/webgpu';
 import type { Game, Person, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
-import { Errand, type FilmStyle, headingTo, type Holder, inView, type Notice, pitchTo, placeOf, ROUND, TRIES, wrap } from './holders.ts';
+import { Errand, type FilmStyle, headingTo, type Holder, inView, Legs, type Notice, pitchTo, placeOf, ROUND, TRIES, wrap } from './holders.ts';
 import { BodyMotion, type Carrier, HOLDS, type HoldId } from './motion.ts';
 
 const RAD = Math.PI / 180, v = new Vector3(), w = new Vector3(), UP = new Vector3(0, 1, 0), q = new Quaternion();
@@ -44,7 +44,7 @@ export class Party implements Holder {
   /** While he has turned to something else they may go where they like. */
   get keeps(): Group | null { return this.turned ? null : this.group; }
   wantsZoom: number | null = 1; subject: Vector3 | null = null; face: Vector3 | null = null;
-  private g: Game; private s: FilmStyle; private rng: Random; private onCut: () => void; private vel = new Vector3(); private c: Carrier; private feet: any;
+  private g: Game; private s: FilmStyle; private rng: Random; private onCut: () => void; private vel = new Vector3(); private c: Carrier; private feet: any; private readonly legs: Legs;
   private time = 0; private started = false; private goal: Vector3 | null = null; private route: Vector3[] = []; private scout = 0; private replan = 0; private lost = 0;
   /** Where he looks, a moment late; where they were; how they move as a whole, and since when. */
   private aim = new Vector3(); private last = new Vector3(); private going = new Vector3(); private onward = 0;
@@ -53,7 +53,7 @@ export class Party implements Holder {
   private notice: { what: Target | Vector3; from: number; until: number; shot: 0 | 1 | 2; /** Whether he has to turn away for it: found out when he gets to it. */ away: boolean | null } | null = null;
 
   constructor(g: Game, group: Group, style: FilmStyle, seed: number, rng: Random, onCut: () => void = () => {}) {
-    this.g = g; this.group = group; this.s = style; this.rng = rng; this.onCut = onCut; this.motion = new BodyMotion(HOLDS[style.hold], seed); this.feet = { position: this.position, velocity: this.vel, radius: 0.28, height: 1.75 };
+    this.g = g; this.group = group; this.s = style; this.rng = rng; this.onCut = onCut; this.motion = new BodyMotion(HOLDS[style.hold], seed); this.feet = { position: this.position, velocity: this.vel, radius: 0.28, height: 1.75 }; this.legs = new Legs(g, this.position, this.vel);
     this.c = { position: this.position, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
   }
   get shake(): number { return this.motion.shake; }
@@ -85,10 +85,10 @@ export class Party implements Holder {
   }
   /** Ground to stand on, room for shoulders and lens, and how many of them one sees from there: all, or null when nobody can stand there. Puts `p` on the ground. */
   private worth(p: Vector3, all: readonly Vector3[], mid: Vector3, skip: unknown[]): number | null {
-    const W = this.g.world, q = W.ground(p.x, p.z, mid.y + 1.4) as { y: number; none?: true }; if (q.none || Math.abs(q.y - mid.y) > 2) return null; p.y = q.y; const lens = new Vector3(p.x, p.y + 1.55, p.z), to = new Vector3();
+    const W = this.g.world, q = W.ground(p.x, p.z, mid.y + 1.4) as { y: number; none?: true }, sea = this.legs.water(p.x, q.y, p.z), y = sea ?? q.y; if ((q.none && sea === null) || Math.abs(y - mid.y) > (sea === null ? 2 : 2.6)) return null; p.y = y; const lens = new Vector3(p.x, p.y + 1.55, p.z), to = new Vector3();
     for (const [x, z] of ROUND) if (!W.sees(lens, to.set(p.x + x * 0.42, p.y + 1.35, p.z + z * 0.42))) return null; let n = 0;
     for (const a of all) if (W.sees(lens, to.set(a.x, a.y + 1.35, a.z), skip)) n += (this.asked++ < 24 ? inView(this.g, lens, to, 0.5) : true) ? 1 : 0.45; // leaves before him are better than a wall
-    return n;
+    return sea === null ? n : n - all.length; // afloat only where nothing dry will do
   }
   private asked = 0;
   /** The best place near the side he wants: from there he sees all of them, or as many as can be seen. */
@@ -102,7 +102,7 @@ export class Party implements Holder {
   }
 
   step(dt: number, eye: Eye): void {
-    this.time += dt; const all = this.all(), mid = this.middle(all, new Vector3()); if (!this.started) this.begin(all, mid);
+    this.time += dt; const all = this.all(); if (!all.length) return; /* nobody is anywhere yet, or nobody any more: he waits where he is */ const mid = this.middle(all, new Vector3()); this.bearing += this.legs.along(this.group.members, () => [this.last, this.aim, this.goal, ...this.route], this.going); if (!this.started) this.begin(all, mid);
     const u = v.subVectors(mid, this.last).divideScalar(dt); this.last.copy(mid); if (u.lengthSq() < 400) this.going.lerp(u, 1 - Math.exp(-dt * 1.6)); const pace = Math.hypot(this.going.x, this.going.z);
     // His side: the one he is on, the one he was sent to, or behind them once they have walked on for a while.
     this.onward = pace > 0.7 ? this.onward + dt : Math.max(0, this.onward - 2 * dt);
@@ -120,7 +120,7 @@ export class Party implements Holder {
       dir.subVectors(this.route[0] ?? goal, this.position).setY(0); if (close) { const p = all.reduce((a, b) => (Math.hypot(a.x - this.position.x, a.z - this.position.z) < Math.hypot(b.x - this.position.x, b.z - this.position.z) ? a : b)); dir.subVectors(this.position, p).setY(0); }
       want = Math.min(this.s.top, Math.max(0.9, pace * 1.1 + (off - 0.4) * 1.1, this.sent.angle !== null ? Math.min(3.8, 1 + off * 1.8) : 0)); dir.normalize().multiplyScalar(want);
     }
-    const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? 3 : 5)); this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt; this.g.world.walk(this.feet, dt);
+    const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? 3 : 5)); this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt; this.g.world.walk(this.feet, dt); this.legs.floats(dt);
     if (here > 40 || this.lost > this.s.wait) { this.started = false; this.lost = 0; this.onCut(); }
 
     // Aim: between the outermost, so that both sides have the same room; and as wide as it has to be.
@@ -138,8 +138,8 @@ export class Party implements Holder {
   /** He is there already: behind them when they come as one, else on the side from which they stand side by side. */
   private begin(all: readonly Vector3[], mid: Vector3): void {
     const heads = this.group.members.map((t) => (t as { heading?: number }).heading).filter((h): h is number => typeof h === 'number').map((h) => h * RAD), x = heads.reduce((s, h) => s + Math.sin(h), 0), z = heads.reduce((s, h) => s + Math.cos(h), 0), as = heads.length && Math.hypot(x, z) > heads.length * 0.4 ? Math.atan2(x, z) : this.rng.range(-3.1, 3.1);
-    this.bearing = as + (this.s.side === 'front' ? 0 : Math.PI); const at = this.place(all, mid, this.bearing); if (at) this.position.copy(at); else { this.position.set(mid.x + Math.sin(this.bearing) * 1.2, mid.y, mid.z - Math.cos(this.bearing) * 1.2); this.position.y = this.g.world.ground(this.position.x, this.position.z, mid.y + 1.2).y; }
-    this.goal = at?.clone() ?? null; this.scout = 1; this.vel.setScalar(0); this.route = []; this.last.copy(mid); this.going.setScalar(0); this.onward = 0; this.aim.copy(mid).setY(mid.y + 1); this.started = true; this.lost = 0; this.motion.restart();
+    this.bearing = as + (this.s.side === 'front' ? 0 : Math.PI); const at = this.place(all, mid, this.bearing); if (at) this.position.copy(at); else { this.position.set(mid.x + Math.sin(this.bearing) * 1.2, mid.y, mid.z - Math.cos(this.bearing) * 1.2); const p = this.position; p.y = this.g.world.ground(p.x, p.z, mid.y + 1.2).y; p.y = this.legs.water(p.x, p.y, p.z) ?? p.y; }
+    this.goal = at?.clone() ?? null; this.scout = 1; this.vel.setScalar(0); this.route = []; this.last.copy(mid); this.going.setScalar(0); this.onward = 0; this.aim.copy(mid).setY(mid.y + 1); this.started = true; this.lost = 0; this.legs.lands(); this.motion.restart();
   }
   hit(s: number): void { this.motion.hit(s * 4, s * 2, s * 2); }
 }

@@ -31,7 +31,7 @@ const beside_ = (g: Game, a: Person, b: Person, act: Act): boolean => {
   const near = across_(a, b, act), m = act.duet!.at ?? (act.m ? a.recording(act.m, act.f).mate : null); if (!m) return near; const k = ((a.size + b.size) / 2) / HIP, at = (flip: boolean): Vector3 => { const x = (flip ? -m[0] : m[0]) * k, z = m[1] * k, A = (b.heading + (flip ? -m[2] : m[2])) * RAD; return new Vector3(b.position.x - z * Math.sin(A) + x * Math.cos(A), b.position.y, b.position.z + z * Math.cos(A) + x * Math.sin(A)); };
   const W = g.world as World, y = a.position.y, free = (flip: boolean): boolean => { const p = at(flip), f = W.ground(p.x, p.z, y + 0.6); return !f.none && Math.abs(f.y - y) < 0.22 && W.free(p.x - 0.18, y + 0.3, p.z - 0.18, p.x + 0.18, y + 1.5, p.z + 0.18) && !W.beside(p.setY(f.y + 0.5)); }; return free(near) || !free(!near) ? near : !near;
 };
-const rests = (p: Person, seat?: string): boolean => !!seat && (/^(lie|fall)/.test(seat) ? p.lying : /^sit/.test(seat) ? p.sits : p.staysIn(seat));
+const rests = (p: Person, seat?: string): boolean => !!seat && (/^(lie|fall)/.test(seat) ? p.lying && !p.onBelly : /^sit/.test(seat) ? p.sits : p.staysIn(seat));
 /** A thing that has just changed hands: it goes over within a moment and does not jump. */
 class Glide {
   private readonly o: Object3D; private t = 0; private readonly p0 = new Vector3(); private readonly q0 = new Quaternion(); private readonly p1: Vector3; private readonly q1: Quaternion;
@@ -112,6 +112,10 @@ export class Pair implements Done {
   /** Lays the room so that one of the two is where he is in the world. */
   private lay(who: Side, at: { x: number; z: number }, heading: number, q: Spots): void { const px = who === 'a' ? q.ax : q.bx, pz = who === 'a' ? q.az : q.bz; this.turn = Math.PI - heading * RAD - (who === 'a' ? q.ay : q.by); const c = Math.cos(this.turn), s = Math.sin(this.turn); this.x = at.x - (px * c + pz * s); this.z = at.z - (-px * s + pz * c); }
   private headingOf(y: number): number { return 180 - (this.turn + y) / RAD; }
+  /** They stand on a deck, and it has moved: the room of their recording goes along. `turn`: degrees clockwise. @internal */
+  carried(m: Matrix4, turn: number): void { const y = this.a.position.y; tmp.set(this.x, y, this.z).applyMatrix4(m); this.x = tmp.x; this.z = tmp.z; this.turn -= turn * RAD; this.ha += turn; this.hb += turn; this.at.applyMatrix4(m); this.at2?.applyMatrix4(m); const h = this.home; if (h) { tmp.set(h.x, y, h.z).applyMatrix4(m); h.x = tmp.x; h.z = tmp.z; } for (const p of this.trail) p.applyMatrix4(m); const w = this.bier; if (w) { tmp.set(w.x, y, w.z).applyMatrix4(m); w.x = tmp.x; w.z = tmp.z; w.yaw -= turn * RAD; for (const p of w.way) p.applyMatrix4(m); }
+    const q = this.apart_; if (q.length) { for (const i of [0, 2]) { tmp.set(q[i]!, y, q[i + 1]!).applyMatrix4(m); q[i] = tmp.x; q[i + 1] = tmp.z; } const c = Math.cos(turn * RAD), s = Math.sin(turn * RAD), [, , , , dx, dz] = q as [number, number, number, number, number, number]; q[4] = dx * c - dz * s; q[5] = dx * s + dz * c; }
+  }
   /**
    * Where the one who comes has to stand, and which way both have to face. Whoever sits stays as he sits; else they meet along the line on which they stand already, or along another one with room for it.
    */

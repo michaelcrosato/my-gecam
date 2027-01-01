@@ -210,7 +210,7 @@ export class Recorder {
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
     this.lastExposure = set.exposure; const open = Math.min(1, set.shutter * shot.rate); // for this share of the time since its last picture light came in: what moves is smeared over as much of its way
     const fresh = this.fresh; this.fresh = false; if (fresh) this.skip = true;
-    const [rw, rh] = this.size, { aspect, samples, lines } = this.shape, S0 = [rw, rh], S1 = [samples, lines], tan = Math.tan(set.fov / 2), { y: high } = slopes(aspect, set.fov);
+    const [rw, rh] = this.size, { aspect, samples, lines } = this.shape, S0 = [rw, rh], S1 = [samples, lines], tan = Math.tan(set.fov / 2), { y: high } = slopes(this.shape, set.fov);
     // How many times finer than in the picture that fills a television a pixel is on the sensor, down the picture; and whether there are enough of them for many samples to be seen.
     const finer = (tan * 0.75 * rh) / (high * this.tv[1]), fine = rw * rh > 3e5;
     // Circle of confusion radius in rendered pixels: A*f*(1/focus - 1/z), A = f/N.

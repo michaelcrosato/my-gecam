@@ -1,4 +1,4 @@
-import { Vector3 } from 'three/webgpu';
+import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Place, Route } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
 
@@ -169,7 +169,7 @@ export class RoadLine implements Route {
 
   /** Where along the road a place is, and how many metres to the right of its middle. With a height it tells two levels of a road apart. `rough`: a hundred metres off and more any stretch about as near will do; land is laid by that, and has to stay as it is. */
   nearest(place: Place | { x: number; y?: number; z: number }, rough = false): { distance: number; side: number } {
-    const p = Array.isArray(place) ? { x: place[0], y: place.length === 3 ? place[1] : undefined, z: place.length === 2 || place.length === 3 ? place[place.length - 1] : NaN } : place, X = p?.x, Z = p?.z, Y = p?.y; if (!Number.isFinite(X + Z + (Y ?? 0))) fail('route.nearest', `${told(place)} is no place`, 'give it a position, [x, z] or [x, height, z]: route.nearest(car.position).distance is how far along the road the car is.');
+    const p = Array.isArray(place) ? { x: place[0], y: place.length === 3 ? place[1] : undefined, z: place.length === 2 || place.length === 3 ? place[place.length - 1] : NaN } : (place as Object3D | null)?.isObject3D ? (place as Object3D).getWorldPosition(new Vector3()) : (place as { x: number; y?: number; z: number }), X = p?.x, Z = p?.z, Y = p?.y; if (!Number.isFinite(X + Z + (Y ?? 0))) fail('route.nearest', `${told(place)} is no place`, 'give it a position, [x, z] or [x, height, z]: route.nearest(car.position).distance is how far along the road the car is.');
     const cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), { px, py, pz } = this;
     let best = -1, d2 = Infinity;
     // Where a road crosses itself on another level, height decides.

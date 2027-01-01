@@ -33,5 +33,5 @@ export class Reel {
   /** On to the next one, round and round. */
   next(): Take { this.at = (this.at + 1) % this.takes.length; return this.takes[this.at]!; }
   /** Where the run that is about to be built begins. */
-  scene(): Scene { this.now = this.want ?? this.takes[Math.max(0, this.at)]!; this.want = null; return sceneOf(this.now); }
+  scene(): Scene { if (!this.want && this.at < 0) this.at = 0; /* the first one stands there from the start, and the next is another */ this.now = this.want ?? this.takes[Math.max(0, this.at)]!; this.want = null; return sceneOf(this.now); }
 }

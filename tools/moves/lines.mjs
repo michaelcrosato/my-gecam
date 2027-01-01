@@ -7,7 +7,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath }
 import { MOVES } from '../../engine/src/people/moves/index.ts'; import { HOME } from './home.ts'; import { codeOf, namesIn } from './stage.ts';
 const FILE = path.join(import.meta.dirname, '../../games/backlot/lines.ts');
 /** What a line may be about; anything else it names is JavaScript's own. */
-export const NAMES = ['joe', 'june', 'walt', 'ruiz', 'kowal', 'dale', 'creature', 'chair', 'chair2', 'stretcher', 'stool', 'sofa', 'bench', 'bed', 'table', 'counter', 'rail', 'wall', 'window', 'stairs', 'door', 'car', 'box', 'house', 'g', ...Object.keys(HOME).filter((n) => !['window', 'bed'].includes(n))];
+export const NAMES = ['joe', 'june', 'walt', 'ruiz', 'kowal', 'dale', 'creature', 'chair', 'chair2', 'stretcher', 'stool', 'sofa', 'bench', 'bed', 'table', 'counter', 'rail', 'wall', 'window', 'stairs', 'door', 'car', 'box', 'house', 'deck', 'g', ...Object.keys(HOME).filter((n) => !['window', 'bed'].includes(n))];
 /** A line of the bare stage as it is run on a spot. */
 export function onSpot(code, m = {}) {
   const N = '(-?[\\d.]+)', re = (a) => new RegExp(a, 'g'), moved = !!(m.shoves || m.takes || m.lays || m.works || m.over); // what is pushed, lifted, worked on has to be a thing: a mark for one will not do

@@ -13,19 +13,21 @@ export function everyone<T extends object>(o: Round<T>): T {
   const each = <R>(fn: (p: any, s: Seat) => R): R[] => o.seats().map((s) => o.as(s, () => fn(o.part(s), s))), first = (): any => o.part(o.seats()[0]!);
   /** A thing of which each has one, and what one changes on it is changed on all: `g.cam.lampObject.flicker = 1`. */
   const things: Record<string, () => object> = { lampObject: () => { const all = each((p) => p.lampObject as object); return new Proxy(all[0]!, { get: (t, k) => { const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; }, set: (_, k, v) => all.every((t) => Reflect.set(t, k, v)) }); } };
+  /** A question, or a list to choose from, on every screen. */
+  const asked = (how: 'ask' | 'list', a: any[]): Asked => {
+    const all = new Map(each((p, s) => [s, p[how](...a) as Asked] as const)); let first: Asked | undefined;
+    /** The first who has answered. Whoever looks takes the question away from the others. Somebody who has left meanwhile has answered nothing, unless nobody else is there. */
+    const said = (): Asked | undefined => { if (first) return first; const here = o.seats().filter((s) => all.has(s)); first = (here.length ? here : [...all.keys()]).map((s) => all.get(s)!).find((q) => q.done); if (first) each((p, s) => { if (all.get(s)?.done === false) p.answer(first!.value ?? ''); }); return first; };
+    o.until?.(() => !!said()); // and if the game never looks, the question must not stay on the screens of the others
+    return { get done(): boolean { return !!said(); }, get value() { return said()?.value ?? null; } };
+  };
   /** Calls of their own kind: a cut changes the world once and every picture; the others look for the best answer, or wait for one. */
   const own: Record<string, (...a: any[]) => unknown> = {
     cut: (change: () => void) => o.seats().reduceRight<() => void>((go, s) => () => o.as(s, () => (o.part(s) as any).cut(go)), () => o.as(null, change))(),
     inFrame: (...a) => each((p) => p.inFrame(...a)).find((f) => f !== null) ?? null, maySee: (...a) => each((p) => p.maySee(...a)).some(Boolean),
     shot: (...a) => each((p) => p.shot(...a)).reduce((x, y) => (y.score > x.score ? y : x)),
     answer: (...a) => each((p) => p.answer(...a)).some(Boolean),
-    ask: (...a) => {
-      const all = new Map(each((p, s) => [s, p.ask(...a) as Asked] as const)); let first: Asked | undefined;
-      /** The first who has answered. Whoever looks takes the question away from the others. Somebody who has left meanwhile has answered nothing, unless nobody else is there. */
-      const said = (): Asked | undefined => { if (first) return first; const here = o.seats().filter((s) => all.has(s)); first = (here.length ? here : [...all.keys()]).map((s) => all.get(s)!).find((q) => q.done); if (first) each((p, s) => { if (all.get(s)?.done === false) p.answer(first!.value ?? ''); }); return first; };
-      o.until?.(() => !!said()); // and if the game never looks, the question must not stay on the screens of the others
-      return { get done(): boolean { return !!said(); }, get value() { return said()?.value ?? null; } };
-    },
+    ask: (...a) => asked('ask', a), list: (...a) => asked('list', a),
     /** Each has a second picture of his own, and what is done with the one that comes back is done with all. */
     inset: (...a) => {
       const all = each((p) => p.inset(...a) as Record<PropertyKey, any>); return new Proxy(all[0]!, { set: (_, k, v) => all.every((x) => Reflect.set(x, k, v)), get: (t, k) => (typeof t[k] !== 'function' ? t[k] : k === 'cut' ? (change: () => void) => all.reduceRight<() => void>((go, x) => () => x.cut(go), change)() : (...b: unknown[]) => all.map((x) => x[k](...b))[0]) });

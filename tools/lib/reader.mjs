@@ -2,7 +2,7 @@
 // leads them in circles. So they work in a process of their own with a limit on its memory and its time: a source may end that one, but never the command that only wanted to open a game.
 // A thread would not do: when its memory runs out in the wrong moment, it takes the whole process with it (tried: 2 times in 9).
 import { fork } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import v8 from 'node:v8';
-import { ROOT, sources } from './library.mjs';
+import { madeOf, ROOT, TAKES } from './library.mjs';
 
 /** Megabytes and seconds. A game takes some tenths of a second and a tenth of the memory, the worst source there is so far three seconds; on a machine with much to do everything takes longer. */
 const LIMIT = { memory: 900, time: 60 };
@@ -17,14 +17,12 @@ const KEPT = path.join(ROOT, '.cache/readers'), MANY = 60; let own = null;
 const hash = (files, first = '') => { const h = createHash('sha1').update(first); for (const f of files) h.update(`\0${f}\0`).update(fs.readFileSync(f)); return h.digest('hex'); };
 /** What the readers themselves are made of: with another one every answer is a new one. */
 const readers = () => (own ??= hash([...['lines', 'speakers', 'reader-child', 'library', 'bundle'].map((n) => path.join(import.meta.dirname, n + '.mjs')), ...fs.readdirSync(path.join(ROOT, 'engine/src'), { recursive: true }).filter((f) => /\.ts$/.test(f)).map((f) => path.join(ROOT, 'engine/src', f)).sort()], process.version));
-/** What a source takes in by its place: `from './it.ts'`, `import '../all.ts'`, `import('./later.ts')`. */
-const TAKES = /\b(?:from|import|require)\s*\(?\s*(["'`])(\.{0,2}\/[^"'`\n]+)\1/g;
-/** Is all that these sources take in among them, or a part of the engine, which `readers` looks at? Else the answer hangs on something that nobody here looks at: a file outside of the game's folder, a table of texts. */
+/** Is all that these sources take in among them, or a part of the engine, which `readers` looks at? Else the answer hangs on something that nobody here looks at: one of these tools, a file that is not there. */
 const ENGINE = path.join(ROOT, 'engine/src') + path.sep, whole = (all) => { const known = new Set(all); return all.every((f) => [...fs.readFileSync(f, 'utf8').matchAll(TAKES)].every(([, , p]) => { const to = path.resolve(path.dirname(f), p); return (to.startsWith(ENGINE) && /\.ts$/.test(to)) || ['', '.ts', '.js', '/index.ts', '/index.js'].some((e) => known.has(to + e)) || known.has(to.replace(/\.js$/, '.ts')); })); };
 /** The file in which the answer to this question stands, by all that it depends on: the readers, the question, and every source of the game it is about. Null for a source that is no file, and where one takes in what is none of them. */
 function placeOf(what, args) {
   try {
-    const at = what === 'words' ? args[0] : args[0].find((f) => /(^|[\\/])game\.(ts|js|mjs)$/.test(f)); if (typeof at !== 'string') return null; const dir = what === 'words' && fs.statSync(at).isDirectory() ? path.resolve(at) : path.dirname(path.resolve(at)), all = sources(dir); if (!all.length || !whole(all)) return null;
+    const at = what === 'words' ? args[0] : args[0].find((f) => /(^|[\\/])game\.(ts|js|mjs)$/.test(f)); if (typeof at !== 'string') return null; const dir = what === 'words' && fs.statSync(at).isDirectory() ? path.resolve(at) : path.dirname(path.resolve(at)), all = madeOf(dir); if (!all.length || !whole(all)) return null;
     return path.join(KEPT, `${what}-${hash(all, `${readers()}\0${JSON.stringify(args)}`)}.bin`);
   } catch { return null; }
 }

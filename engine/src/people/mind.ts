@@ -1,10 +1,11 @@
-import { Vector3 } from 'three/webgpu';
+import { type Matrix4, Vector3 } from 'three/webgpu';
 import type { Game, Place, Squad, Target } from '../contract.ts';
 import { gunNamed, gunOf } from '../action/guns.ts';
 import { fail, options } from '../core/errors.ts';
 import { J } from './rig.ts';
 import type { People } from './index.ts';
 import type { Person } from './person.ts';
+import type { World } from '../world/index.ts';
 import { SMALL } from './small.ts';
 
 /** What each kind of weapon asks of the one who holds it. */
@@ -87,6 +88,8 @@ export abstract class Watcher {
   protected threatened(f: Enemy): boolean { const t = f.who as any; if (!armed(f.who)) return false; headOf(f.who, v); const h = t.heading ?? 0, a = Math.abs(wrap((Math.atan2(this.p.position.x - v.x, -(this.p.position.z - v.z)) * 180) / Math.PI - h)), d = v.distanceTo(this.p.position); return a < 5 + 40 / Math.max(1, d) && (t.aiming || t.body?.aim || d < 5); }
   abstract step(dt: number): void;
   end(): void {}
+  /** The deck he stands on has moved, and with it the places on it that he has in mind (Person.carried). @internal */
+  carried(m: Matrix4): void { const c = (this.g.world as World).carry, on = c?.under(this.p as never); for (const f of this.foes) if (f.at.x < 1e8 && c?.bears(f.who) === on) f.at.applyMatrix4(m); }
 }
 
 /** Ways to hold what is surely no gun. A thing of the game's own may be one, and is if it has a muzzle; nothing of the library or of ours is that no gun has the name of, a bag or a suitcase. */
@@ -114,6 +117,7 @@ export class Fighter extends Watcher {
   }
   protected override get wary(): boolean { return this.state !== 'calm'; }
   get done(): boolean { return this.state === 'gave up' || !this.p.alive; }
+  override carried(m: Matrix4): void { super.carried(m); this.cover?.at.applyMatrix4(m); this.cover?.out.applyMatrix4(m); this.hunch?.applyMatrix4(m); this.stand?.applyMatrix4(m); this.coming?.to.applyMatrix4(m); }
 
   heard(at: Vector3, loud: number, what: string, by?: unknown): void {
     if (this.done || this.coming) return; if (what === 'shot' && this.foes.some((f) => f.who === by)) this.stress += 0.008;
@@ -297,7 +301,7 @@ export class Afraid extends Watcher {
     if (this.state === 'calm') { this.state = 'startled'; this.since = 0; p.stop(); p.mood = 'scared'; p.body.knock(-0.16, 0, 0, -0.12, 0, 0); p.body.face.wink(); p.face(f.at); return; }
     if (this.state === 'startled') {
       if (d < 7 || this.threatened(f)) this.near += dt; else this.near = Math.max(0, this.near - dt);
-      if (this.near > 0.8 + this.courage) { this.state = 'gave up'; p.stop(); p.act(!p.child && p.rng.chance(0.7) ? 'surrender' : 'cower'); p.shout(p.rng.pick(["Please, don't!", "Don't shoot, please!", "I didn't do anything!", 'Okay, okay!']), { loud: true }); p.mood = 'calm'; this.g.log(`${p.name} gives up`); return; }
+      if (this.near > 0.8 + this.courage) { this.state = 'gave up'; p.stop(); const beast = /creature/.test((f.who as { id?: string }).id ?? ''), hands = !p.child && p.rng.chance(0.7), words = p.rng.pick(["Please, don't!", "Don't shoot, please!", "I didn't do anything!", 'Okay, okay!']); p.act(hands && !beast ? 'surrender' : 'cower'); p.shout(beast ? "Please, don't!" : words, { loud: true }); if (!beast) p.mood = 'calm'; /* before a monster nobody puts his hands up */ this.g.log(`${p.name} gives up`); return; }
       if (this.since > 0.9 && d > 7 && p.busy !== 'walk') p.flee(f.who, { until: 28 });
       else if (d < 5 && this.since < 3) { p.strafing = f.at; const l = Math.max(0.5, d), back = 0.8; from.set(p.position.x, p.position.y + 0.8, p.position.z); v.set((p.position.x - f.at.x) / l, 0, (p.position.z - f.at.z) / l); if (v.lengthSq() > 0.01 && !this.g.world.ray(from, v, 0.7, { people: false })) { p.velocity.x += (v.x * back - p.velocity.x) * Math.min(1, dt * 5); p.velocity.z += (v.z * back - p.velocity.z) * Math.min(1, dt * 5); } }
     }

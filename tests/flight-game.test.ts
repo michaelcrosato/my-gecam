@@ -1,7 +1,7 @@
 // Aircraft as a game meets them: parked, taken over, walked into, sent off from any strip. Each test was once a fault somebody found in a game.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { DoubleSide, Group, type InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, MeshStandardMaterial, type NodeMaterial, type Object3D, Quaternion, Ray, Raycaster, Vector3 } from 'three/webgpu';
+import { BoxGeometry, DoubleSide, Group, type InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type NodeMaterial, type Object3D, Quaternion, Ray, Raycaster, Vector3 } from 'three/webgpu';
 import { FarFires } from '../engine/src/action/farfire.ts';
 import { wayOut } from '../engine/src/vehicles/flight-pilot.ts';
 import { Cam } from '../engine/src/camera/index.ts';
@@ -25,6 +25,17 @@ describe('getting in', () => {
     fly(g, a); g.tick(360); assert.ok(!a.parked && a.engine.on, 'the engine stays off'); assert.ok(a.flight.engines[0].rpm > a.flight.engines[0].spec.idle * 0.8, `turns at ${a.flight.engines[0].rpm.toFixed(0)}`); assert.ok(a.pilot, 'nobody in the seat');
   });
   test('an engine a game has switched off stays off when the player gets in', () => { const g = airfield(); floor(g); const a = add(g, 'bush_plane', { at: [0, 0] }); a.engine.on = false; fly(g, a); g.tick(120); assert.ok(!a.engine.on); });
+  test('over the sea the height is that over the water, and whoever comes down on it has come down: nobody flies on underneath', () => {
+    for (const id of ['bush_plane', 'helicopter'] as const) {
+      const g = airfield(); g.world.add(new Mesh(new BoxGeometry(9000, 2, 9000).translate(0, -41, 0), new MeshStandardMaterial()), { surface: 'sand' }); (g as any).seas = new Set([{ covers: () => true, height: (x: number) => 0.4 * Math.sin(x * 0.1), wet: (p: Vector3) => p.y < 0.4 * Math.sin(p.x * 0.1) }]); const a = add(g, id, { at: [0, 30, 0], facing: 0, speed: id === 'helicopter' ? 4 : 32 }); fly(g, a); g.tick(6); assert.ok(Math.abs(a.flight.now.height - 30) < 4, `${id}: ${a.flight.now.height.toFixed(0)} m, and the bed is 40 m deeper`);
+      let least = 99; for (let i = 0; i < 60 * 60; i++) { const q = (g as any).input; if (q?.bot) { q.bot.set('throttle', -1); q.bot.vector('stick', 0, -0.25); } g.tick(1); least = Math.min(least, a.position.y); } assert.ok(least > -3, `${id}: it was at ${least.toFixed(1)}`); if (least < 2) assert.ok(a.wrecked, `${id}: it rolls about on the water`);
+    }
+  });
+  test('off the end of a low runway into the sea it is wrecked within a few lengths, and nobody is set down where there is only water, nor flies under it', () => {
+    const sea = (g: any, deep: number): void => { g.world.add(new Mesh(new BoxGeometry(9000, 2, 9000).translate(0, -deep - 1, 0), new MeshStandardMaterial()), { surface: 'sand' }); g.seas = new Set([{ covers: () => true, height: () => 0, wet: (p: Vector3) => p.y < 0 }]); };
+    for (const id of ['bush_plane', 'twin_prop'] as const) for (const high of [0.1, 0.6]) { const g = airfield(); sea(g, 40); g.world.add(new Mesh(new BoxGeometry(30, 1, 40).translate(0, high - 0.5, 0), new MeshStandardMaterial()), { surface: 'concrete' }); const a = add(g, id, { at: [0, high, 12], facing: 0 }); fly(g, a); let z = 0; for (let i = 0; i < 60 * 12 && !a.wrecked; i++) { a.controls.throttle = 0.8; g.tick(1); z = a.position.z; } assert.ok(a.wrecked && z < -18 && z > -45, `${id}, ${high} m: ${a.wrecked ? 'wrecked' : 'rolls'} at ${z.toFixed(0)}`); }
+    for (const deep of [40, 400]) for (const id of ['bush_plane', 'helicopter'] as const) { const g = airfield(); sea(g, deep); for (const at of [[0, 0], [0, 60, 0]] as any[]) assert.throws(() => add(g, id, { at }), /nothing but water/); assert.throws(() => add(g, id, { at: [0, -12, 0], speed: 30 }), /the water there stands at 0 m/); const a = add(g, id, { at: [0, 0], speed: 30 }); assert.ok(a.position.y > 100, `${id} over ${deep} m starts at ${a.position.y.toFixed(0)}`); }
+  });
   test('a parked aircraft that is sent somewhere takes off', () => { const g = airfield(); floor(g); const a = add(g, 'trainer', { at: [0, 0], parked: true }); a.flyTo([0, -5000], { height: 300 }); g.tick(60 * 60); assert.ok(a.height > 60, `${a.height.toFixed(0)} m up after a minute`); });
 });
 

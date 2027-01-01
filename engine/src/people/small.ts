@@ -25,6 +25,8 @@ export const SMALL: Record<string, () => Object3D> = {
   bag() { const g = new Group(), m = paint('#a59c88', 0.5); m.side = DoubleSide; put(g, new Mesh(carrier(), m)); g.userData.hold = 'carry'; return g; },
   newspaper() { const g = new Group(); const m = put(g, new Mesh(new CylinderGeometry(0.019, 0.021, 0.3, 10), paint('#bdb8a8', 0.95)), 0, 0.012, 0.045); m.rotation.x = Math.PI / 2; m.scale.x = 1.5; return g; },
   spanner() { const g = new Group(), m = paint('#8d9094', 0.35, 0.9); put(g, new Mesh(new BoxGeometry(0.018, 0.007, 0.17), m), 0, 0.012, 0.045); for (const z of [-0.045, 0.135]) put(g, new Mesh(new CylinderGeometry(0.019, 0.019, 0.009, 10), m), 0, 0.012, z); return g; },
+  /** A bent wire, for a lock whose key is somewhere else. */
+  lock_pick() { const g = new Group(), m = paint('#9a9da2', 0.35, 0.9); put(g, new Mesh(new BoxGeometry(0.005, 0.002, 0.13), m), 0, 0.006, 0.05); put(g, new Mesh(new BoxGeometry(0.003, 0.008, 0.002), m), 0, 0.009, 0.114); return g; },
   /** In bad light it could be anything. */
   remote() { const g = new Group(), m = paint('#141416', 0.5); put(g, new Mesh(new BoxGeometry(0.044, 0.02, 0.185), m), 0, 0.012, 0.05); for (let i = 0; i < 4; i++) put(g, new Mesh(new BoxGeometry(0.026, 0.004, 0.008), paint('#77736a')), 0, 0.023, 0.005 + i * 0.022); return g; },
   /** One ring of a pair of handcuffs round the wrist of a hand (the hand reaches along X), with the links to the other one. */

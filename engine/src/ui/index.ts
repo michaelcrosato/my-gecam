@@ -18,12 +18,13 @@ import { dryPen, type Ink, type Paint, romText, romWide, WHITE } from './letteri
 import { paintBug, paintReading, READING_PITCH } from './network.ts';
 import { KINDS, type PaperKind, sharedOut, sheetsOf } from './paper.ts';
 import { Reader, readingTime } from './reader.ts';
-import { AIR, faceOf, headsOf, keyOf, meets, type Rect, Room } from './room.ts';
+import { AIR, faceOf, facesBelow, headsOf, keyOf, meets, type Rect, Room } from './room.ts';
 import { Sheet, type Whole } from './sheet.ts';
 import { type Insets, Space } from './space.ts';
 import { setIn } from '../input/sets.ts';
 import { type Corner, counter, foldRows, paintStamp, STAMP, stampRows } from './stamps.ts';
 import { lookOf } from './style.ts';
+import { readBy } from './pen.ts';
 import type { Writer } from './told.ts';
 
 export type { Board, BoardLook, BoardRow, Flag } from './board.ts';
@@ -107,8 +108,10 @@ export class Ui implements UiPart {
   private boardNow: Board | null = null;
   private boardKey = '';
   private own: ((c: Ink, time: number, picture: Whole) => void) | null = null;
-  /** It wants the whole picture and not only 640 x 480 of it. */
-  private whole = false;
+  /** It wants the whole picture and not only 640 x 480 of it; and none of the tape's softness. */
+  private whole = false; private sharp = false;
+  /** It draws, and the buttons it names are those of whoever looks at this picture. */
+  private readonly drawn = (c: Ink, time: number, picture: Whole): void => { const was = readBy(this.hud.readers); try { this.own!(c, time, picture); } finally { readBy(was); } };
   /** Seconds between two of the game's own drawings, and when the next is due. */
   private every = 0;
   private due = 0;
@@ -144,7 +147,7 @@ export class Ui implements UiPart {
   private measure(): boolean {
     const { hud, view } = this, { titles } = view.recorder, off = hud.insets(view.shape.lines); if (this.sheet?.target === titles && !hud.fits(view.shape.aspect)) return false; // the window has changed and the picture is still to follow: until then it is stretched over it with all that is written on it. One that has followed while the window changed once more has a sheet of its own already
     if (this.sheet?.target === titles && this.off && (['top', 'right', 'bottom', 'left'] as const).every((k) => Math.abs(this.off![k] - off[k]) < 1)) return false;
-    const on = (this.on = hud.on = new Space(view.shape, off)); this.off = off; this.sheet = new Sheet(this.g.engine.device, titles, on);
+    const on = (this.on = hud.on = new Space(view.shape, off)); this.off = off; this.sheet?.blank(); /* what lies on the glass is that one's, and nobody else would ever take it away */ this.sheet = new Sheet(this.g.engine.device, titles, on);
     this.stand();
     if (this.title) this.title.at = null; if (this.shout) this.shout.at = null; this.given.clear(); this.crowd = ''; this.looked = -1; this.due = this.t; this.second = null; this.spread = this.said = this.widest(); this.stood.version = -1; this.level = Infinity; this.turned = this.stale = this.comes = true; return true;
   }
@@ -205,14 +208,14 @@ export class Ui implements UiPart {
     ids = all.filter((k) => some(choices[k])); if (!ids.length) return { done: true, value: null }; if (ids.length < all.length) choices = Object.fromEntries(ids.map((k) => [k, choices[k]]));
     if (this.g.auto) { // nobody is there to answer on the title screen: the autopilot does, or it answers itself after reading
       if (this.robot) fail('ui.ask', `"${question}" came while another question is still open`, 'wait for the first one: const pick = g.ui.ask(...); yield pick; then ask the next.');
-      const state = { done: false, value: null as string | null };
+      const state = { done: false, value: null as string | null }; show('ask', question); for (const k of ids) show('answer', choices[k]!); // nobody draws it here, and whoever watches the words knows that it was asked
       this.robot = { left: 1.4 + question.length * 0.04, pick: ids[0] };
       this.settle = (id) => { state.value = id; state.done = true; this.robot = null; };
       this.choices = ids;
       return (this.lastAsked = state);
     }
     this.choices = ids;
-    return (this.lastAsked = this.rest(this.hud.ask(question, choices, v.seconds)));
+    return (this.lastAsked = this.rest(this.hud.ask(question, choices, v.seconds, facesBelow(headsOf(this.bodies()), this.on.W, this.on.H))));
   }
   /** A long list to choose from: places to go to, everything there is. On a page of its own, for every device; whoever has a keyboard may type (`search` gives back what fits, best first). Null: put away without choosing. */
   list(title: string, rows: readonly ListRow[], o: { at?: string; search?: (words: string) => readonly string[]; hint?: string } = {}): Done & { readonly value: string | null } {
@@ -220,7 +223,7 @@ export class Ui implements UiPart {
     if (typeof title !== 'string') fail('ui.list', `the heading is ${JSON.stringify(title)}`, "g.ui.list('Where to?', [{ id: 'bar', label: 'The bar' }]).");
     if (!Array.isArray(rows) || !rows.length) fail('ui.list', 'there is nothing to choose from', "give it rows: [{ id: 'bar', label: 'The bar', note: 'open', group: 'Indoors' }]."); const ids = rows.map((r) => r?.id), twice = ids.find((id, i) => ids.indexOf(id) !== i); for (const r of rows) if (typeof r?.id !== 'string' || typeof r.label !== 'string' || !r.id || !r.label) fail('ui.list', `a row is ${JSON.stringify(r)}`, "every row needs both: { id: 'bar', label: 'The bar' }."); if (twice) fail('ui.list', `two rows are called "${twice}"`, 'give each its own id.');
     if (this.reader.open) fail('ui.list', `"${title}" came while a sheet is still being read`, 'wait for it first: yield g.ui.note(...); then show the list.'); this.choices = ids;
-    if (this.g.auto) { if (this.robot) fail('ui.list', `"${title}" came while a question is still open`, 'wait for its answer first.'); const state = { done: false, value: null as string | null }; this.robot = { left: 2, pick: v.at ?? ids[0]! }; this.settle = (id) => { state.value = id; state.done = true; this.robot = null; }; return (this.lastAsked = state); }
+    if (this.g.auto) { if (this.robot) fail('ui.list', `"${title}" came while a question is still open`, 'wait for its answer first.'); const state = { done: false, value: null as string | null }; this.robot = { left: 2, pick: v.at !== undefined && ids.includes(v.at) ? v.at : ids[0]! }; this.settle = (id) => { state.value = id; state.done = true; this.robot = null; }; return (this.lastAsked = state); }
     return (this.lastAsked = this.rest(this.hud.list(title, rows, v)));
   }
   /** The last question: in a shared world its answer has to get to whoever decides. */
@@ -242,6 +245,7 @@ export class Ui implements UiPart {
     if (typeof text !== 'string') fail('ui.note', `the text is ${JSON.stringify(text)}`, "write what stands on the sheet: g.ui.note('It sees the lamp. Turn it off.', { by: 'Nell' }).");
     if (![text, v.title, v.by].some(some) && !v.draw) return { done: true };
     if (this.hud.asking || this.robot) fail('ui.note', 'a question is still open', 'wait for the answer first: const pick = g.ui.ask(...); yield pick; then show the sheet.');
+    const { draw } = v; if (draw) v.draw = (c, w, h) => { const was = readBy(this.hud.readers); try { draw(c, w, h); } finally { readBy(was); } };
     const written = (text: string, title: string, by: string) => sheetsOf(text, { kind: v.kind, title, by, hand: v.hand ?? KINDS[v.kind].hands, draw: v.draw ?? null }), title = v.title.trim(), by = v.by.trim(), said = [show('note', text), show('note_title', title), show('who', by)] as const; let pages = written(text, title, by);
     if (said[0] !== text || said[1] !== title || said[2] !== by) { const more = written(...said), times = sharedOut(pages.map((p) => readingTime(p, this.g.demo)), more.length); pages = more.map((p, i) => ({ ...p, time: times[i] })); } // other words, and a robot is through with them in the same time
     if (pages.length > 6) this.g.log(`ui.note takes ${pages.length} sheets; more than three are rarely read to the end`);
@@ -315,9 +319,9 @@ export class Ui implements UiPart {
     this.boardLook = lookFor(v.look ?? (this.look.style === 'network' ? 'network' : 'race'));
     this.board = read; this.boardNow = null; this.boardKey = ''; this.poll = 0; this.stale = true;
   }
-  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number, picture: Whole) => void) | null, o: { every?: number; whole?: boolean } = {}): void {
+  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number, picture: Whole) => void) | null, o: { every?: number; whole?: boolean; sharp?: boolean } = {}): void {
     if (fn !== null && typeof fn !== 'function') fail('ui.draw', `got ${typeof fn}`, 'pass a function: g.ui.draw((c, time) => { ... }), or null to stop.');
-    const v = options('ui.draw', o, { every: ['positive', 0], whole: ['boolean', false] }); this.every = v.every; if (fn) this.whole = v.whole;
+    const v = options('ui.draw', o, { every: ['positive', 0], whole: ['boolean', false], sharp: ['boolean', false] }); this.every = v.every; if (fn) { this.sharp = v.sharp; this.whole = v.whole || v.sharp; }
     if (fn !== this.own) this.sheet.anew(); this.own = fn; this.due = this.t; this.stale = true;
   }
 
@@ -360,15 +364,15 @@ export class Ui implements UiPart {
     if (this.reader.open && (this.sign || g.over)) this.reader.away();
     this.reader.frame();
     const { reader } = this, paper = reader.up && !this.sign && !this.hud.bare;
-    if (paper !== this.held) { this.held = paper; this.stale = true; }
+    if (paper !== this.held) { this.held = paper; this.stale = true; if (paper) this.cues.yields(); }
     if (this.inset() || this.hud.filled()) this.stale = true;
     if (this.hud.changed()) { this.stale = true; this.comes ||= this.hud.came; this.hud.came = false; this.measure(); this.spread = this.widest(); this.stand(); if (this.turned) { this.turned = false; this.said = this.spread; this.cues.large = this.spread.large; this.cues.refold(this.spread.columns); } }
-    const { sheet } = this, own = this.sign || this.hud.bare ? null : this.own; // a game's own writing steps back under a title as well
+    const { sheet } = this, own = this.sign || this.hud.bare || paper ? null : this.own; // a game's own writing steps back under a title as well, and under a letter that somebody reads
     if (own) {
       const drawn = !this.every || this.comes || this.t + 1e-6 >= this.due; // something new comes: what the game draws beside it may be new as well
-      if (drawn) { if (this.t + 1e-6 >= this.due) this.due = Math.max(this.t, this.due) + this.every; this.asked.clear(); sheet.own(own, g.time, this.whole); }
+      if (drawn) { if (this.t + 1e-6 >= this.due) this.due = Math.max(this.t, this.due) + this.every; this.asked.clear(); sheet.own(this.drawn, g.time, this.whole, this.sharp ? this.hud.glass : null); }
       if (this.comes || this.t - this.looked > LOOK) { this.looked = this.t; sheet.look(this.asked.size > 0); const key = keyOf(sheet.steady); if (key !== this.drawnAt) { this.drawnAt = key; this.stale = true; this.stand(); } }
-    } else if (this.looked >= 0) { this.looked = -1; this.drawnAt = ''; sheet.blank(); this.stale = true; }
+    } else if (this.looked >= 0) { this.looked = -1; this.drawnAt = ''; this.due = this.t; /* after the letter at once, however rarely it is drawn */ sheet.blank(); this.stale = true; }
     if (this.stale) {
       sheet.draw((c) => this.write(c, spec)); if (this.tight) { this.cues.refold(this.tight); this.seenCues = this.cues.version; this.crowd = ''; sheet.draw((c) => this.write(c, spec)); } // broken for a wider place than there is now
       const { spoke, stood, cues: { version } } = this; if (!spoke) stood.version = -1; else if (version !== stood.version || spoke.line !== stood.line || spoke.spread.from !== stood.spread.from) this.stood = { ...spoke, version, since: this.t }; this.overlaps();
@@ -459,8 +463,9 @@ export class Ui implements UiPart {
     if (!this.layout.taken.length && !this.sign) { const spec = (this.g.cam as any).stampSpec; this.clock(spec); this.paint((this.dry ??= dryPen(this.sheet.pen)), spec, ALL); } // before the first picture
     const key = `${near} ${width} ${height}`, still = new Room(), had = this.given.get(key), top = near[0] === 't', edge = [on.left, on.right - width]; if (near[1] === 'r') edge.reverse();
     still.taken.push(...this.layout.taken.filter((r) => Ui.STILL.has(r.what!)).map((r) => ({ ...r, soft: r.what === 'thumb' })), ...[...this.asked].filter((k) => k !== key).map((k) => this.given.get(k)!));
-    let at = had && !still.inWay(had, AIR - 1, true) ? { x: had.x0, y: had.y0 } : null;
-    for (const hard of [false, true]) if (!at && width <= on.right - on.left) { // the nearest one: along its own edge, then along the other one, or in the middle
+    // It stays where it is while nothing comes there. When a phone is turned the thumbs' controls are laid out a moment after the picture: from under those it goes, if there is a free place anywhere.
+    const was = had && !still.inWay(had, AIR - 1, true) ? { x: had.x0, y: had.y0 } : null; let at = had && !still.inWay(had, AIR - 1) ? was : null;
+    for (const hard of [false, true]) if (!at && hard && was) at = was; else if (!at && width <= on.right - on.left) { // the nearest one: along its own edge, then along the other one, or in the middle
       let least = Infinity;
       for (const [i, x] of [...edge, (on.W - width) / 2].entries()) {
         const line = top ? still.sink(x, x + width, height, on.top, on.foot, { hard }) : still.rise(x, x + width, height, on.foot, on.top, { hard }); if (line === null) continue;

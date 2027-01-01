@@ -56,6 +56,9 @@ const hands = (word: string, p: Aircraft, left: number, again = false): string =
 const SHOUTS: Record<string, string> = { ground: 'Up! Come on, up!', stall: 'Nose down. Nose down!', steep: 'Easy. Easy!', fast: 'Easy on her, easy!' };
 const TOUCH = { soft: ['There. Like a feather.', 'Didn\'t even wake the mail.'], fair: ['That\'ll do.', 'We\'re down.'], hard: ['Ooh. Sorry, girl.', 'Felt that one in my teeth.'], bent: ['That bent something.', 'Damn it. She won\'t take another like that.'] };
 
+/** What it takes to go on: from a strip (a checkpoint), or from the air (`resume`). */
+interface Kept { leg: number; fuel: number; score: number; hard: number; late: boolean; fly?: { at: [number, number, number]; heading: number; speed: number; gas: number; air: number; time: string; spoken: number; thawed: boolean; damage: number } }
+
 /** Talk in the air. A number is a pause in seconds. */
 const TALK: readonly (readonly (Line | number)[])[] = [
   [
@@ -206,7 +209,7 @@ export default game({
     tanks: ['The tanks', { full: 'Well filled', real: 'As they were', low: 'Nearly dry' }, 'real', { hint: 'How much gas she starts with.' }],
   },
   actions: {
-    heat: { type: 'button', pad: 'left', keys: 'H', label: 'Carb heat' },
+    heat: { type: 'button', pad: 'left', keys: 'H', label: 'Carb heat', phone: { icon: 'M12 21C8 21 6 18.4 6 15.4C6 11 11 9 11 3C15 5 18 9.5 18 14.5C18 18.5 16 21 12 21ZM12 21C10.5 19 10.5 17 12 15C13.5 17 13.5 19 12 21Z' } },
     drop: { type: 'button', pad: 'circle', keys: 'Space', label: 'Drop the bag' },
     interact: { type: 'button', pad: 'cross', keys: 'Enter', label: 'Next scene' },              // by this name it has no place of its own on a phone: it pops up while a scene is on
     fire: { type: 'button', pad: null, keys: null, label: 'Fire' },
@@ -229,7 +232,7 @@ export default game({
       strips: [{ kind: 'airfield', name: 'Merrill Camp' }, { kind: 'lake_shore', name: 'Loon Lake' }, { kind: 'gravel_bar', name: 'Barrier Bar' }, { kind: 'ledge', name: 'Sourdough Ledge' }, { kind: 'snowfield', name: 'Kestrel' }],
     });
     yield;
-    const stops = land.strips.slice(1), saved = g.from as { leg: number; fuel: number; score: number; hard: number; late: boolean } | null;
+    const stops = land.strips.slice(1), saved = g.from as Kept | null, fly = saved?.fly;
     const leg = Number(g.args.leg ?? saved?.leg ?? 0);
     const first = stops[0].position, from = String(g.args.start ?? '-3300_700_-2600').split('_').map(Number);
     const open: [number, number, number] = [first.x + from[0], from[1], first.z + from[2]]; g.log('ground under the start', Math.round(land.height(open[0], open[2])));
@@ -258,7 +261,7 @@ export default game({
     const s = {
       land, plane, stops, leg, scene: false, choice: null as string | null, late: saved?.late ?? false,
       score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, story: 0, landing: null as unknown,
-      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, cough: 0, cloudy: 0, tip: 0, round: 0, near: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
+      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, cough: 0, spoken: 0, thawed: false, cloudy: 0, tip: 0, round: 0, near: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
     };
 
     /** What a challenge counts. Of the longer ones: from which leg to which, how far it is from where he begins to the first strip, all of it, and what lies behind him. */
@@ -304,27 +307,29 @@ export default game({
     /** Everything that happens on one leg in the air. */
     const flight = (i: number) => {
       if (!g.challenge) g.run(function* () {                       // the talk
-        for (const part of TALK[i]) {
+        for (const [n, part] of TALK[i].entries()) {
+          if (n < s.spoken) continue;                              // whoever goes on in the middle of a leg has heard the first of it
           if (typeof part === 'number') yield part;
           yield () => quiet() || s.leg !== i || s.scene;
           if (s.leg !== i || s.scene || s.dead) return;
           if (typeof part !== 'number') yield voice(part);
+          s.spoken = n + 1;
         }
       });
-      if (i === 1) g.run(function* () {                            // the engine chokes on its own ice
+      if (i === 1 && !s.thawed) g.run(function* () {               // the engine chokes on its own ice
         yield () => s.leg !== 1 || (airborne() && s.air > g.tune.choke && plane.height > 110 && plane.approach!.left > 1700);
         if (s.leg !== 1 || s.dead) return;
         g.log('carburettor ices up');
         const thaw = plane.fail('carburettor', { seconds: 26 });
         yield 5; plane.pilot.say('Hear that? She\'s choking. Carburettor\'s icing up.', { ...headset(plane), mood: 'calm' });
         while (!plane.carbHeat || plane.carbHeat === 'auto') { if (s.dead || plane.onGround) break; g.ui.tell('Carburettor heat: press {heat}', { seconds: 5 }); yield 1; }
-        yield thaw; if (s.dead) return;
+        yield thaw; if (s.dead) return; s.thawed = true;
         g.log('carburettor thawed'); plane.carbHeat = 'auto';
         if (!plane.onGround) yield plane.pilot.say('There she goes. Good girl.', { ...headset(plane), mood: 'calm' });
       });
       if (i === 2) g.run(function* () { yield () => s.leg !== 2 || s.air > 40; if (s.leg === 2) yield g.sky.change('overcast', 45); });
       if (i === 3) g.run(function* () { yield () => s.air > 12; yield g.sky.change('snow', 60); });
-      if (i === 3) g.run(function* () {
+      if (i === 3 && stops[3].lit !== true) g.run(function* () {
         yield () => s.air > 22; const strip = stops[3]; strip.lit = true; g.log('barrels lit');
         yield () => quiet() || s.dead; if (s.dead || s.scene) return;
         s.story = g.time + 12; yield g.sound.speak('Walt, it\'s Ada. I lit the barrels. Follow the fires in.', { voice: 'old_woman', name: 'Ada', radio: 'aircraft', must: true });
@@ -437,7 +442,7 @@ export default game({
     const pouch = () => { const o = g.props.add('mail_bag', { at: [plane.position.x, plane.position.z], solid: false }); o.scale.multiplyScalar(0.52); return o; };
 
     const hint = () => { g.after(3, () => { if (plane.onGround && plane.speed < 15) g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); }); };
-    const begin = () => { s.air = 0; s.still = 0; s.said = null; s.told = {}; goal(); flight(s.leg); hint(); };
+    const begin = () => { s.air = 0; s.spoken = 0; s.still = 0; s.said = null; s.told = {}; goal(); flight(s.leg); hint(); };
 
     const finish = (won: boolean, title = '', why = '') => {
       const minutes = Math.round(plane.fuel * 290 / plane.thirst * 0.85);
@@ -489,9 +494,13 @@ export default game({
     m.start = new THREE.Vector3(...open).distanceTo(stops[0].position); m.total = 0; stops.forEach((_, i) => { m.total += apart(i); if (i < leg) m.done += apart(i); }); // the whole route, for whoever looks at the others
     const moment = g.challenge && !LONGER.has(g.challenge), window = !!g.args.stop;                                      // --set leg=1,stop=1: straight to the window at that strip
     if (moment) { day(leg); plane.homing = stops[leg]; m.busy = true; s.air = 9; }                                        // its own `set` does the rest
-    else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } if (leg === 3 && !window && !g.challenge) away(); }); if (!window) flight(leg); if (!leg) plane.homing = stops[0]; }
+    else if (fly) { // he had left in the air: there she is again, as she was
+      g.cam.cut(() => { day(leg); g.sky.time = fly.time; plane.homing = stops[leg]; plane.place(fly.at, fly.heading, fly.speed); plane.controls.throttle = fly.gas; plane.engine.on = true; (plane as any).flight.damage = fly.damage; if (leg === 3) stops[3].lit = fly.air > 22; });
+      s.air = fly.air; s.spoken = fly.spoken; s.thawed = fly.thawed; flight(leg);
+    } else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } if (leg === 3 && !window && !g.challenge) away(); }); if (!window) flight(leg); if (!leg) plane.homing = stops[0]; }
     if (window) { if (leg === 3) { stops[3].lit = true; g.sky.change('snow', 0); } plane.lineUp(stops[leg]); stop(leg); }
     else if (moment) { /* nothing else */ }
+    else if (fly) { goal(); g.ui.tell('Follow the orange needle: {stick.left} {stick.right}', { seconds: 7 }); }
     else if (!leg) g.run(function* () {
       g.sound.music('music_nature_film', { over: true, gain: 0.7 });
       g.ui.caption('Walt Brannick', 'Mail pilot, Merrill Camp');
@@ -501,6 +510,12 @@ export default game({
     });
     else { s.air = 0; goal(); hint(); }
     return { s, m, stop, onward, route, behind, feel, lose, again };
+  },
+
+  /** Whoever puts the page away in the air finds her there again. Near the ground, in trouble and at a window it is not the moment: then the one before stands. */
+  resume(g, { s }): Kept | null {
+    const p = s.plane, q = p.position; if (s.dead || s.scene || p.wrecked || p.onGround || p.height < 80 || p.warning || !p.engine.on || p.faults.length || (p.approach?.left ?? 9999) < 900) return null;
+    return { leg: s.leg, fuel: p.fuel, score: s.score, hard: s.hard, late: s.late, fly: { at: [Math.round(q.x), Math.round(q.y), Math.round(q.z)], heading: Math.round(p.heading), speed: Math.round(p.speed), gas: p.controls.throttle, air: s.air, time: g.sky.time as string, spoken: s.spoken, thawed: s.thawed, damage: p.damage } };
   },
 
   update(g, all, dt) {

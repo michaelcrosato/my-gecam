@@ -1,4 +1,4 @@
-import { Vector3 } from 'three/webgpu';
+import { type Matrix4, Vector3 } from 'three/webgpu';
 import type { World } from '../world/index.ts';
 import type { Body } from './body.ts';
 import { between, J, type Skeleton80 } from './rig.ts';
@@ -51,6 +51,8 @@ export class Limp {
   }
   /** Moved by the game: comes to rest again where it is put. */
   shift(by: Vector3): void { for (let i = 0; i < this.p.length; i += 3) for (const q of [this.p, this.o]) { q[i] += by.x; q[i + 1] += by.y; q[i + 2] += by.z; } this.done = false; this.still = 0; this.lain = 0; this.age = Math.min(this.age, 5); }
+  /** The floor he lies on has moved, and he with it. */
+  carry(m: Matrix4): void { const e = m.elements, { p, o, floor } = this; for (const q of [p, o]) for (let i = 0; i < q.length; i += 3) { const x = q[i]!, y = q[i + 1]!, z = q[i + 2]!; q[i] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!; q[i + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!; q[i + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!; if (q === p && floor[i / 3]! > -1e8) floor[i / 3]! += q[i + 1]! - y; } this.line.applyMatrix4(m); }
   step(dt: number): void {
     if (this.done) return;
     this.age += dt;

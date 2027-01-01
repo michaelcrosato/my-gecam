@@ -1,4 +1,4 @@
-import { BackSide, Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import { BackSide, DoubleSide, Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import type { Collider, Done, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { goneFrom } from '../core/link.ts';
@@ -8,9 +8,12 @@ import { many } from '../light/bvh/shapes.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
 import type { System } from '../engine.ts';
 import type { Claimed } from './claims.ts';
+import { Doubts } from './doubts.ts';
+import { type Light, lightOf } from './loose.ts';
 import { Tumbling } from './tumble.ts';
 import { Strew, strewable } from '../place/nature/strew.ts';
 import { first } from '../place/nature/underfoot.ts';
+import { Carry } from './carry.ts';
 import type { Moving } from './moving.ts';
 
 /** One solid mesh in the world. */
@@ -96,19 +99,29 @@ export class World implements WorldPart {
   thinned = 0; readonly went: Box3[] = [];
   private thin(out: readonly Solid[]): void { this.thinned += out.length; for (const x of out.slice(-64)) this.went.push(x.box.clone()); if (this.went.length > 64) this.went.splice(0, this.went.length - 64); }
 
-  constructor(g: Game) { this.g = g; this.bodies = new Tumbling(this); }
+  constructor(g: Game) { this.g = g; this.bodies = new Tumbling(this); this.doubts = '__gecamTools' in globalThis ? new Doubts(g, this) : null; }
+  /** In the tools: what stands in a wall or looks into one. */ readonly doubts: Doubts | null;
 
   add<T extends Object3D>(object: T, opts: Collider & { at?: Place; facing?: Facing } = {}): T {
     this.g.engine?.complete?.(); if (!(object as any)?.isObject3D) fail('world.add', 'the first argument is not a three.js object', 'pass a Mesh or Group: g.world.add(new THREE.Mesh(geometry, material)). Library models come from g.props.add(id).');
-    const v = options('world.add', opts, { solid: ['any', 'mesh'], surface: 'string?', moves: ['boolean', false], at: 'point?', facing: 'number|point?' });
+    const v = options('world.add', opts, { solid: ['any', 'mesh'], surface: 'string?', moves: ['boolean', false], loose: 'any?', at: 'point?', facing: 'number|point?' }); if (v.loose !== undefined && v.loose !== false && !(v.loose > 0)) fail('world.add', `loose is ${JSON.stringify(v.loose)}`, 'give what it weighs in kilograms, for a car to send it flying: loose: 4. False: it stands fast.'); if (v.loose === false) delete object.userData['loose']; else v.loose ??= object.userData['loose']; // put down again it is as light as before
     if (v.at) object.position.copy(this.point(v.at));
     if (v.facing !== undefined) object.rotation.y = (((object as any).isLamp ? 0 : 180) - this.heading(v.facing, object.position)) * (Math.PI / 180); // the +Z side is the front, as in glTF files; a lamp shines along -Z
-    if (!object.parent) this.g.scene.add(object);
-    object.updateWorldMatrix(true, true); this.g.engine?.expect?.(object);
-    if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves); else { this.flats.push({ object, surface: v.surface }); if (!this.strewn) this.laid.push({ surface: v.surface ?? first(object as unknown as Mesh)?.userData.ground }); }
+    const put = opts.at as unknown as Object3D | undefined, on = this.carry?.within(object.parent ?? (put?.isObject3D ? put.parent : null)) ?? null, moves = v.moves || !!on; if (!on && !v.moves) for (let p = object.parent; p; p = p.parent) if (p.userData.vehicle || p.userData.person) v.solid = v.loose = false; /* a sign on a taxi, a crate on a pickup: it rides along, and nothing solid stays behind where it was fastened */ if (!object.parent) this.g.scene.add(object);
+    object.updateWorldMatrix(true, true); if (on && object.parent === this.g.scene) (put?.isObject3D && this.carry!.within(put.parent) === on ? put.parent! /* in the cabin of a lift, not in its shaft */ : on).attach(object); /* put down on a deck (`boat.spot`) or fastened to it, it goes along, and is solid where it is now */ this.g.engine?.expect?.(object);
+    if (moves && v.solid !== false && !object.userData['door']) this.carries(object); if (v.loose) { object.userData['loose'] = v.loose; this.loose.set(object, lightOf(object, boxOf(object), v.loose, v.surface)); }
+    this.led.delete(object); if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, moves); else { this.flats.push({ object, surface: v.surface }); if (!this.strewn) this.laid.push({ surface: v.surface ?? first(object as unknown as Mesh)?.userData.ground }); }
     return object;
   }
 
+  /** Whoever stands on this goes along with it: a raft, a lift, a deck. @internal */
+  carries(floor: Object3D): void {
+    if (!this.carry) { const c = (this.carry = new Carry(this.g, this as unknown as ConstructorParameters<typeof Carry>[1], () => (this.g as any).made?.get('people')?.all ?? [], () => (this.g as any).made?.get('vehicles')?.all ?? [])); this.g.engine?.use?.('carry', { step: () => { this.follow(true); /* a floor that the game has just moved is solid there before anybody walks on it */ c.step(false); } }, 1.5); this.g.engine?.use?.('carried', { step: () => c.step(true) }, 4.5); }
+    this.carry.add(floor);
+  }
+  /** @internal */ carry: Carry | null = null;
+
+  /** What a car sends flying instead of stopping at it (loose.ts). @internal */ readonly loose = new Map<Object3D, Light>();
   /** What was put into the world without being solid: a sheet of gravel or a patch of mud among it is ground to look at. */
   readonly flats: { object: Object3D; surface?: Surface }[] = [];
   /** Who has built where. Land that comes later asks here; land that is there already is told (`onClaim`), also when somebody has gone again. */
@@ -154,9 +167,15 @@ export class World implements WorldPart {
     this.moving = this.moving.filter((x) => !its(x)); this.spare = this.spare.filter((x) => !its(x)); for (let i = this.flights.length - 1; i >= 0; i--) if (under(this.flights[i]!.of)) this.flights.splice(i, 1);
     this.dirty = true;
     this.version++; this.lost++; this.last = null; // else a whole country would be kept until somebody meets the next solid thing
+    for (const o of this.loose.keys()) if (under(o)) this.loose.delete(o);
     const free = this.claims.filter((c) => under(c.owner)); for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land], [this.flats, (f: any) => f.object]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
-    this.bodies.forget(object); object.removeFromParent(); goneFrom(this.g, object); for (const c of free) for (const f of this.onClaim) f(c, true);
+    this.carry?.forget(under); this.bodies.forget(object); object.removeFromParent(); goneFrom(this.g, object); for (const c of free) for (const f of this.onClaim) f(c, true);
     for (let i; (i = this.ties.findIndex((t) => under(t.of))) >= 0;) this.ties.splice(i, 1)[0]!.end(); for (const f of this.onGone) f();
+  }
+  /** It lies in a boot from now on: it falls no further, and nothing solid of it stays where it was. The number by which other copies know it stays. @internal */
+  lifts(o: Object3D): void {
+    this.bodies.forget(o); const i = this.flats.findIndex((f) => f.object === o); if (i >= 0) this.flats.splice(i, 1); const its = (x: Solid): boolean => x.owner === o; if (!this.solids.some(its) && !this.moving.some(its)) return;
+    const run = this.g as unknown as { things: unknown }, t = run.things; run.things = null; try { this.remove(o); } finally { run.things = t; }
   }
   /** Called after something has been taken away. @internal */
   readonly onGone = new Set<() => void>();
@@ -165,15 +184,15 @@ export class World implements WorldPart {
   private readonly ties: { of: Object3D; end(): void }[] = [];
 
   step(dt: number): void {
-    this.follow(); if (this.bodies.step(dt)) this.follow(); if (!this.laid.length) return; const some = this.laid.some((s) => strewable(s.surface)); this.laid = [];
+    this.follow(); if (this.bodies.step(dt)) this.follow(); this.doubts?.step(); if (!this.laid.length) return; const some = this.laid.some((s) => strewable(s.surface)); this.laid = [];
     if (some && typeof GPUBufferUsage !== 'undefined' && this.g.engine.device) { this.strewn = true; this.g.engine.use('strewn', this.strews(), 6); }
   }
-  /** Whatever moves is solid where it is now: also what has just fallen on, or a shot would meet where it was. */
-  private follow(): void {
+  /** Whatever moves is solid where it is now: also what has just fallen on, or a shot would meet where it was. `floors`: only what takes somebody along. A door reckons with whoever walks against where its leaf was. */
+  private follow(floors = false): void {
     if (this.spare.some(drawn) || !this.moving.every(drawn)) { const all = [...this.moving, ...this.spare]; this.moving = all.filter(drawn); this.spare = all.filter((m) => !drawn(m)); this.version++; this.stirred++; } // there are fewer copies of it now, or more again
     for (const m of this.moving) {
-      m.object.updateWorldMatrix(true, false); let to = m.object.matrixWorld; if (m.nth !== undefined) { (m.object as InstancedMesh).getMatrixAt(m.nth, one); to = one.premultiply(to); }
-      if (!m.toWorld.equals(to)) { m.toWorld.copy(to); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; this.stirred++; }
+      if (floors && !this.carry!.within(m.owner)) continue; m.object.updateWorldMatrix(true, false); let to = m.object.matrixWorld; if (m.nth !== undefined) { (m.object as InstancedMesh).getMatrixAt(m.nth, one); to = one.premultiply(to); }
+      if (!m.toWorld.equals(to)) { m.toWorld.copy(to); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; this.stirred++; this.carry?.stirred(m.owner); }
     }
   }
   /** Small things lie on the ground round the lens, on whatever says that it is grass, gravel, earth or street: from the first step on, or from when such ground is laid. `laid`: what has been since the last step. */
@@ -242,7 +261,7 @@ export class World implements WorldPart {
 
   private last: Solid | null = null;
   /** What lies straight below, people and vehicles left out, and more of it than a ray tells: whether it moves, and whether anybody has said what it is made of. */
-  below(from: Vector3, max: number): (Hit & { moves: boolean; named: boolean }) | null { const h = this.solidRay(from, DOWN, max); return h && Object.assign(h, { moves: this.last!.moves, named: this.last!.named }); }
+  below(from: Vector3, max: number): (Hit & { moves: boolean; named: boolean; owner: Object3D; /** Of one of many copies: where it is. */ copy: Matrix4 | null }) | null { const h = this.solidRay(from, DOWN, max); return h && Object.assign(h, { moves: this.last!.moves, named: this.last!.named, owner: this.last!.owner, copy: this.last!.nth === undefined ? null : this.last!.toWorld }); }
 
   /** Is there anything on this line at all? What `solidRay` would find there, without asking which of it is the nearest. */
   private meets(px: number, py: number, pz: number, dx: number, dy: number, dz: number, max: number, ignore?: readonly unknown[]): boolean {
@@ -308,19 +327,26 @@ export class World implements WorldPart {
     return l > 0.05 && !!this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore, true);
   }
 
+  /** Does the thing whose top one has just come through stand right on this floor, as a quay or a block of concrete does? Then down there one is inside of it. Not of a wall, on which nobody could stand, nor of a room that is one box turned inside out. */
+  private filled(from: Vector3, floor: Hit, top: unknown): boolean {
+    const q = floor.object ? this.solidRay(from, DOWN, floor.distance + 0.03, [floor.object]) : null; if (!q || !this.back || q.object !== top || q.point.y - floor.point.y >= 0.03 || [(q.object as Mesh | null)?.material ?? []].flat().some((m) => m.side === BackSide || m.side === DoubleSide)) return false;
+    const at = new Vector3(from.x, from.y - 0.05, from.z), dir = new Vector3(), far = (x: number, z: number): number => this.solidRay(at, dir.set(x, 0, z), 0.5)?.distance ?? 0.5; return far(1, 0) + far(-1, 0) > 0.5 && far(0, 1) + far(0, -1) > 0.5;
+  }
   /** The lowest floor with room to stand on; with `from`, the first floor below that height. */
   ground(x: number, z: number, from?: number): { x: number; y: number; z: number; normal: Vector3; surface: Surface; none?: true } {
     if (!Number.isFinite(x) || !Number.isFinite(z)) fail('world.ground', `the point is ${x}, ${z}`, 'a calculation before this call produced a broken number.');
-    let y = from ?? 5000, ceiling = Infinity, best: Hit | null = null, under: Hit | null = null, steep: Hit | null = null;
+    let y = from ?? 5000, ceiling = Infinity, best: Hit | null = null, under: Hit | null = null, steep: Hit | null = null, sole: Hit | null = null;
     const p = new Vector3(x, y, z);
     for (let i = 0; i < 40; i++) {
       p.y = y;
       const h = this.solidRay(p, DOWN, 12000);
-      if (!h) break;
+      if (!h || (best && (h.object as Object3D | null)?.userData['deep'])) break; // the bed of the sea is no floor to a jetty above it
       if (this.back) { if (h.normal.y > 0.45) under ??= h;
+        // A table that is of one piece with the floor of its house: under its foot there is nothing but that floor, half a metre thick, and its top is where the table ends.
+        if (from !== undefined && sole && sole.object === h.object && sole.point.y - h.point.y > 0.3 && this.inside(new Vector3(x, sole.point.y + 0.02, z)) /* in its foot, and not over a ceiling with another one below it */) { best = sole; break; } sole = h.normal.y > 0.45 ? h : null;
         // What stands on a floor ends where the floor begins: from inside a sofa its underside hides the floor, and the next step down would be below that. A sofa is a seat and a back, and one may be in both.
         if (from !== undefined && h.object) { const out: unknown[] = [h.object], low = new Vector3(x, h.point.y + 0.02, z); while (out.length < 6) { const f = this.solidRay(low, DOWN, 0.05, out); if (f && !this.back && f.normal.y > 0.45) best = f; if (best || !f?.object || !this.back) break; out.push(f.object); } if (best) break; }
-      } else if (h.normal.y > 0.45 && (from !== undefined || ceiling - h.point.y > 1.5)) { best = h; if (from !== undefined) break; } else if (h.normal.y > 0.02 && h.normal.y <= 0.45) steep ??= h;
+      } else if (h.normal.y > 0.45 && (from !== undefined || (ceiling - h.point.y > 1.5 && !(best && this.filled(p, h, best.object))))) { best = h; if (from !== undefined) break; } else if (h.normal.y > 0.02 && h.normal.y <= 0.45) steep ??= h;
       ceiling = h.point.y;
       y = h.point.y - 0.02;
     }
@@ -330,11 +356,11 @@ export class World implements WorldPart {
 
   point(p: Place): Vector3 {
     if (Array.isArray(p)) return p.length === 2 ? new Vector3(p[0], this.ground(p[0], p[1]).y, p[1]) : new Vector3(p[0], p[1], p[2]);
-    return new Vector3(p.x, p.y, p.z);
+    return (p as Object3D).isObject3D ? (p as Object3D).getWorldPosition(new Vector3()) : new Vector3((p as Vector3).x, (p as Vector3).y, (p as Vector3).z);
   }
   heading(f: Facing | { readonly position: Vector3 }, from: Vector3): number {
     if (typeof f === 'number') return f;
-    if (!Array.isArray(f) && (f as any)?.position) f = (f as { position: Vector3 }).position; // a person, a vehicle, an object
+    if (!Array.isArray(f) && (f as any)?.isObject3D) f = this.point(f as Object3D); else if (!Array.isArray(f) && (f as any)?.position) f = (f as { position: Vector3 }).position; // an object, whatever it hangs on; a person, a vehicle
     if (!f || (!Array.isArray(f) && !Number.isFinite((f as any).x))) fail('world.heading', 'it does not say where to look', 'give degrees, a place such as [x, z], or a person, vehicle or object: g.world.heading(door, g.player.position).');
     const to = f as Exclude<Place, number>, x = Array.isArray(to) ? to[0] : (to as Vector3).x, z = Array.isArray(to) ? to[to.length - 1] : (to as Vector3).z;
     return (Math.atan2(x - from.x, -(z - from.z)) * 180) / Math.PI;
@@ -345,7 +371,7 @@ export class World implements WorldPart {
   /** Is this a place behind the end of a land, where nobody gets on foot? */
   beyond(x: number, y: number, z: number): boolean { return this.ends.some((e) => e.left(x, z) < -0.05 && this.on(e.land, x, y, z)); }
   /** Where a land ends nobody gets on, only along and back. Where there is nothing at all below, the world has an edge: it stops a body like a wall. */
-  walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
+  walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number; /** So high a step he takes: 0.36 m. */ lift?: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
     const p = body.position, x = p.x, y = p.y, z = p.z, r = this.go(body, dt);
     for (const e of this.ends) {
       const l = e.left(p.x, p.z); if (l >= 0) continue; const was = Math.min(0, e.left(x, z)); if (was - l < 1e-6 || !this.on(e.land, p.x, p.y, p.z)) continue;
@@ -353,11 +379,11 @@ export class World implements WorldPart {
       for (let i = 0, out = was - l; i < 2 && out > 0; i++, out = was - e.left(p.x, p.z)) { const h = 0.2, gx = (e.left(p.x + h, p.z) - e.left(p.x - h, p.z)) / (2 * h), gz = (e.left(p.x, p.z + h) - e.left(p.x, p.z - h)) / (2 * h), k = gx * gx + gz * gz; if (k < 0.01) { p.x = x; p.z = z; break; } p.x += (gx / k) * out; p.z += (gz / k) * out; const v = Math.min(0, body.velocity.x * gx + body.velocity.z * gz) / k; body.velocity.x -= gx * v; body.velocity.z -= gz * v; }
       if (r.grounded) { const f = this.solidRay(s.set(p.x, p.y + 0.4, p.z), DOWN, 0.8); if (f) p.y = f.point.y; }
     }
-    const nothing = (a: number, b: number) => !this.solidRay(s.set(a, y + 0.3, b), DOWN, 12000);
+    const { seas } = ((this.g as unknown as { root?: object }).root ?? this.g) as { seas?: Iterable<{ covers(x: number, z: number): boolean }> }, wet = (a: number, b: number): boolean => { for (const q of seas ?? []) if (q.covers(a, b)) return true; return false; }, nothing = (a: number, b: number) => !this.solidRay(s.set(a, y + 0.3, b), DOWN, 12000) && !wet(a, b); // water is something, also where nobody has built it a floor
     if ((p.x !== x || p.z !== z) && nothing(p.x, p.z) && !nothing(x, z)) { const px = p.x, pz = p.z; if (!nothing(px, z)) p.z = z; else if (!nothing(x, pz)) p.x = x; else { p.x = x; p.z = z; } if (p.x === x) body.velocity.x = 0; if (p.z === z) body.velocity.z = 0; const g = this.ground(p.x, p.z, y + 0.3); if (!g.none && y - g.y < 0.4) { p.y = g.y; body.velocity.y = 0; return { ...r, grounded: true, surface: g.surface }; } }
     return r;
   }
-  private go(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
+  private go(body: { position: Vector3; velocity: Vector3; radius: number; height: number; lift?: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
     const { position: p, velocity: v } = body, p0 = p.clone(), v0 = v.clone(); let been = this.trodden.get(p);
     if (been && Math.hypot(p.x - been.x, p.z - been.z) > 0.2) { this.trodden.delete(p); been = undefined; }
     const { raised, ...r } = this.tread(body, dt, !been?.shut), up = raised && p.y > p0.y + 0.01;
@@ -371,7 +397,7 @@ export class World implements WorldPart {
   /** Where a body was last raised, and whether it fell back there. */
   private trodden = new WeakMap<Vector3, { x: number; z: number; fell: boolean; shut: boolean }>();
   /** One step of a body. `lifts`: low things may raise the foot; `raised` says from which side one did. */
-  private tread(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number, lifts: boolean): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number; raised: Vector3 | null } {
+  private tread(body: { position: Vector3; velocity: Vector3; radius: number; height: number; lift?: number }, dt: number, lifts: boolean): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number; raised: Vector3 | null } {
     const { position: p, velocity: v, radius: R, height: H } = body, steps = Math.max(1, Math.ceil((v.length() * dt) / (R * 0.5))), h = dt / steps;
     if (steps > 1e6) fail('world.walk', `the body is ${R} m wide and does ${v.length()} m/s`, 'give it a radius in metres, 0.3 for a person, and a velocity in metres a second.'); // it would take steps for ever, or for minutes
     let grounded = false, surface: Surface = 'dirt', hitWall: Vector3 | null = null, raised: Vector3 | null = null;
@@ -401,8 +427,8 @@ export class World implements WorldPart {
             n.subVectors(B, A).cross(lo.subVectors(C, A)).normalize();
             const away = dist > 1e-5 ? on.sub(at).multiplyScalar(1 / dist) : on.copy(n).multiplyScalar(n.dot(lo.subVectors(a, A)) < 0 ? -1 : 1);
             const low = at.y - p.y;
-            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { if (low > DEEP[2]) { DEEP[2] = low; DEEP[3] = R - dist; over.copy(away); kerbAt.copy(at); stone = x.surface; } return; }
-            if (away.y > 0.62 || (Math.abs(n.y) > 0.62 && low < R)) { grounded = true; surface = x.surface; } else if (Math.abs(away.y) < 0.5) hitWall = (hitWall ?? new Vector3()).copy(away);
+            if (Math.abs(n.y) < 0.25 && low > 0 && low < (body.lift ?? 0.36) + 0.02 && away.y > 0.05) { if (low > DEEP[2]) { DEEP[2] = low; DEEP[3] = R - dist; over.copy(away); kerbAt.copy(at); stone = x.surface; } return; }
+            if (away.y > 0.62 || (Math.abs(n.y) > 0.62 && low < R && falling > -2.5)) { grounded = true; surface = x.surface; } else if (Math.abs(away.y) < 0.5) hitWall = (hitWall ?? new Vector3()).copy(away);
             const depth = R - dist;
             if (depth > DEEP[0]) { DEEP[0] = depth; push.copy(away); pushAt.copy(at); DEEP[1] = low; }
           });
@@ -411,14 +437,14 @@ export class World implements WorldPart {
         // Kerbs, stairs, logs, sticks: what is low lifts the foot instead of stopping it, if one walks towards it and it is a step or a hurdle. Skirting boards, the foot of a rock, the rail of a table are neither.
         const onto = (away: Vector3, at: Vector3, low: number): boolean => {
           const l = Math.hypot(away.x, away.z); if (l < 0.05) return true; if (!lifts || away.x * gx + away.z * gz > -0.1 * l) return false;
-          if (!this.passable(p, H, -away.x / l, -away.z / l, Math.max(0, ((p.x - at.x) * away.x + (p.z - at.z) * away.z) / l), low)) return false;
+          if (!this.passable(p, H, -away.x / l, -away.z / l, Math.max(0, ((p.x - at.x) * away.x + (p.z - at.z) * away.z) / l), low, falling <= -2.5, body.lift)) return false;
           raised = new Vector3(away.x / l, 0, away.z / l); return true;
         };
         if (kerb) {
           if (!onto(over, kerbAt, kerb)) { if (side > deepest) { deepest = side; push.copy(over); edge = 0; } if (over.y > 0.62) { grounded = true; surface = stone; } else hitWall ??= over.clone(); } else if (kerb + 0.005 > deepest) { deepest = kerb + 0.005; push.set(0, 1, 0); edge = 0; surface = stone; grounded = true; }
         }
         if (deepest < 1e-4) break;
-        if (push.y > -0.02 && push.y <= 0.62 && edge > 0 && edge < 0.36 && Math.hypot(push.x, push.z) > 0.05 && onto(push, pushAt, edge)) { deepest = Math.min(edge + 0.005, 0.12); push.set(0, 1, 0); grounded = true; }
+        if (push.y > -0.02 && push.y <= 0.62 && edge > 0 && edge < (body.lift ?? 0.36) && Math.hypot(push.x, push.z) > 0.05 && onto(push, pushAt, edge)) { deepest = Math.min(edge + 0.005, 0.12); push.set(0, 1, 0); grounded = true; }
         // On walkable slopes push straight up, so standing people do not slide.
         if (push.y > 0.62) { p.y += deepest / push.y; if (v.y < 0) v.y = 0; } else {
           // Too steep to walk on counts as a wall: it pushes back, never up.
@@ -434,14 +460,14 @@ export class World implements WorldPart {
     return { grounded, surface, hitWall, fell: grounded && falling < -3 ? -falling : 0, raised };
   }
 
-  /** Something low is in the way, its edge `far` metres ahead and `low` metres up: is it a step to stand on, or a hurdle to go over? */
-  private passable(p: Vector3, height: number, x: number, z: number, far: number, low: number): boolean {
-    const from = new Vector3(), ahead = new Vector3(x, 0, z), at = (d: number): Vector3 => from.set(p.x + x * (far + d), p.y + 0.385, p.z + z * (far + d));
+  /** Something low is in the way, its edge `far` metres ahead and `low` metres up: is it a step to stand on, or a hurdle to go over? `falls`: he is on his way down, and no foot finds a step then that has no floor before it: the far edge of a gap he has jumped short of. */
+  private passable(p: Vector3, height: number, x: number, z: number, far: number, low: number, falls: boolean, lift = 0.36): boolean {
+    const top = lift + 0.025, from = new Vector3(), ahead = new Vector3(x, 0, z), at = (d: number): Vector3 => from.set(p.x + x * (far + d), p.y + top, p.z + z * (far + d));
     // Three lanes, as wide as a body, so that bars and legs do not pass for a gap.
-    const clear = (d: number): boolean => [0, 0.16, -0.16].every((o) => !this.solidRay(from.set(p.x - z * o, p.y + 0.385, p.z + x * o), ahead, far + d));
+    const clear = (d: number): boolean => [0, 0.16, -0.16].every((o) => !this.solidRay(from.set(p.x - z * o, p.y + top, p.z + x * o), ahead, far + d));
     if (!clear(0.14) || this.solidRay(at(0.14), UP, height - 0.4)) return false;
     // Counted from the floor under the body: else every rail of a shelf would be the next rung of a ladder.
-    const floor = this.solidRay(from.set(p.x, p.y + 0.3, p.z), DOWN, 0.9); if (floor && p.y + low - floor.point.y > 0.385) return false;
+    const floor = this.solidRay(from.set(p.x, p.y + 0.3, p.z), DOWN, 0.9); if (floor ? p.y + low - floor.point.y > top : falls) return false;
     const holds = (o: number): boolean => { const h = this.solidRay(at(0.1).add(side.set(-z * o, 0, x * o)), DOWN, 0.44); return !!h && h.normal.y > 0.7 && h.point.y - p.y > low - 0.06; }, side = new Vector3();
     return (holds(0) && (holds(0.12) || holds(-0.12))) || clear(0.55);
   }
@@ -457,11 +483,20 @@ export class World implements WorldPart {
   tumble(object: Object3D, opts: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number } = {}) {
     if (!object.parent) this.g.scene.add(object);
     // What stood there as something solid, by itself or as a part of something larger, is solid where it goes from now on, or an unseen copy of it would stay behind.
-    const all = new Set<Object3D>(), take = (o: Object3D): void => { all.add(o); for (const c of o.children) if (!this.bodies.has(c)) take(c); }; take(object); // all of it but what has fallen off it before
-    const own = this.solids.filter((x) => all.has(x.object)); if (own.length) { this.solids = this.solids.filter((x) => !all.has(x.object)); for (const x of own) { x.moves = true; this.moving.push(x); } this.thin(own); this.lost++; this.dirty = true; this.version++; }
-    for (const x of this.moving) if (x.owner !== object && all.has(x.object)) x.owner = object; // its own rays leave it out
+    const kg = object.userData['loose'] as number | undefined; if (kg && !this.loose.has(object)) { object.updateWorldMatrix(true, true); this.loose.set(object, lightOf(object, boxOf(object), kg, opts.surface)); } // somebody lets it fall on the road
+    const all = this.frees(object);
     return this.bodies.add(object, options('world.tumble', opts, { mass: ['positive', 5], surface: ['string', 'wood'], velocity: 'any?', spin: 'any?', bounce: ['number', 0.25] }), all);
   }
+  /** What is solid of it goes along with it from now on. All of it but what has fallen off it before. */
+  private frees(object: Object3D): ReadonlySet<Object3D> {
+    const all = new Set<Object3D>(), take = (o: Object3D): void => { all.add(o); for (const c of o.children) if (!this.bodies.has(c)) take(c); }; take(object);
+    const own = this.solids.filter((x) => all.has(x.object)); if (own.length) { this.solids = this.solids.filter((x) => !all.has(x.object)); for (const x of own) { x.moves = true; this.moving.push(x); } this.thin(own); this.lost++; this.dirty = true; this.version++; }
+    for (const x of this.moving) if (x.owner !== object && all.has(x.object)) x.owner = object; // its own rays leave it out
+    return all;
+  }
+  /** Another copy of the run moves it: a box that fell there, or that a car has hit. Here it falls no more by itself, and what is solid of it goes along, or there would be a wall where it stood. @internal */
+  goes(object: Object3D): void { this.bodies.forget(object); if (!this.led.has(object)) { this.led.add(object); this.frees(object); } }
+  private readonly led = new WeakSet<Object3D>();
 
   near(at: Vector3, radius: number): { object: Object3D; distance: number }[] {
     const seen = new Map<Object3D, number>(), r = new Vector3(radius, radius, radius);

@@ -21,6 +21,8 @@ export function maybe(fn: () => void): void { try { fn(); } catch (e) { if (!/no
 export type DoorStyle = 'panel' | 'flush' | 'front' | 'glass' | 'screen' | 'boards' | 'metal';
 export interface DoorSpec { style?: DoorStyle; color?: string; locked?: boolean; /** 0 shut .. 1 wide open. */ open?: number; /** Kicks it takes to burst it; 'never': nobody ever forces it. */ strength?: number | 'never'; hinge?: 'a' | 'b'; swing?: 'low' | 'high'; age?: number }
 
+/** Is this paint dark? On it hands leave a darker spot, on pale paint a grey one. */
+const dim = (c: string): boolean => { const [r, g, b] = [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2); return 0.21 * r! + 0.72 * g! + 0.07 * b! < 0.16; };
 /** Draws a door leaf: hinge at x = 0, reaching to x = w, standing on y = 0, middle of its thickness at z = 0. */
 export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: number, color: string, age: number): void {
   const T = style === 'front' || style === 'metal' ? 0.044 : 0.036, t = T / 2, m = style === 'boards' && look.has('planks_paint_worn') ? look.tile('planks_paint_worn', { age, tint: color }) : age > 0.92 && look.has('wood_paint_peeling') && style !== 'metal' ? look.tile('wood_paint_peeling', { age, tint: '#cfc8b8' }) : look.paint(color, { rough: style === 'metal' ? 0.45 : 0.5, age: 0.25 + age * 0.75 });
@@ -67,7 +69,7 @@ export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: num
   }
   for (const y of [0.22, h - 0.25]) b.bar(metal, [[-0.004, y - 0.045, t + 0.002], [-0.004, y + 0.045, t + 0.002]], 0.007, 6);
   // Hands leave their mark round the knob, shoes and hoovers at the foot: on both faces, the more the older it is.
-  const grip = age > 0.2 && look.worn('handle'), foot = age > 0.35 && style !== 'screen' && look.worn('kicks'); if (grip) b.tinted(1.9 - age, () => { for (const s of [1, -1]) b.with(new Object3D().matrix.clone().makeRotationY(s > 0 ? 0 : Math.PI), () => { b.card(grip.material, s * (w - 0.115), 0.98 - 0.2, t + 0.0035, 0.23, 0.4, grip.at); if (foot) b.card(foot.material, (s * w) / 2, 0.012, t + 0.0035, w * 0.86, 0.3, foot.at); }); });
+  const wide = style === 'glass' || style === 'screen' ? 0.1 : 0.23 /* beside a pane only the wood is worn */, mix = (k: number): number => (grip ? grip.at[0] + (grip.at[2] - grip.at[0]) * k : 0), grip = age > 0.2 && look.worn('handle'), foot = age > 0.35 && style !== 'screen' && look.worn('kicks'); if (grip) b.tinted(dim(color) ? 0.55 : 1.9 - age, () => { for (const s of [1, -1]) b.with(new Object3D().matrix.clone().makeRotationY(s > 0 ? 0 : Math.PI), () => { b.card(grip.material, s * (w - wide / 2), 0.98 - 0.2, t + 0.0035, wide, 0.4, wide < 0.2 ? [mix(0.28), grip.at[1], mix(0.72), grip.at[3]] : grip.at); if (foot) b.card(foot.material, (s * w) / 2, 0.012, t + 0.0035, w * 0.86, 0.3, foot.at); }); });
 }
 
 /** What a kick leaves at the lock of a door that has held: along its edge the leaf is torn open to the pale wood, and slivers stand out of it. The same on both faces. */

@@ -13,6 +13,7 @@ import { police } from './police.ts';
 import { stand } from './stand.ts';
 import { street } from './street.ts';
 import { stunt } from './stunt.ts';
+import { tank } from './tank.ts';
 import { backstage } from './backstage.ts';
 import { wood } from './wood.ts';
 import { workshop } from './workshop.ts';
@@ -53,6 +54,7 @@ export const PLAN: Record<SetName, { name: string; about: string; ground: readon
   stunt: { name: 'Stunt corner', about: 'Falling is easy. Getting up in time for lunch is the art.', ground: [[-72, -1, -49, 26]], entry: [-48, 6], facing: 270, make: stunt },
   wood: { name: 'Stage 3: the wood', about: 'Midnight, every day from eight to six.', ground: [[-40, -58, -2, -23]], entry: [-10, -21], facing: 0, inside: true, make: wood },
   stand: { name: 'Grandstand', about: 'Two hundred people who are paid to be amazed.', ground: [[-36, 24, 15, 56]], entry: [-39, 34], facing: 90, make: stand },
+  tank: { name: 'The tank', about: 'A quarter of a million gallons of sea, a real boat, and a hundred and sixty feet of sky.', ground: [[37, -58, 72, -42]], entry: [38, -43.6], facing: 80, make: tank },
 };
 
 /**

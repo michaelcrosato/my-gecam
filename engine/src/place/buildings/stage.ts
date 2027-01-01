@@ -14,7 +14,7 @@ export interface Open extends Construction { t: Things }
 /** Something without rooms of its own: a street, a square, a yard. Same tools as inside a house. */
 export function openAir(g: Game, where: string, at: Vector3, facing: number, rng: Random, age: number, draw: (c: Open) => void): Built & { root: Group; c: Open } {
   const look = new Look(g), root = new Group(), b = new Builder(), solids = new Solids(), zones = new Map<string, Object3D>(), spots: Record<string, V3> = {};
-  root.name = where.replace('place.', ''); root.position.copy(at); root.rotation.y = ((180 - facing) * Math.PI) / 180;
+  root.name = where.replace('place.', ''); root.userData.furnished = true; root.position.copy(at); root.rotation.y = ((180 - facing) * Math.PI) / 180;
   settle(g, root); root.updateMatrixWorld(true);
   const zone = (name: string) => { let z = zones.get(name); if (!z) { zones.set(name, (z = new Group())); z.name = name; root.add(z); } return z; };
   const c: Open = { mains: new Mains('open air'), outer: [], ground: groundThere(g, at.x, at.y, at.z), g, root, b, solids, look, rng, plan: null as never, shell: null as never, zone, rooms: [], night: g.sky.night, spots, t: new Things(b, look, rng.fork('things'), age) };

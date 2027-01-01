@@ -50,7 +50,7 @@ export interface Made { readonly id: string; readonly build: string; readonly to
 export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Array<ArrayBuffer>>) => Promise<unknown>;
 
 /** Which call takes which kind, for error messages. */
-const CALLS: Record<string, string> = { model: 'g.props.add', picture: 'g.props.picture', material: 'g.props.material', person: 'g.people.add', vehicle: 'g.vehicles.add', aircraft: 'g.vehicles.add', sound: 'g.sound.play', ambience: 'g.sound.ambience', music: 'g.sound.music', voice: "the voice option of g.people.add", backdrop: 'g.sky.backdrop' };
+const CALLS: Record<string, string> = { model: 'g.props.add', picture: 'g.props.picture', material: 'g.props.material', person: 'g.people.add', vehicle: 'g.vehicles.add', aircraft: 'g.vehicles.add', boat: 'g.vehicles.add', sound: 'g.sound.play', ambience: 'g.sound.ambience', music: 'g.sound.music', voice: "the voice option of g.people.add", backdrop: 'g.sky.backdrop' };
 
 /** The first step of a world, and what is not asked for in it at all, in the count of `when`: far above any number of parts a build may have. */
 export const STEP = 1e6, NEVER = 1e9;
@@ -108,7 +108,7 @@ export class Assets {
     if (!this.ready.has(id)) {
       if (this.late.has(id)) throw new StillComing(`"${id}" is still being unpacked`);
       const place = `place:${/^place\.(\w+)/.exec(where)?.[1]}`; // called by a name made up at run time: then it needs all of its things, not this one
-      if (this.source.items[place]) fail(where, `the things of ${where} are not loaded: its name does not stand in the game's source`, `write g.${where}(...) there, or list it: assets: ['${place}'].`);
+      if (this.source.items[place]?.needs?.some((n) => !this.ready.has(n))) fail(where, `the things of ${where} are not loaded: its name does not stand in the game's source`, `write g.${where}(...) there, or list it: assets: ['${place}'].`);
       fail(where, `"${id}" (${it.kind}) is not loaded yet`, `write the id as a plain string somewhere in the game's source, or list it: assets: ['${id}'].`);
     }
     return this.ready.get(id) as T;

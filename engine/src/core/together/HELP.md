@@ -5,7 +5,7 @@ A game for one stays as it is; playing together extends it. Name the ways, and t
 export default game({ title: 'WARRANT', controls: 'shooter', together: 'split-screen co-op 2, same-screen versus 2-4', ... })
 ```
 **Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8. Both can be played online as well, by up to four in one world, each
-at his own device: `shared-world`, comes by itself (`./gecam help shared-world`; `hub: { online: false }` switches it off).
+at his own device: `shared-world`, comes by itself (`./gecam help shared-world`; `hub: { about: '...', online: false }` switches it off).
 **How** `co-op` `versus` `other`. **How many** `2` or `2-4`. Then `g.play` is `{ where: 'split-screen', how: 'co-op', online: false }`, online `where` is `'shared-world'`; alone it is `'alone'` and `how` null: `if (g.play.how === 'versus') ...`.
 Racing each other online, each in a copy of his own, comes by itself (`./gecam help hub`): there `where` is `'ghost'`, `'parallel'` or `'moments'`, and `g.players` is one.
 
@@ -29,11 +29,12 @@ each(g, s, dt) {          // once a step for everybody who is not out: g.player,
 show(g, s, dt) {},        // the same for what only eyes, ears and hands get and what decides nothing: online it runs on every copy
 autopilot(g, s, pad) {}   // for each as well: give them different things to do, by g.player.n
 ```
+- What runs in a `use`, and every `g.run` and `g.after` that begins there, is in the name of whoever has pressed: `g.ui.goal(...)` there tells only him. What all of them are to do next: `for (const p of g.players) p.ui.goal('...')`.
 - One of them by hand: `p.input` `p.cam` `p.ui` `p.weapons` `p.torch`, or `g.as(p, () => { ... })` for a whole piece of code. `p.name` and `p.color` are what the others see; `walk({ name: 'Keane' })` gives a name.
-- **The end** `g.end({ winner: p, scores: [2, 1] })` says "RED WINS"; `winner: []` is a draw; without `winner` the highest score wins. On one side they win or lose together, `won` as ever, whatever each has scored; `score: 1200` is what they have reached together. Everybody stands on the results. `g.standing(...)` counts for the
-  player in whose name it is said (`each`, `g.as`), and in `update`, in nobody's name, for all of them.
+- **The end** `g.end({ winner: p, scores: [2, 1] })` says "RED WINS"; `winner: []` is a draw; without `winner` the highest score wins. Alone the first of `scores` is the `score`, and the best is kept. Whoever has left (`p.gone`) wins nothing. On one side they win or lose together, `won` as ever, whatever each has scored; `score: 1200` is what they have reached together. Everybody stands on the results. `g.standing(...)` counts for the
+  player in whose name it is said (`each`, `g.as`), and in `update`, in nobody's name, for all of them: against each other say it in `each`.
 - Doors, traffic, arrests, blasts and people who look up know all of them. But only who is named is fought and hunted: `thug.fight({ against: [...g.players] })`, `hunter.stalk(g.players)`: it wants whoever strays from the others or carries a light.
-- **Out** `g.out(p)`: he watches the others, and `each` leaves him out. His car rolls to a stand; one with `boards()` is free for the next, who pulls him out of the seat, as he does with the dead. A `g.run` begun for him goes on: ask `g.player.out` before it touches `g.cam`.
+- **Out** `g.out(p)`: he watches the others, and `each` leaves him out. His car rolls to a stand; one with `boards()` is free for the next, who pulls him out of the seat, as he does with the dead. A `g.run` begun for him goes on: ask `g.player.out` before it touches `g.cam`. `p.walk({ at, health: 100 })` brings him back into the game.
 - Players can hurt each other. `g.weapons.onHit((hit, by) => { ... })` tells you: `hit.person` is the body, `p.person` of one of them, and `by` the player who has fired.
 - The usual mistakes: `distanceTo(g.player.position)` in `update`; `by === g.player` (write `g.players.some((p) => p === by)`); one counter for all; a goal that one alone can finish while the other is far away.
 

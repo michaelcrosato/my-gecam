@@ -2,10 +2,13 @@
 // session without a browser; with real pictures and a real key in start.test.ts.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { Bench, sessionOf, slab } from './seats-lab.ts'; // first of all, see there
+import { Bench, play, sessionOf, slab } from './seats-lab.ts'; // first of all, see there
+import * as THREE from 'three/webgpu';
 import { CardFull } from '../engine/src/core/report.ts';
 import { Engine } from '../engine/src/engine.ts';
+import { Reel, takesOf } from '../engine/src/hub/attract.ts';
 import { playRound } from '../engine/src/hub/play.ts';
+import { ClipSaver } from '../engine/src/record/index.ts';
 import { GameScreens } from '../engine/src/ui/screens.ts';
 import { Turns } from '../engine/src/ui/turns.ts';
 
@@ -23,6 +26,10 @@ describe('one world at a time', { timeout: 120000 }, () => {
     const { s, log, shown, stands, until } = parts(), title = s.begin(true); await until('1.3'); const run = s.begin(false), [first, second] = await Promise.all([title, run]);
     assert.deepEqual(stands(), { 'run 2': 8 }); assert.deepEqual(shown, ['play'], 'nothing of the title in between'); assert.deepEqual([s.phase, s.run.demo, s.tries], ['play', false, 1]); assert.ok(!log.includes('1.8'), 'nobody goes on with what nobody wants'); assert.deepEqual([first, second], [false, true], 'each hears whether his stands');
   });
+  test('while the next world is made, and where it breaks, a menu still gets the last one that stood, with the state that belongs to it', async () => {
+    const seen: unknown[] = []; let n = 0; const { s } = parts({ *build(g: any) { const me = ++n; for (let i = 0; i < 3; i++) { if (s.world) { const [w, x] = s.world as [any, any]; seen.push([me, w.args.n === `${x.n}`, x.n]); } yield; } if (me === 3) throw new Error('broken'); g.player.walk({ at: [0, 0] }); return { n: me }; } });
+    for (const k of [1, 2]) { s.args = { n: `${k}` }; await s.begin(k === 1); const [w, x] = s.world as [any, any]; assert.ok(w === s.run.forGame && x === (s as any).state && x.n === k); } s.args = { n: '3' }; await assert.rejects(s.begin(false), /broken/); assert.deepEqual(seen, [2, 2, 2, 3, 3, 3].map((me) => [me, true, me - 1])); assert.equal((s.world[1] as any).n, 2);
+  });
   test('three in a row: only the last one is made, and what was not played is no try', async () => {
     const { s, log, stands, until } = parts({ seed: 'each run' }), all = [s.begin(false)]; await until('1.2'); all.push(s.begin(true), s.begin(false)); await Promise.all(all);
     assert.deepEqual(log.filter((l) => l.endsWith('.1')), ['1.1', '2.1']); assert.deepEqual(stands(), { 'run 2': 8 }); assert.deepEqual([s.phase, s.tries, s.run.seed], ['play', 1, 1], 'his first run is still the first world');
@@ -35,6 +42,14 @@ describe('one world at a time', { timeout: 120000 }, () => {
       if (helps) { assert.equal(await s.begin(false), true); assert.deepEqual([shown, s.tries, s.run.engine === light], [['play'], 1, true]); } else { await assert.rejects(s.begin(false), CardFull, 'what is said is that the card is full'); assert.deepEqual(shown, []); }
       assert.deepEqual([given, took, log.filter((l) => l.endsWith('.1')).length], [['the first', 'another'], helps === null ? 0 : 1, helps === null ? 1 : 2], 'once, and the card is empty before'); assert.equal(s.engine, helps === null ? first : light);
     }
+  });
+  test('a world that had no room is ended before another engine takes over, or what hums in it would hum for ever; and a clip that is still on its way then is closed when it comes', async () => {
+    const log: string[] = [], bench = (name: string, room: boolean): any => { const b: any = Object.assign(new Bench(), { left: [], stops: false, within: false, fits() {}, piecemeal: Engine.prototype.piecemeal }), was = b.warmUp; b.warmUp = async () => { if (!room) throw new CardFull('no room'); return was(); }; b.device.destroy = () => log.push(`${name} is given back`); return b; };
+    let n = 0; const { s } = parts({ build(g: any) { g.player.walk({ at: [0, 0] }); const k = ++n; g.engine.use('motor', { step() {}, end() { log.push(`motor ${k} stops`); } }); return {}; } }), first = bench('the first', true), make = ClipSaver.create, comes: ((c: any) => void)[] = [], clip = (name: string) => ({ rest() {}, close() { log.push(`${name} is closed`); } });
+    const g = globalThis as any, had = g.AudioNode; g.AudioNode = class {}; (ClipSaver as any).create = () => new Promise((r) => { comes.push(r); }); try {
+      s.engine = first; (s as any).wantsClip = true; await s.begin(false); first.warmUp = async () => { throw new CardFull('no room'); }; s.lighter = async () => bench('the lighter one', true); await s.begin(false); assert.deepEqual(log, ['motor 1 stops', 'motor 2 stops', 'the first is given back']); assert.equal(comes.length, 2, 'the new engine makes its own'); const own = clip('the new clip'); comes[0]!(clip('the old clip')); comes[1]!(own); await wait(0); assert.equal(log.at(-1), 'the old clip is closed'); assert.ok(s.clip === own as unknown);
+    } finally { (ClipSaver as any).create = make; if (had) g.AudioNode = had; else delete g.AudioNode; }
+    let made!: (r: any) => void; const late = { closed: 0, close() { this.closed++; } }, saver = Object.assign(Object.create(ClipSaver.prototype), { r: { close() {} }, old: null, make: () => new Promise((r) => { made = r; }) }), turns = saver.turn({ aspect: 2 }); saver.close(); made(late); await turns; assert.equal(late.closed, 1, 'one for a window that was being turned, too');
   });
   test('what a build has written down counts once: not again when it is made once more, and not at all when nobody plays it', async () => {
     const spec = { *build(g: any) { g.saved.set('lives', g.saved.get('lives', 3) - 1); g.saved.set('visits', { n: 1 }); yield; yield; g.player.walk({ at: [0, 0] }); return {}; } }, kept = (s: any): unknown => JSON.parse(s.store.area.getItem('gecam:Lab:saved')).values;
@@ -103,8 +118,41 @@ describe('while something is still on its way', { timeout: 60000 }, () => {
   test('late pictures say nothing about the graphics card while things are unpacked beside them, and soon after that they do', async () => {
     for (const weak of [false, true]) { const { s, come } = await page(), z = s as any; await s.begin(true); const watch = (seconds: number, rate: number): boolean => { for (let i = 0; i < seconds * rate; i++) z.watch(1 / rate, false, 1); return z.slow; }; assert.equal(watch(6, 20), false); come(); await s.everybody(); assert.equal(watch(0.8, 20), false, 'that was a moment ago'); assert.equal(watch(8, weak ? 25 : 60), weak, weak ? 'a card that goes on like that is too slow' : 'one that keeps up from then on is not'); }
   });
+  test('a scene of the title that cannot be made, has no room on the card or breaks down again and again leaves the card where it is, or brings it back, for the menu is on it; and whoever plays then plays', async () => {
+    const told = g.reportError; g.reportError = () => {}; try {
+      for (const trouble of ['none', 'build', 'room', 'later'] as const) {
+        let n = 0, t = 0; const { s, bench } = sessionOf({ clips: { one: { seconds: 12 }, two: { seconds: 12 } }, *build(w: any) { const me = w.demo ? ++n : 0; yield; if (me > 1 && trouble === 'build') throw new Error('a mistake in this scene'); w.player.walk({ at: [0, 0] }); return { me }; }, update(w: any, x: any) { if (x.me > 1 && trouble === 'later' && w.time > 3) throw new Error('it breaks down'); } }) as any, warm = bench.warmUp;
+        Object.assign(bench, { left: [], stops: false, within: false, fits() {}, piecemeal: Engine.prototype.piecemeal, warmUp: async () => { if (n > 1 && s.run.demo && trouble === 'room') throw new CardFull('no room'); return warm(); } }); s.wantsClip = false; const turns = new Turns(), reel = new Reel(takesOf(s.spec)), u: any = Object.create(GameScreens.prototype), away: number[] = [];
+        for (const [k, value] of Object.entries({ s, turns, reel, clip: null, stack: [1], stands: 0, leaves: 60, rolls: false, fresh: true, building: false, busy: false, phase: 'title', bare: null, held: null, input: {}, look: { style: 'vhs' }, still: { on: false, stop() {} }, veil: { classList: { add() {} } }, sign() {}, turn() {}, rests() {} })) Object.defineProperty(u, k, { value, writable: true });
+        s.screens = { loading() {}, show() {}, scene: () => u.scene(), frame() {} }; reel.next(); await s.begin(true); s.looping = true; for (let i = 0; i < 60 * 70; i++) { s.turn((t += 1000 / 60), false); u.takeTurns(1 / 60); if (turns.away && i % 60 === 0) away.push(i / 60); if (i % 20 === 0 || u.building) await wait(0); }
+        const second = away.filter((x) => x > 25).length; if (trouble === 'none') { assert.ok(second > 20 && n > 2, 'scene after scene'); continue; } assert.equal(turns.away, false, `${trouble}: nobody sees the menu any more`); assert.ok(trouble === 'later' ? second > 0 && second < 11 : !second, `${trouble}: the card was away at ${away}`); assert.ok(s.stuck && n < 5, `${trouble}: ${n} worlds`);
+        assert.equal(await s.begin(false), true); s.looping = true; for (let i = 0; i < 30; i++) s.turn((t += 1000 / 60), false); assert.ok(!s.stuck && s.run.time > 0.4, `${trouble}: his own run does not go`);
+      }
+    } finally { g.reportError = told; }
+  });
+  test('one clip after the other: the one that stands there from the start is the first, and the next one is another', () => {
+    const r = new Reel(['dock', 'yard', 'mill'].map((name) => ({ name, seconds: 12 }))), on = (): string => { r.scene(); return r.now.name; }, seen = [on()]; for (let i = 0; i < 4; i++) { r.want = r.next(); seen.push(on()); } assert.deepEqual(seen, ['dock', 'yard', 'mill', 'dock', 'yard']); assert.equal(on(), 'yard', 'back from a run it is the one it was');
+    const asked = new Reel(r.takes); asked.want = asked.named('mill'); asked.scene(); asked.want = asked.next(); asked.scene(); assert.equal(asked.now.name, 'dock', 'whoever was asked for by name comes before them');
+  });
   test('the next scene of a title is not begun before everything is here, or the picture would be dark until then', () => {
     let built = 0; const u: any = Object.create(GameScreens.prototype), turns = new Turns(2), s: any = { run: { time: 0, over: null }, phase: 'title', assets: { coming: true } }, put = (o: object): void => { for (const [k, value] of Object.entries(o)) Object.defineProperty(u, k, { value, writable: true }); };
     put({ s, clip: null, turns, stack: [1], stands: 0, rolls: false, fresh: false, building: false, input: {}, build: () => { built++; } }); for (let i = 0; i < 9; i++) u.takeTurns(1); assert.equal(built, 0); s.assets.coming = false; u.takeTurns(0.02); assert.equal(built, 1, 'then at once');
+  });
+});
+
+describe('what is made once', () => {
+  test('stays from run to run with all that hangs on it, is the same whichever run has made it, and leaves the chance of that run alone', async () => {
+    const paints: number[] = [], seen: any[] = [], { s } = sessionOf({ seed: 'each run', build(g: any) {
+      const before = g.rng.dice, wood = g.once('wood', () => { const map = new THREE.DataTexture(new Uint8Array(4), 1, 1); paints.push(g.rng.next()); return { skins: [new THREE.MeshStandardMaterial({ map })], shape: new THREE.BoxGeometry(1, 1, 1), n: 3 }; }); seen.push({ wood, dice: g.rng.dice === before });
+      g.world.add(new THREE.Mesh(wood.shape, wood.skins[0]), { at: [2, 0, 2] }); g.player.walk({ at: [0, 0] }); return {}; } }) as any; s.wantsClip = false; s.screens = null; for (let i = 0; i < 3; i++) await s.begin(false);
+    const [a, b, c] = seen; assert.ok(a.wood === b.wood && b.wood === c.wood); assert.deepEqual([paints.length, a.dice, b.dice], [1, true, true]); const { skins: [skin], shape } = a.wood; for (const x of [skin, skin.map, shape]) assert.equal(x.userData.keep, true); assert.equal(skin.clone().userData.keep, undefined, 'a copy belongs to its run');
+    const other = sessionOf({ build(g: any) { g.once('snow', () => 1); paints.push(g.once('wood', () => g.rng.next())); g.player.walk({ at: [0, 0] }); return {}; } }).s as any; other.wantsClip = false; other.screens = null; await other.begin(false, 77); assert.equal(paints[0], paints[1], 'by its name alone, whatever the run');
+  });
+  test('however deep it lies, and whatever goes round in a ring; but a copy of a shape belongs to its run, like that of a material, and goes with it', async () => {
+    const p = await play({ build(g: any) { g.player.walk({ at: [0, 0] }); return {}; } }), g = p.run, deep = (x: unknown): object => ({ a: { b: [{ c: new Map([['d', { e: { f: [x] } }]]) }] } }), skin = new THREE.MeshStandardMaterial(), key = new THREE.BoxGeometry(), ring: any = { skin }; ring.self = ring; g.once('deep', () => [deep(ring), new Map([[key, 1]])]); assert.deepEqual([skin.userData.keep, key.userData.keep], [true, true]); for (const bad of [deep(new THREE.Group()), new Map([[new THREE.Mesh(), 1]])]) assert.throws(() => g.once('bad', () => bad), /belongs to the one world/);
+    const land = g.once('land', () => { const s = new THREE.PlaneGeometry(4, 4, 2, 2); s.userData['name'] = 'moor'; return s; }), own = land.clone(), gone: string[] = []; land.addEventListener('dispose', () => gone.push('the kept one')); own.addEventListener('dispose', () => gone.push('its copy')); assert.deepEqual([own.userData, own.userData.keep, own.attributes.position.count], [{ name: 'moor' }, undefined, 9]); for (const s of [land, own]) g.scene.add(new THREE.Mesh(s, skin)); (Engine.prototype as any).release.call({ renderer: {} }, g.scene); assert.deepEqual(gone, ['its copy']);
+  });
+  test('is nothing that belongs to one world, and has a name', async () => {
+    const p = await play({ build(g: any) { g.player.walk({ at: [0, 0] }); return {}; } }), g = p.run; for (const bad of [() => new THREE.Group(), () => ({ all: [new THREE.Mesh()] })]) assert.throws(() => g.once('x', bad), /g\.once: "x"[^]*Fix: keep what it is made of/); assert.equal(g.once('x', () => 5), 5, 'what was refused is not kept'); for (const [n, f] of [['', () => 1], [3, () => 1], ['y', undefined]]) assert.throws(() => g.once(n, f), /g\.once[^]*Fix: /);
   });
 });
