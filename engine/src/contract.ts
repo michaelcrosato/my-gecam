@@ -103,7 +103,7 @@ export interface SkyPart extends System {
   backdrop(id: string | null, o?: { heading?: number }): void;
 }
 export interface LightPart {
-  /** A lamp in the world. Parent it to anything: `car.add(g.light.lamp({ kind: 'spot' }))`. `bare`: only its light, no glowing bulb to be seen. */
+  /** A lamp in the world. Parent it to anything: `car.object.add(g.light.lamp({ kind: 'spot' }))`. `bare`: only its light, no glowing bulb to be seen. */
   lamp(o?: LampOptions & { at?: Place; look?: Place; bare?: boolean }): Lamp;
 }
 
@@ -534,9 +534,9 @@ export interface UiPart extends System {
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /**
    * A long list to choose from, on a page of its own: `const to = g.ui.list('Where to?', [{ id: 'bar', label: 'The bar', note: 'open', group: 'Indoors' }, ...]); yield to; to.value` (null: put away). `at`: the row it begins at. `hint` of a row stands below while it is in
-   * focus. `search(words)` gives back the ids that fit what somebody types, best first: then there is a field to type in.
+   * focus. `search(words)` gives back the ids that fit what somebody types, best first: then there is a field to type in. `seconds`: so long he has, as with `ask`; then it is null.
    */
-  list(title: string, rows: readonly { id: string; label: string; note?: string; hint?: string; group?: string }[], o?: { at?: string; search?: (words: string) => readonly string[]; hint?: string }): Done & { readonly value: string | null };
+  list(title: string, rows: readonly { id: string; label: string; note?: string; hint?: string; group?: string }[], o?: { at?: string; search?: (words: string) => readonly string[]; hint?: string; seconds?: number }): Done & { readonly value: string | null };
   /**
    * Something found is read: a sheet of paper is held in front of the lens, in the light and noise of the picture. `kind`: a 'diary' page torn out (default), a 'letter', a 'form'
    * (typed; `title` is its heading), a 'postcard' (`title` is the address, ' - ' starts a new row), a 'label' as on a cassette. `by` signs it. `hand: false` types it, `hand: true` fills

@@ -13,7 +13,7 @@ import { approach, axial, curved, radial } from './stick.ts';
 import { type Extras, HubPad, NoPad, type Use } from './extras.ts';
 import { OWN_PAD } from './own-pad.ts';
 import { type HubSettings, hubSettings } from '../core/hub-settings.ts';
-import { bothSets, type Genre } from './sets.ts';
+import { bothSets, type Genre, MODE } from './sets.ts';
 import type { HidLike } from './dualsense.ts';
 import { isFields, Kept } from '../core/store.ts';
 
@@ -562,8 +562,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** The definition a name stands for right now: the one of this mode, or one of the wanted kind that rests. `fire@plane` means exactly that one. */
   private pick(name: string, types: readonly ActionType[] | null): Action | undefined {
     const ids = this.names.get(name); if (ids?.length === 1) return this.table.get(ids[0]!);
-    if (!ids) { // throttle@plane, where only aircraft have one, is the throttle
-      const [n, mode] = name.split('@') as [string, string?], one = mode && this.table.get(name) === undefined ? this.names.get(n) : undefined, a = one?.length === 1 ? this.table.get(one[0]!) : this.table.get(name); return one && !a?.modes?.includes(mode!) ? undefined : a;
+    if (!ids) { // throttle@plane, where only aircraft have one, is the throttle; and what has no mode counts in every one the game has
+      const [n, mode] = name.split('@') as [string, string?], one = mode && this.table.get(name) === undefined ? this.names.get(n) : undefined, a = one?.length === 1 ? this.table.get(one[0]!) : this.table.get(name); return one && !(a?.modes ?? [...this.modes(), ...this.sets.map((g) => MODE[g])]).includes(mode!) ? undefined : a;
     }
     let best: Action | undefined, most = -1;
     for (const id of ids) { const a = this.table.get(id)!, s = (!types || types.includes(a.type) ? 2 : 0) + (this.within(a) ? 1 : 0); if (s > most) { most = s; best = a; } }

@@ -1,5 +1,5 @@
 import { BackSide, DoubleSide, Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
-import type { Collider, Done, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
+import type { Collider, Done, Facing, Game, Hit, Place, Surface, Vehicle, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { goneFrom } from '../core/link.ts';
 import { type Bvh2, trees } from '../light/bvh/core.ts';
@@ -26,7 +26,7 @@ const raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), s = new Vector3(), q = new Vector3(), tri = [new Vector3(), new Vector3(), new Vector3()];
 
 /** Is this one of those, or part of one of them? */
-const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includes(x.object) || list.includes(x.owner)) return true; const v = x.owner.userData.vehicle; return !!v && (list.includes(v) || list.includes(v.object) || list.includes(VEHICLES)); };
+const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includes(x.object) || list.includes(x.owner)) return true; const v = x.owner.userData.vehicle ?? x.owner.userData.boat; return !!v && (list.includes(v) || list.includes(v.object) || list.includes(VEHICLES)); };
 /** Is it one of the copies that an instanced mesh draws? */
 const drawn = (x: Solid): boolean => x.nth === undefined || x.nth < (x.object as InstancedMesh).count;
 /** Among what a ray leaves out: the boxes of every vehicle. */
@@ -256,7 +256,7 @@ export class World implements WorldPart {
     if (!found) return null;
     const hit = (this.last = found as Solid), e = hit.toLocal.elements, normal = new Vector3(rx * e[0] + ry * e[1] + rz * e[2], rx * e[4] + ry * e[5] + rz * e[6], rx * e[8] + ry * e[9] + rz * e[10]).normalize(), behind = normal.dot(dir) > 0; if (behind) normal.negate();
     this.back = behind; // also of something mirrored: what is outside of it stays outside
-    return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: null };
+    return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: (hit.owner.userData['boat'] as Vehicle | undefined) ?? null /* one walks on it, and so it is solid like a house; cars and aircraft answer for themselves */ };
   }
 
   private last: Solid | null = null;

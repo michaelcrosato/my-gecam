@@ -168,7 +168,7 @@ declare module '../contract.ts' {
     /** A bullet, a blow or a blast has hit somebody who was alive. `armed`, `surrendered`, `cuffed` and `holding` ('remote', the id of the gun, or null) say how it was in the moment before: the rules of engagement are yours. */
     on(event: 'shot', fn: (e: { who: Person; by: unknown; armed: boolean; surrendered: boolean; cuffed: boolean; holding: string | null; killed: boolean }) => void): void;
     /** A sound people notice: 1 is a shot (60 m), 0.3 running feet, 0.1 a walk. */
-    noise(at: Vector3, loud: number, what?: string, by?: unknown): void;
+    noise(at: Place | Target, loud: number, what?: string, by?: unknown): void;
   }
   /**
    * They keep apart, go from cover to cover under fire while the others shoot, call out what they see, make way for the leader in doors and corridors, catch up
@@ -369,7 +369,8 @@ export class People implements PeoplePart, Hittable {
 
   // ---------------------------------------------------------------------------------------------- what can be heard and seen
   /** A sound that people notice: 1 is a shot (heard at 60 m), 0.3 running feet, 0.1 a walk. Walls halve the way it carries. */
-  noise(at: Vector3, loud: number, what = 'noise', by: unknown = null): void {
+  noise(where: Place | Target, loud: number, what = 'noise', by: unknown = null): void {
+    const at = (where as Vector3).isVector3 ? where as Vector3 : this.g.world.point((Array.isArray(where) || (where as Object3D).isObject3D ? where : (where as { position?: Vector3 }).position ?? where) as Place);
     for (const p of this.all) { if (p === by || !p.alive || !p.mind?.heard) continue; const d = p.position.distanceTo(at), far = loud * 60; if (d > far || (d > far * 0.5 && !this.carries(p.position, at, d))) continue; p.mind.heard(at, loud, what, by); }
     if (what === 'shot') this.scatter(at);
   }

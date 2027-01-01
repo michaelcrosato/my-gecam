@@ -1,0 +1,164 @@
+{
+ "source": "48e640b08a93",
+ "lines": [
+  {
+   "voice": "announcer_tv",
+   "how": "calm",
+   "text": "Five minutes to midnight, folks! Five minutes left of the eighties!",
+   "radio": "tv"
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Lights out, gentlemen. Lights out."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Somebody is out of bed."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "No candles in the dormitory!"
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "I must have dreamt it.",
+   "together": true
+  },
+  {
+   "voice": "announcer_tv",
+   "how": "calm",
+   "text": "Four minutes to go, and the storm is taking down power lines all over the county.",
+   "radio": "tv"
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "I heard that, Jenkins."
+  },
+  {
+   "voice": "announcer_tv",
+   "how": "calm",
+   "text": "Three minutes, folks. If you have light where you are, be grateful.",
+   "radio": "tv"
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Hm. The wind."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Somebody has moved the umbrella stand."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Who left a laundry basket in the corridor?",
+   "together": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Mind the footstool. Always that footstool.",
+   "together": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "What on earth are you all doing out of bed?"
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Put that lamp out!",
+   "together": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "There is a draught in the east wing, Matron.",
+   "together": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Is that you, Jenkins?",
+   "together": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "In a wardrobe, Matron. Upstairs, behind the coats."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Who is running in my corridor?"
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "In the deep freeze, Matron. In the garage, with the peas."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Twelve beds. Eleven boys. Somebody is missing."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Dormitory."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "No, madam. They are all fast asleep."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Forty-one years. And not one of them could fold a shirt."
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "sad",
+   "text": "Who has been at the biscuits?"
+  }
+ ],
+ "cast": {
+  "RED": {
+   "voice": "man",
+   "mood": "calm"
+  },
+  "BLUE": {
+   "voice": "woman_young",
+   "mood": "calm"
+  },
+  "Mr. Pym": {
+   "voice": "old_man_slow",
+   "mood": "tired"
+  },
+  "Kevin": {
+   "voice": "man_young",
+   "mood": "scared"
+  },
+  "pym": {
+   "voice": "old_man_slow",
+   "mood": "tired"
+  },
+  "kevin": {
+   "voice": "man_young",
+   "mood": "scared"
+  },
+  "you": {
+   "voice": "man",
+   "mood": "calm"
+  }
+ }
+}

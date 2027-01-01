@@ -57,8 +57,10 @@ export class Motor {
   stop(): void { this.gone = true; }
   /** The synthesiser's own idea of speed. */
   get turns(): number { const s = this.spec; if (!Number.isFinite(this.rpm)) return 0; return s.kind === 'piston' || s.kind === 'electric' ? Math.max(this.rpm, 0) : s.kind === 'heli' ? this.rpm / s.rpm : this.rpm > 3 ? this.rpm / 100 : this.rpm; }
+  /** As much of `load` as there can be: many a game writes `throttle - brake`, and with less than nothing an engine just idles. */
+  get push(): number { return this.load > 0 ? Math.min(2, this.load) : 0; }
   /** Loudness of the whole engine right now at 1 m. */
-  get spl(): number { const s = this.spec; if (s.kind === 'road') return 70; if (this.turns <= 0) return -99; const x = s.kind === 'piston' || s.kind === 'electric' ? this.rpm / s.redline : this.turns; if (s.kind === 'electric') return s.spl + 20 * Math.log10(Math.max(0.01, (0.3 + 0.7 * Math.min(1, this.load) ** 0.7) * x * Math.sqrt(x))); return s.spl + 20 * Math.log10(Math.max(0.05, (0.11 + 0.89 * Math.min(1, this.load) ** 0.8) * (0.3 + 0.7 * x))) + (s.kind === 'piston' && s.prop ? 3 : 0); }
+  get spl(): number { const s = this.spec; if (s.kind === 'road') return 70; if (this.turns <= 0) return -99; const x = s.kind === 'piston' || s.kind === 'electric' ? this.rpm / s.redline : this.turns; if (s.kind === 'electric') return s.spl + 20 * Math.log10(Math.max(0.01, (0.3 + 0.7 * Math.min(1, this.push) ** 0.7) * x * Math.sqrt(x))); return s.spl + 20 * Math.log10(Math.max(0.05, (0.11 + 0.89 * Math.min(1, this.push) ** 0.8) * (0.3 + 0.7 * x))) + (s.kind === 'piston' && s.prop ? 3 : 0); }
   /** Point of the exhaust (0) or of the engine (1). */
   seat(k: 0 | 1, out: Vector3): Vector3 {
     const [back, up] = this.seats[k], o = (this.on as Vehicle).object ?? (this.on as Object3D);

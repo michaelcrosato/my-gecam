@@ -349,24 +349,23 @@ export class Hud {
     };
     const menu = ownPress(createMenu(this.input, { title: question, kind: 'answer', className: up ? 'ask up' : 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(this.input); return false; }, onSound: (w) => this.onSound?.(w) }));
     this.dropOffers();
-    const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
     asked.menu = menu; this.open = asked; this.opens(); this.dirty = true;
     return asked;
   }
   /** What has been asked comes up, unless a menu lies over the picture: in a round the world goes on behind that, and the question waits under it until he is back. Nobody would see either of them, and his next press would answer. */
   private opens(): void {
-    const m = this.open?.menu; if (!m || m.isOpen || this.root.hidden) return; m.open(); const find = m.el.querySelector<HTMLInputElement>('.menu-find'); if (find && this.input.device === 'kbm') setTimeout(() => find.focus({ preventScroll: true }), 30); // not the letter that opened it
+    const m = this.open?.menu; if (!m || m.isOpen || this.root.hidden) return; if (this.open!.seconds) { const bar = document.createElement('i'); bar.className = 'ask-time'; m.el.append(bar); } m.open(); const find = m.el.querySelector<HTMLInputElement>('.menu-find'); if (find && this.input.device === 'kbm') setTimeout(() => find.focus({ preventScroll: true }), 30); // not the letter that opened it
   }
   /** A long list on a page of its own. Whoever has a keyboard types what he looks for; arrows, Enter and Esc go to the list meanwhile. */
-  list(title: string, rows: readonly ListRow[], o: { at?: string; search?: ((words: string) => readonly string[]) | null; hint?: string }): Question {
+  list(title: string, rows: readonly ListRow[], o: { at?: string; search?: ((words: string) => readonly string[]) | null; hint?: string; seconds?: number }): Question {
     if (this.open) fail('ui.list', `"${title}" came while a question is still open`, 'wait for its answer first: const pick = g.ui.ask(...); yield pick; then show the list.');
-    const state = { value: null as string | null, done: false }, hud = this, asked: Asked = { get done() { return state.done; }, get value() { return state.value; }, left: Infinity, seconds: 0, menu: null, settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; hud.dirty = true; if (this.menu?.isOpen) this.menu.close(); } };
+    const state = { value: null as string | null, done: false }, hud = this, asked: Asked = { get done() { return state.done; }, get value() { return state.value; }, left: o.seconds ?? Infinity, seconds: o.seconds ?? 0, menu: null, settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; hud.dirty = true; if (this.menu?.isOpen) this.menu.close(); } };
     const menu = ownPress(createMenu(this.input, { title, kind: 'answer', className: 'page rows', root: this.root, items: rows.map(({ id, label, note, hint }) => ({ id, label, note, hint, onSelect: () => asked.settle(id) })), onBack: () => { asked.settle(null); return false; }, onSound: (w) => this.onSound?.(w) })), listEl = menu.el.querySelector('.menu-list')!;
     let group = ''; for (const r of rows) { if (r.group && r.group !== group) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = show('answer', r.group); listEl.querySelector(`[data-id="${CSS.escape(r.id)}"]`)!.before(h); } group = r.group ?? ''; }
     this.dropOffers(); asked.menu = menu; this.open = asked;
     if (o.search) {
       const f = document.createElement('input'); f.className = 'menu-find'; f.type = 'text'; f.autocomplete = 'off'; f.spellcheck = false; f.enterKeyHint = 'go'; f.placeholder = show('answer', o.hint ?? 'Type what you are looking for'); listEl.before(f);
-      f.addEventListener('input', () => { const t = f.value.trim(); menu.only(t ? o.search!(t) : null); }); f.addEventListener('keydown', (e) => { if (e.isComposing) return; const way = { ArrowDown: 'down', ArrowUp: 'up' }[e.key] as 'down' | 'up' | undefined; if (way) menu.model.move(way); else if (e.key === 'Enter') menu.select(); else if (e.key === 'Escape') { if (f.value) { f.value = ''; menu.only(null); } else menu.back(); } else return; e.preventDefault(); });
+      f.addEventListener('input', () => { const t = f.value.trim(); menu.only(t ? o.search!(t) : null); }); f.addEventListener('keydown', (e) => { if (e.isComposing) return; const way = { ArrowDown: 'down', ArrowUp: 'up' }[e.key] as 'down' | 'up' | undefined; if (way) menu.model.move(way); else if (e.key === 'Enter') menu.select(); else if (e.key === 'Escape') { if (f.value) { f.value = ''; menu.only(null); } else menu.back(); } else if (e.key === 'Tab') menu.back() /* often the key that has opened it, and nobody writes it */; else return; e.preventDefault(); });
       f.addEventListener('pointerdown', (e) => e.stopPropagation());
     }
     this.opens(); if (o.at && rows.some((r) => r.id === o.at)) menu.model.focus(o.at); this.dirty = true; return asked;

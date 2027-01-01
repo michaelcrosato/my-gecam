@@ -55,8 +55,8 @@ export class Traffic {
     const speed = (this.kmh / 3.6) * (0.84 + 0.3 * rank + r.bell(0.06)); let c = car;
     if (!c) { c = this.v.make(r.pick(this.ids), { at: [0, 0, 0], facing: 0, extra: true }); this.cars.push(c); }
     const heavy = c.spec.mass > 3000, pace = Math.min(speed * (heavy ? 0.88 : 1), (c.spec.real?.top ?? 160) / 3.6 * 0.85), f = new Follow(this.v, this.route, { kmh: pace * 3.6, skill: r.range(0.45, 0.85), lane: i, overtake: !heavy && lanes.length > 1 && (this.eager >= 1 || r.chance(this.eager)), careful: this.careful }); f.against = against;
-    c.damage = 0; c.driver = f; this.own.set(c, f); c.indicator = 'off'; l.at(d, side); c.place([l.x, l.y + 0.03, l.z], Math.atan2(l.hx, -l.hz) / RAD + (against ? 180 : 0), Math.min(pace, 25 + pace * 0.4, Math.sqrt(5 * (free - 14))));
-    (c as any).road = undefined; f.rolling = Math.min(pace, Math.sqrt(5 * (free - 14))); c.rail = { hold: (x, dt) => this.slide(x, dt, f, against ? -1 : 1, side, pace) };
+    c.damage = 0; c.driver = f; this.own.set(c, f); c.indicator = 'off'; const first = Math.min(pace, Math.sqrt(5 * (free - 14)), this.bends(d, against ? -1 : 1, side, c.spec.grip)); l.at(d, side); c.place([l.x, l.y + 0.03, l.z], Math.atan2(l.hx, -l.hz) / RAD + (against ? 180 : 0), Math.min(25 + pace * 0.4, first));
+    (c as any).road = undefined; f.rolling = first; c.rail = { hold: (x, dt) => this.slide(x, dt, f, against ? -1 : 1, side, pace) };
     return true;
   }
   /**
@@ -78,13 +78,15 @@ export class Traffic {
     b.put(l.x, l.y, l.z, nx * n, n, nz * n, Math.atan2(l.hx * sign, -l.hz * sign), v); for (const w of b.wheels) w.turn += (v / w.radius) * dt; c.pose();
   }
 
+  /** So fast a car with that grip goes round what bends there and within the next forty metres: in a hairpin nobody may be let off his rail at the speed of the open road. */
+  private bends(d: number, sign: number, side: number, grip: number): number { const l = this.line; let v = 99; for (const on of [0, 12, 24, 36]) { const { k } = l.at(d + sign * on), r = Math.abs(1 / (k || 1e-6)) - Math.sign(k) * side; v = Math.min(v, Math.sqrt(8 * grip * Math.max(4, r) + 3 * on)); } return v; }
   /** Cars on rails do not drive through each other: whoever catches a slower one follows it. */
   private queue(now: number): void {
     const l = this.line, afoot = this.careful ? this.v.afoot.filter((w) => { const s = w.on(l, now); return Math.abs(s.side) < l.half + s.wide && s.high < 2.2 && s.high > -1.5; }) : []; for (const c of this.cars) {
       const f = c.driver; if (!c.rail || c.gone || !(f instanceof Follow)) continue; const q = onLine(c, l, now), sign = f.against ? -1 : 1; let gap = 160, u = 99;
       for (const o of this.v.all as Car[]) { if (o === c || o.gone) continue; const w = onLine(o, l, now); if (Math.abs(w.side - q.side) > 1.7 || Math.abs(w.high - q.high) > 3) continue; const g = l.ahead(q.d, w.d) * sign - c.half[2] - o.half[2]; if (g > -6 && g < gap && l.ahead(q.d, w.d) * sign > 0) { gap = g; u = Math.max(0, w.v * sign); } }
       for (const w of afoot) { const s = w.on(l, now), g = l.ahead(q.d, s.d) * sign - c.half[2]; if (g > 0 && g < gap && Math.abs(s.side - q.side) < s.wide + 1.5) { gap = g; u = w.shut ? 0 : Math.max(0, s.along * sign); } } // those far away stop for them as well
-      const rest = l.closed || f.leads ? 1e9 : (f.against ? q.d : l.length - q.d) - 12, want = Math.min(f.wish, u + (gap - 6 - f.rolling * 0.9) * 0.3, Math.sqrt(4.4 * Math.max(0, rest))); f.rolling = Math.max(0, f.rolling + Math.min(0.12, Math.max(-0.5, want - f.rolling)));
+      const rest = l.closed || f.leads ? 1e9 : (f.against ? q.d : l.length - q.d) - 12, want = Math.min(f.wish, u + (gap - 6 - f.rolling * 0.9) * 0.3, Math.sqrt(4.4 * Math.max(0, rest)), this.bends(q.d, sign, q.side, c.spec.grip)); f.rolling = Math.max(0, f.rolling + Math.min(0.12, Math.max(-0.5, want - f.rolling)));
     }
   }
 

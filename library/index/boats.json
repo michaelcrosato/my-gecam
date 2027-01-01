@@ -308,7 +308,8 @@
    "hull_rush",
    "truck_horn",
    "splash",
-   "water_lap"
+   "water_lap",
+   "siren_hilo"
   ],
   "data": {
    "size": [

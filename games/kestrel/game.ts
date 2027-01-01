@@ -8,7 +8,7 @@ import type { Strip } from 'gecam/place/nature/index.ts';
  */
 
 type Who = 'walt' | 'june' | 'gus' | 'roy' | 'ada' | 'nora';
-type Line = { who: Who; text: string; mood?: 'calm' | 'tired' | 'sad' | 'happy' | 'scared' | 'angry' };
+type Line = { who: Who; text: string; mood?: 'calm' | 'tired' | 'sad' | 'happy' | 'scared' | 'angry'; /** Waits until the needle stands up. */ ahead?: true };
 
 /** Film runs at 24 pictures a second; hands on a stick want 60, so the machine is the film camera with a faster motor. */
 
@@ -63,7 +63,7 @@ interface Kept { leg: number; fuel: number; score: number; hard: number; late: b
 const TALK: readonly (readonly (Line | number)[])[] = [
   [
     13, { who: 'nora', text: 'You sleep last night, Walt?' }, { who: 'walt', text: 'Some. [sigh] Not so you\'d notice.', mood: 'tired' },
-    5, { who: 'walt', text: 'Loon Lake\'s dead ahead. June\'ll have coffee on.', mood: 'tired' },
+    5, { who: 'walt', text: 'Loon Lake\'s dead ahead. June\'ll have coffee on.', mood: 'tired', ahead: true },
   ],
   [
     4, { who: 'nora', text: 'Who\'s still living up at Kestrel?' }, { who: 'walt', text: 'Ada.', mood: 'calm' }, 1.2, { who: 'walt', text: 'Just Ada, now.', mood: 'tired' },
@@ -291,7 +291,7 @@ export default game({
     /** Light, wind and weather of a leg, all at once: always inside a cut. */
     const day = (i: number) => {
       const L = LEGS[i], late = s.late && i >= 2;
-      g.sky.time = (g.args.time as string) ?? (i === 3 && late ? '19:20' : i === 2 && late ? '17:55' : L.time);
+      g.sky.time = (g.args.time as string) ?? (i === 3 && late ? '19:30' : i === 2 && late ? '18:50' : L.time);            // the sun goes down at seven: whoever has waited for the gas sees it
       g.sky.change((g.args.weather as 'hazy') ?? L.weather, 0);
       s.air0 = { wind: L.wind + (late ? 2 : 0), rough: L.rough + (late ? 0.1 : 0), icing: L.icing, load: L.load }; feel(); g.cam.exposure = L.iris;
       if (g.args.haze) g.sky.haze = Number(g.args.haze);
@@ -307,10 +307,10 @@ export default game({
     /** Everything that happens on one leg in the air. */
     const flight = (i: number) => {
       if (!g.challenge) g.run(function* () {                       // the talk
-        for (const [n, part] of TALK[i].entries()) {
-          if (n < s.spoken) continue;                              // whoever goes on in the middle of a leg has heard the first of it
+        let n = -1; for (const part of TALK[i]) {                  // not `.entries()`: whoever gives these people their voices reads the table here, and loses who says what
+          if (++n < s.spoken) continue;                            // whoever goes on in the middle of a leg has heard the first of it
           if (typeof part === 'number') yield part;
-          yield () => quiet() || s.leg !== i || s.scene;
+          yield () => (quiet() && (typeof part === 'number' || !part.ahead || Math.abs(plane.approach?.turn ?? 0) < 12)) || s.leg !== i || s.scene;
           if (s.leg !== i || s.scene || s.dead) return;
           if (typeof part !== 'number') yield voice(part);
           s.spoken = n + 1;
@@ -414,14 +414,11 @@ export default game({
           yield voice(s.late ? { who: 'walt', text: 'Okay. Pump it.', mood: 'tired' } : { who: 'walt', text: 'Can\'t wait. I want the daylight.', mood: 'calm' });
         }
         if (!gone) yield wait(i === 3 ? 1.6 : 0.6);
-        if (i === 3) {
-          if (!gone) { // from outside: two people, a row of fires, snow
-            const [x, z] = at(-9.5, -7.4); g.cam.exposure = -0.25; g.cam.cut(() => g.cam.tripod([x, g.world.ground(x, z).y + 1.35, z], [at(0.8, -1.2)[0], plane.position.y + 0.35, at(0.8, -1.2)[1]]));
-            yield 0.6; g.sound.music('music_nature_film', { over: true, gain: 0.6 });
-            yield pass(g.sound.speak('The Kestrel post office closed that night. Walt and Ada were married in the spring.', { voice: 'narrator' }));
-            yield wait(2);
-          }
-          return finish(true);
+        if (i === 3) { // from outside: two people, a row of fires, snow. Whoever has left the talk gets this all the same, for it is how the story ends; pressed once more it is over
+          gone = false; const [x, z] = at(-9.5, -7.4); g.cam.exposure = -0.25; g.cam.cut(() => g.cam.tripod([x, g.world.ground(x, z).y + 1.35, z], [at(0.8, -1.2)[0], plane.position.y + 0.35, at(0.8, -1.2)[1]]));
+          yield 0.6; g.sound.music('music_nature_film', { over: true, gain: 0.6 });
+          yield pass(g.sound.speak('The Kestrel post office closed that night. Walt and Ada were married in the spring.', { voice: 'narrator' }));
+          yield wait(2); return finish(true);
         }
         s.leg = i + 1;
         // From here a loss costs one leg, not the day; what is in the tanks then is enough for somebody who has learned the way.
@@ -442,7 +439,7 @@ export default game({
     const pouch = () => { const o = g.props.add('mail_bag', { at: [plane.position.x, plane.position.z], solid: false }); o.scale.multiplyScalar(0.52); return o; };
 
     const hint = () => { g.after(3, () => { if (plane.onGround && plane.speed < 15) g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); }); };
-    const begin = () => { s.air = 0; s.spoken = 0; s.still = 0; s.said = null; s.told = {}; goal(); flight(s.leg); hint(); };
+    const begin = () => { s.air = 0; s.spoken = 0; s.still = 0; s.lastIce = 0; s.said = null; s.told = {}; goal(); flight(s.leg); hint(); };
 
     const finish = (won: boolean, title = '', why = '') => {
       const minutes = Math.round(plane.fuel * 290 / plane.thirst * 0.85);
@@ -540,7 +537,7 @@ export default game({
       s.landing = p.lastLanding; const v = p.lastLanding.verticalSpeed;
       s.hard = Math.max(s.hard, v); g.input.rumble({ strong: Math.min(1, 0.25 + v * 0.2), weak: 0.4, seconds: 0.2 }); g.log('touch', v.toFixed(1), 'm/s', p.lastLanding.onStrip ? 'on strip' : 'OFF strip');
       if (!g.auto && p.speed > 22) g.ui.tell('Brake: hold {throttle-} and {airbrake}', { seconds: 5 });
-      if (g.time > s.lastTouch + 4) { s.lastTouch = g.time; p.pilot.say(g.rng.pick(v < 1.1 ? TOUCH.soft : v < 2.1 ? TOUCH.fair : v < 3.4 ? TOUCH.hard : TOUCH.bent), { ...headset(p), mood: 'tired' }); }
+      if (g.time > s.lastTouch + 4) { s.lastTouch = g.time; const said = v < 1.1 ? TOUCH.soft : v < 2.1 ? TOUCH.fair : v < 3.4 ? TOUCH.hard : TOUCH.bent; p.pilot.say(said[s.leg % said.length], { ...headset(p), mood: 'tired' }); }          // in turn: who lands well four times must not hear the same joke four times
     }
     // Standing on the right strip
     // The film forgives a landing that ends a good way behind the strip; where it is counted, only the strip and what lies next to it will do.
@@ -564,7 +561,8 @@ export default game({
     }
     if (s.round) return;
     // How high she would be over the beginning of the strip if she went on like this. Whoever would reach it is not too low, however low it looks.
-    const edge = way ? way.above + (p.verticalSpeed * way.left) / Math.max(20, p.speed) : 0, called = way?.say === 'low' && way.left < 700 && edge > 3 && p.controls.throttle > 0.25 ? null : way?.say;
+    // And in a cloud, with the power off, she slows down by herself: to pull would be further up into it.
+    const edge = way ? way.above + (p.verticalSpeed * way.left) / Math.max(20, p.speed) : 0, called = (way?.say === 'low' && way.left < 700 && edge > 3 && p.controls.throttle > 0.25) || (way?.say === 'fast' && p.inCloud > 0.3 && p.controls.throttle <= 0.06) ? null : way?.say;
     const word = called ?? (way?.final && Math.abs(way.turn) < 15 && way.above > way.left * 0.055 && g.time > Math.max(s.near, (s.told.low ?? -99) + 12) && p.controls.throttle > 0.6 && p.ice <= 0.35 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null); // with ice on her wings she sinks by herself: then the word is to keep some power
     if (word !== s.said && !p.onGround && g.time > 16 && !(word === 'climb' && (s.air < 20 || p.verticalSpeed > 1.5))) {
       s.said = word; const call = word && CALLS[word];
@@ -586,7 +584,12 @@ export default game({
     const v = p.velocity, q = p.position, white = word !== 'climb' && v.y > 2 && p.air.cloud(q.x + v.x * 12, q.y + v.y * 12, q.z + v.z * 12) > 0.35;
     const tip = p.ice > 0.35 && way?.final && p.controls.throttle < 0.35 && p.height < 160 ? 'Heavy with ice. Keep some {throttle+} until she is down' : s.cloudy > 5 && v.y > -1.5 ? 'In the cloud. Down out of it: {stick.forward}' : white ? 'Stay under the cloud: {stick.forward} a little' : way && !way.final && v.y > 3 && p.controls.throttle > 0.6 && q.y > way.point.y + 160 ? 'High enough: less power, {throttle-}' : null;
     if (tip && !g.auto && !p.onGround && s.air > 25 && g.time > s.tip) { s.tip = g.time + 20; g.ui.tell(tip, { seconds: 5 }); }
-    if (Math.max(p.ice, p.frost * 0.6) > 0.22 && g.time > s.lastIce && !p.onGround && !p.pilot.talking) { s.lastIce = g.time + 45; g.log('ice', p.ice.toFixed(2), 'glass', p.frost.toFixed(2)); p.pilot.say(g.rng.pick(['That\'s ice on the wing. Get us out of this cloud.', 'She\'s getting heavy. Get below it.']), { ...headset(p) }); g.ui.tell('Ice: get out of the cloud', { seconds: 4 }); }
+    // High up there is a way out of the cloud. Low, and close over the strip, there is none, at Kestrel it hangs down to the snow: there he waits with it until she really is heavy, for until then the word is to take the power back.
+    const out = p.inCloud > 0.3 && p.height > 140 && (way?.above ?? 999) > 120;
+    if ((out ? Math.max(p.ice, p.frost * 0.6) > 0.22 : p.ice > 0.35) && g.time > s.lastIce && !p.onGround && !p.pilot.talking) {
+      s.lastIce = g.time + (out ? 45 : 999); s.tip = Math.max(s.tip, g.time + 12); g.log('ice', p.ice.toFixed(2), 'glass', p.frost.toFixed(2));
+      p.pilot.say(out ? g.rng.pick(['That\'s ice on the wing. Get us out of this cloud.', 'She\'s getting heavy. Get below it.']) : 'She\'s getting heavy. Keep some power on.', { ...headset(p) }); g.ui.tell(out ? 'Ice. Down out of the cloud: {stick.forward}' : 'Heavy with ice. Keep some {throttle+} until she is down', { seconds: 4 });
+    }
     if (p.fuel < 0.115 && !s.fuelSaid && !p.onGround && !p.pilot.talking) { s.fuelSaid = true; g.log('fuel lamp'); p.pilot.say('Don\'t look at that one. It always says empty.', { ...headset(p), mood: 'tired' }); }
     if (p.fuel > 0.02) s.bad = 0;
     if (p.fuel <= 0 && !p.onGround && !s.bad) { s.bad = 1; g.log('tanks dry'); p.pilot.say('That\'s it. That\'s the gas gone.', { ...headset(p), mood: 'scared' }); g.ui.tell('No engine. Glide: keep the nose down and find somewhere flat', { seconds: 7 }); }

@@ -101,7 +101,7 @@ export async function casting(id, out) {
 /** The command: a sentence, or somebody of the library, becomes somebody made of blobs whom every game can use. */
 export async function person(c) {
   const { spawnSync } = await import('node:child_process'), { loadIndex } = await import('./library.mjs'), [first, ...more] = c.rest, own = path.join(ROOT, 'tools/person'), python = path.join(WORKSHOP, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
-  const show = async (id) => c.rel(await casting(id, c.flags.out ? path.resolve(c.flags.out) : path.join(ROOT, `.cache/person-${id}.png`)));
+  const show = async (id) => c.rel(await casting(id, c.flags.out ? path.resolve(first === 'look' && more.length > 1 ? c.flags.out.replace(/(\.png)?$/, `-${id}.png`) /* each has his own */ : c.flags.out) : path.join(ROOT, `.cache/person-${id}.png`)));
   if (!first || first === 'help') c.oops('gecam person needs somebody', './gecam person "a stout man of 55, a trucker, in a quilted waistcoat" --id trucker_joe   or, to see somebody of the library filmed: ./gecam person look ranger. What makes a good sentence: ./gecam help person');
   for (const k of ['id', 'body', 'note', 'again', 'out']) if (c.flags[k] === true || c.flags[k] === '') c.oops(`--${k} says nothing`, { id: '--id trucker_joe', body: '--body man_denim_jacket (whose build he gets: ./gecam find --kind person)', note: '--note "the cap is green"', again: '--again sides   (or corners, head, hand)', out: '--out joe.png' }[k]);
   if (first === 'dyes' && !more.length) c.oops('gecam person dyes needs somebody', './gecam person dyes trucker_joe   (which of his clothes a dye takes, after you have written it into garments.json: ./gecam help person)');

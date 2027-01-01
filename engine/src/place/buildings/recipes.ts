@@ -149,7 +149,7 @@ function kitchen(m: Room): void {
   table(m, worn ? 'worn' : r.pick(['round', 'formica', 'wood']), dirtyTable(m, t));
   const bin = m.pick(['bin_pedal']); if (bin) m.wall(bin, { want: 'corner' });
   if (worn && m.has('trash_bag')) m.wall('trash_bag', { want: 'corner' });
-  const cal = space.bare(0.3, 1.3, 1.75, m.tall); if (cal) m.hang(cal.edge, cal.s, () => t.picture('papers', 8, 0.26, 0.35, 1.52, 'none'));
+  const cal = space.bare(0.3, 1.3, 1.75, m.tall); if (cal) m.hang(cal.edge, cal.s, () => t.picture('papers', m.g.sky?.time?.startsWith('1990-10') ? 8 : 9, 0.26, 0.35, 1.52, 'none')); // the calendar is of October 1990; in any other month the pizza man's list hangs there
   const clock = space.bare(0.34, 1.75, 2.1, m.tall); if (clock) m.hangModel('wall_clock', clock.edge, clock.s, 1.92);
   m.pictures(2, ['drawings', 'photos', 'paintings']);
   if (m.chance(0.7)) m.curtains(cloth(m, CURTAINS.kitchen), { long: false, shut: 0.35 }); else m.blinds({ drop: 0.45 });

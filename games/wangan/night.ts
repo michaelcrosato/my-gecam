@@ -33,13 +33,17 @@ export function* night(g: Game) {
   const spot = (d: number, lane: number) => { const p = route.at(d, road.lane(lane)); return { at: p.point, facing: p.heading }; };
   const along = (c: { position: any }): number => route.nearest(c.position).distance;
   const between = (a: { position: any }, b: { position: any }): number => ((along(a) - along(b) + L * 1.5) % L) - L / 2;
+  /** Does he point back to where he came from? */
+  const turned = (c: Car): boolean => Math.cos(((c.heading - route.at(along(c)).heading) * Math.PI) / 180) < -0.3;
   const first = Number(g.from?.duel ?? g.args.duel ?? (g.demo ? (g.seed - 1) % 3 : 0)), home = first > 2;          // home: all three are beaten, and it is getting light
 
   const made = () => {
     const c = g.vehicles.add('coupe_jp', {
       ...spot(DUELS[Math.min(2, first)]!.at, 1), color: '#1b1d22', kmh: 110, tune: { power: g.tune.power, grip: g.tune.grip, brakes: 1.2, steer: 0.85 },
       cabin: { color: '#070708', shine: 0.7, mirror: 'wide' }, sleeves: '#1d2430', name: 'YOU',
-    }); c.fragile = 0.5; return c;
+    }); c.fragile = 0.5;
+    c.onReset = () => { const p = route.nearest(c.position); return turned(c) ? spot(p.distance, clamp(Math.round((p.side - road.lane(0)) / route.laneWidth), 0, 2)) : null; };      // whoever stands the wrong way round is turned round as well
+    return c;
   };
   let car = made(); g.vehicles.help = 'easy'; g.cam.exposure = -0.3;       // another one after a crash, where the night goes on
   const away = (i: number) => { const r = road.ramps[i % road.ramps.length]!.route, p = r.at(r.length - 40, 0); return { at: p.point, facing: p.heading }; };   // whoever has no part in it stands down in a street
@@ -71,7 +75,7 @@ export function* night(g: Game) {
     /** Falling back is judged more kindly: who hangs on 50 m behind is still in it, but not for ever. */
     behind: () => Math.max(s.limit(), s.they.behind - Math.max(0, g.time - s.began - 125)),
     get they() { return THEY[g.choices.rivals as keyof typeof THEY]; },
-    along, between, spot,
+    along, between, spot, turned, wrong: 0, warned: false,
     once(id: string, text: string) { if (!g.demo && s.script && !s.told.has(id)) { s.told.add(id); g.ui.tell(text, { seconds: 5 }); } },
     /** With which buttons one drives: for whoever has never yet driven a duel with this kind of device, and again when he picks up another. A phone drives by itself. */
     teach() {
@@ -199,10 +203,10 @@ export function* night(g: Game) {
     const shots: Shot[] = n === 0 ? ['road', 'rival', 'wheel', 'road'] : n === 1 ? ['road', 'wheel', 'who', 'road'] : ['road', 'wheel', 'behind', 'road'];
     yield 13; show(shots[0]!, 6);
     // While somebody speaks, his words stand below the windscreen, and the tip would lie on the road: it waits for him, but not for ever
-    if (n === 1) go(function* () { const until = g.time + 8; yield () => g.time - s.spoke > 5 || g.time > until || s.phase !== 'duel'; if (s.phase === 'duel') s.once('aside', 'Slow car ahead? {headlights} asks it to move over.'); });
+    if (n < 2) go(function* () { const until = g.time + 8; yield () => g.time - s.spoke > 5 || g.time > until || s.phase !== 'duel'; if (s.phase === 'duel') s.once('aside', 'Slow car ahead? {headlights} asks it to move over.'); });
     yield 5; if (n === 2) go(() => dark(9));
     yield 4;
-    if (n === 0) { yield () => s.gap() < -14 || s.gap() > 8; if (s.gap() < 0) ogawa('Stay behind her for a moment. There is no wind there.'); else ogawa('Good! You are in front. Now make it a big gap.'); }
+    if (n === 0) go(function* () { const until = g.time + 15; yield () => (s.gap() < -14 && s.gap() > -60) || s.gap() > 8 || g.time > until; if (s.phase !== 'duel' || g.time > until) return; if (s.gap() < 0) ogawa('Stay behind her for a moment. There is no wind there.'); else ogawa('Good! You are in front. Now make it a big gap.'); });
     if (n === 1) go(() => twoLorries(2, true));
     if (n === 2) go(patrols);
     yield 12; show(shots[1]!, 5);
@@ -240,7 +244,7 @@ export function* night(g: Game) {
         for (let k = lorries.length; k-- > 0;) if (lorries[k]!.wrecked) lorries.splice(k, 1)[0]!.remove();
       }
       const from = d.at + (s.alone ? 3100 : g.demo && s.duel === 0 ? 500 : 0), me = spot(from, 1), him = spot(from + (g.demo ? 58 : g.challenge ? 72 : 135), 1);      // a challenge begins in the middle of it
-      car.driver = null; car.place(me.at, me.facing, (s.alone ? 190 : 150) / 3.6); s.placed = g.time; car.controls.gear = undefined;
+      car.driver = null; car.fragile = 0.5; car.place(me.at, me.facing, (s.alone ? 190 : 150) / 3.6); s.placed = g.time; car.controls.gear = undefined;
       car.lights = 'low'; rivals.forEach((r, i) => {
         r.indicator = 'off'; r.lights = 'low';
         if (i === s.duel) { r.parked = false; r.place(him.at, him.facing, 138 / 3.6); r.driver = g.vehicles.follow(route, { kmh: 138, lane: 1, skill: 0.85, overtake: false }); }
@@ -279,14 +283,14 @@ export function* night(g: Game) {
     if (s.lets !== null) goes(false);
     if (s.script) show(n === 2 ? 'rival' : 'who', 5);        // the Black GT is seen from behind only: nobody has him on tape
     yield 2.5;
-    if (!again && s.script && !s.result) {
+    if (!again && s.script && s.phase === 'duel') {
       if (n === 0) midori('You again? Fine. Try to keep up.');
       if (n === 1 && s.gap() < 0) dentist('Lovely evening for it. After me, then.');       // to whoever is past him by then he says something else, see manners()
       if (n === 2) black('You flashed me. So drive.');
     }
     const pace = s.lets === null ? null : g.run(function* () { for (;;) { if (!s.lets) { goes(false); yield g.rng.range(13, 19) * (1 - 0.2 * kind); } s.lets = false; goes(true); yield g.rng.range(9, 13) * (1 + 0.35 * kind) * s.they.easy; } });
     const events = s.script ? g.run(() => stretch(n)) : null;
-    yield () => s.result !== null;
+    yield () => s.result !== null || s.phase === 'over';
     events?.stop(); pace?.stop(); if (!g.demo && s.hand && g.time - s.began > 15) g.saved.set(`driven ${s.hand}`, true);      // with this device he knows how to drive now
   }
 
@@ -319,7 +323,8 @@ export function* night(g: Game) {
       }
       if (s.phase === 'duel') yield* fight(n, again, tries);
       for (const u of under.splice(0)) u.stop(); second.on = false; rival.lights = 'low'; g.sound.music(null, { fade: 3 } as any); if (s.script) { g.ui.goal(null); g.ui.tell(''); }
-      const { won, title, line: how, out } = s.result!;
+      if (!s.result) return;                                // a crash, or the police: rules() ends the tape
+      const { won, title, line: how, out } = s.result;
       s.clock += won ? (START[n + 1] ?? DAWN) - START[n]! : g.tune.lost!; if (won) s.beaten++; else s.lost++;
       if (won) g.input.rumble({ strong: 0.5, weak: 0.5, seconds: 0.4 });
       g.ui.caption(title, how, { style: 'race', seconds: 3.6 });
@@ -357,15 +362,20 @@ export function rules(g: Game, s: Night, dt: number): void {
     // She sees two lamps coming and lets nobody drive into her: the closer he is, the more she keeps his pace.
     const d = rival.driver as { kmh?: number } | null; if (d?.kmh) d.kmh = gap < -250 ? 100 : clamp(gap < 0 ? car.kmh - (-gap - 14) * 0.85 : car.kmh + (gap - 16) * 0.8, 138, 245);
     // What there is to do right now stands in the picture until it is done: farther away to close up, and from here on to flash. Whoever has read that need not come any closer.
-    s.near = gap > -FLASH.behind - (s.near ? 20 : 0) && gap < FLASH.ahead + (s.near ? 15 : 0);
+    const was = s.near; s.near = gap > -FLASH.behind - (s.near ? 20 : 0) && gap < FLASH.ahead + (s.near ? 15 : 0);
     if (s.script && !g.demo) {
+      if (s.near && !was) g.ui.tell('');                    // that he is too far away is not true any more
       const far = !s.near && s.far && gap < 0; if (far !== s.aims) { s.aims = far; if (far) g.ui.goal('Close up behind the rival'); else g.ui.goal(null); }
       if (s.near && g.time - s.asked > 0.4) { s.asked = g.time; g.ui.tell('Flash your lights: {headlights}', { seconds: 1.4 }); }
     }
     if (s.near) { if (g.input.consume('headlights')) { s.phase = 'duel'; s.began = g.time; g.log('duel', s.duel + 1); } }
+    else if (gap < 0) { if (g.input.consume('headlights') && s.script && !g.demo) g.ui.tell('Too far away. At 90 metres flash again: {headlights}', { seconds: 3 }); }
     else if (gap > 60 && s.script) s.once('slow', 'You are past. Slow down, let the rival close up.');
   }
   s.top = Math.max(s.top, car.kmh);
+  // The handbrake or a blow has turned him round: in a tunnel both ways look alike.
+  if (s.turned(car)) { s.wrong += dt; if (s.wrong > 1.5 && s.script && !g.demo) { s.wrong = -5; s.warned = true; g.ui.tell('Wrong way. To turn round, hold {reset}', { seconds: 4 }); } }
+  else { s.wrong = 0; if (s.warned) { s.warned = false; g.ui.tell(''); } }                 // he has seen to it: what is still waiting to be said is no longer true
 
   // nerve: hits take it, close passes give it
   const hit = car.contact.speed; if (hit > 1.5) s.hit = Math.max(s.hit, car.contact.car ? 99 : hit);
@@ -377,7 +387,8 @@ export function rules(g: Game, s: Night, dt: number): void {
   if ((car as unknown as { knock: { scrape: number } }).knock.scrape > 10) s.nerve = Math.max(s.phase === 'find' ? 0.2 : 0, s.nerve - g.tune.nerve! * 0.13 * dt);
   if ((hit > 27 || car.wrecked) && !g.cheat.safe) {         // the tape ends here
     car.parked = true; g.log('crash', hit.toFixed(1)); g.cam.shake(3); g.cam.glitch(1, 2.5); g.sound.music(null); if (s.goesOn) return stop('THE CAR IS DONE'); s.phase = 'over';
-    g.run(function* () { yield 4; g.end({ won: false, title: 'THE NIGHT ENDS HERE', lines: [`${s.beaten} of 3 rivals`, `Top speed ${Math.round(s.top)} km/h`, `Close passes: ${s.close}`], score: s.score() }); });
+    const slow = !!car.contact.car && !s.rivals.includes(car.contact.car as Car);         // for whoever has not passed anybody closely yet there is something better to read than a nought
+    g.run(function* () { yield 4; g.end({ won: false, title: 'THE NIGHT ENDS HERE', lines: [`${s.beaten} of 3 rivals`, `Top speed ${Math.round(s.top)} km/h`, slow && !s.close ? 'Slow car ahead? {headlights} asks it to move over.' : `Close passes: ${s.close}`], score: s.score() }); });
     return;
   }
   passing(g, s);
@@ -401,7 +412,7 @@ export function rules(g: Game, s: Night, dt: number): void {
   manners(g, s, gap);
   const limit = s.limit();
   const over = (won: boolean, title: string, line: string) => {
-    s.phase = 'cut'; s.result = { won, title, line }; car.limit = 999;
+    s.phase = 'cut'; s.result = { won, title, line }; car.limit = 999; car.fragile = 0;      // it is decided: what he drives into now, with nobody's hands on the wheel, must not cost him the next one
     g.log(won ? 'WON duel' : 'LOST duel', s.duel + 1, title, `after ${Math.round(g.time - s.began)} s, limit ${Math.round(limit)}, nerve ${Math.round(s.nerve * 100)}, top ${Math.round(s.top)}`);
   };
   if (gap > limit) over(true, 'WIN', `${Math.round(gap)} m AHEAD`);

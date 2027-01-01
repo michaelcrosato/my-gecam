@@ -43,7 +43,7 @@ describe('sequences', () => {
     assert.deepEqual(steps((t) => [[() => t() === 3, () => t() === 7]]), [7], 'what was true for a moment has been'); const bad = (w: unknown) => () => { const s = new Scripts(); s.run(function* () { yield w as Wait; }); s.step(DT); s.step(DT); };
     assert.throws(bad([1, 'two']), /its second entry is nothing one can wait for/); assert.throws(bad([(function* () {})()]), /its first entry/); assert.throws(bad([Promise.resolve()]), /its first entry/); assert.throws(bad([1, 2, 3, {}]), /its 4th entry/);
   });
-  test('longer ones end when they always did, and none at all waits for nothing', () => { assert.deepEqual(steps((t) => [0.5, () => t() === 60, 1, 0.25]), [31, 60, 118, 133]); assert.deepEqual(steps((t) => [() => t() === 5, 0]), [5, 5]); });
+  test('longer ones end when they always did, and none at all waits for nothing', () => { assert.deepEqual(steps((t) => [0.5, () => t() === 60, 1, 0.25]), [31, 60, 118, 133]); assert.deepEqual(steps((t) => [() => t() === 5, 0]), [5, 5]); assert.deepEqual(steps(() => [[0], [{ done: true }, 0], [0], DT]), steps(() => [0, 0, 0, DT]), 'in a list as by itself: once in a step, and a loop round it does not go round for ever'); });
 });
 
 describe('the autopilot', () => {

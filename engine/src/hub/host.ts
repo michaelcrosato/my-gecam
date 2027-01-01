@@ -1,6 +1,7 @@
 import { type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Player } from '../action/player.ts';
 import type { Results } from '../contract.ts';
+import type { GameRun } from '../core/game.ts';
 import { type Kind, placeOf, type Wish, within } from '../core/link.ts';
 import { letters, show } from '../core/tongue.ts';
 import { Presses } from '../input/presses.ts';
@@ -8,7 +9,7 @@ import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
 import { changes, parts, type Plain } from './mirror.ts';
 import { get, head, In, Out, put } from './wire.ts';
-import { aboard, BATCH, deckOf, DT, type Event, FLOW, hung, kindOf, LATE, Mover, offDeck, onDeck, PACKET, PRESS, recordOf, SELDOM, type Shown, shownIn, shownOut, STATE, STICK, TOLD, World } from './world.ts';
+import { aboard, BATCH, bowOf, deckOf, DT, type Event, FLOW, hung, kindOf, LATE, Mover, offDeck, onDeck, PACKET, PRESS, recordOf, SELDOM, type Shown, shownIn, shownOut, STATE, STICK, TOLD, World } from './world.ts';
 
 type Any = any;
 type At = { readonly x: number; readonly y: number; readonly z: number };
@@ -47,9 +48,9 @@ class Guest extends Mover {
   /** The last step in which he has pressed something; and what belongs to that press, for the one step in which the rules hear of it. */
   pressed = -1; next: { readonly faces: readonly number[]; readonly did: number; readonly saw: number } | null = null;
   /** While the rules run that hear of a press he and his camera look where they looked then, for `p.heading` and for `p.looking()`. Behind them he is turned as he is by now, or at each press his body would jerk on this screen; unless they have turned him themselves. */
-  looks([heading, pitch, ...lens]: readonly number[]): void {
-    const { p, eye } = this, was = [p.heading, p.pitch] as const, from = eye.clone(); if (!p.vehicle) p.heading = (((heading! + this.bow) % 360) + 360) % 360; p.pitch = pitch!;
-    eye.fromArray(lens).premultiply(new Quaternion().setFromAxisAngle(UP, (-p.heading * Math.PI) / 180)); this.looked = { was, so: [p.heading, p.pitch], from, to: eye.clone() };
+  looks(faces: readonly number[], run: GameRun): void {
+    const { p, eye } = this, was = [p.heading, p.pitch] as const, from = eye.clone(), way = (((faces[0]! + bowOf(run, faces[6]!)) % 360) + 360) % 360; if (!p.vehicle) p.heading = way; p.pitch = faces[1]!;
+    eye.fromArray(faces, 2).premultiply(new Quaternion().setFromAxisAngle(UP, (-way * Math.PI) / 180)); this.looked = { was, so: [p.heading, p.pitch], from, to: eye.clone() };
   }
   looksOn(): void { const { p, eye, looked: l } = this; if (!l) return; this.looked = null; if (p.heading === l.so[0]) p.heading = l.was[0]; if (p.pitch === l.so[1]) p.pitch = l.was[1]; if (eye.equals(l.to)) eye.copy(l.from); }
   private get eye(): Quaternion { return (this.p as Any).g.cam.quaternion; }
@@ -135,7 +136,7 @@ export class Host extends World {
       const till = g.his ? Infinity : now + DT - g.delay.back(now) + 1e-6, H = g.hands, heard = g.next; g.next = null; while (H.length && (H[0]!.t <= till || H.length > 60)) {
         const h = H.shift()!, [ago, ...faces] = h.press ?? []; g.presses.learn(h.count, h.held); g.presses.lean(h.sticks); g.hand = h; if (ago !== undefined && h.did - ago > g.pressed) g.next = { faces, did: (g.pressed = h.did - ago), saw: h.saw - ago };
       }
-      g.by = heard ?? g.hand; g.presses.goes(); g.give(now, this.run); const c = g.car, at = c && c === (g.p.vehicle as unknown) && g.his ? this.carried(c, g.road, now) : null; if (at) { c!.give(at, DT); g.moved = c!.moved; } g.own = this.own(g); g.terms = c?.terms() ?? []; if (heard) g.looks(heard.faces);
+      g.by = heard ?? g.hand; g.presses.goes(); g.give(now, this.run); const c = g.car, at = c && c === (g.p.vehicle as unknown) && g.his ? this.carried(c, g.road, now) : null; if (at) { c!.give(at, DT); g.moved = c!.moved; } g.own = this.own(g); g.terms = c?.terms() ?? []; if (heard) g.looks(heard.faces, this.run);
     }
     for (const [g, e] of asked) if (!g.p.gone) this.trust(() => this.wish(g, e)); // only now: whatever is different from here on is the rules' doing
   }
@@ -269,10 +270,10 @@ export class Host extends World {
       if (!this.round.send(list, { reliable: true })) return; E.splice(0, k); this.letters -= size; this.batched = n; this.stats.batches++; this.stats.events += k;
     }
   }
-  /** The hub takes no more in one piece. Whoever was to be asked that has never seen it, and would be waited for: it counts as put away, unless it was asked of all and whoever sits here has it before him. */
+  /** The hub takes no more in one piece. Whoever was to be asked that has never seen it, and nobody waits for him. */
   private drops([, what, , seats, call]: Event): void {
     const asks = what === 'call' && (call === 'ask' || call === 'list'); this.lacks(asks ? `g.ui.${call}(...) is too long for players elsewhere, more than 16 kB with all its lines: they never see it, and nobody waits for their answer. Give it fewer rows or shorter notes.` : 'something was too large to be told: more than 16 kB in one piece.');
-    if (asks && (this.run.players as readonly Any[]).find((p) => p.here)?.g.ui.lastAsked?.done !== false) for (const { p } of this.there) if (!seats || (seats as number) & (1 << (p.n - 1))) (p as Any).g.ui.answer('');
+    if (asks) for (const { p } of this.there) if (!seats || (seats as number) & (1 << (p.n - 1))) (p as Any).g.ui.loses();
   }
   private readonly lies = new Vector3();
   /** Where everything is: whoever plays first, then what is new and near one of the others. What finds no room waits, and weighs more the next time. */

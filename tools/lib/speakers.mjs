@@ -192,7 +192,7 @@ export function follow(tree, { loose = false } = {}) {
   }
   /** `glue`: it was joined to others with these words between them, which is not the same as if it stood alone. */
 let round = 0; const uniq = (l) => { // lists of thousands of values are gone through again and again: whether one has been here is written down at the piece of source itself, in which round and with which `env`
-    if (l.length < 2) return l; const now = ++round, out = [];
+    if (l.length < 2) return l; if (!loose && l.some((v) => v.guess) && !l.every((v) => v.guess)) l = [...l.filter((v) => !v.guess), ...l.filter((v) => v.guess)]; /* what is known comes before the same as a guess */ const now = ++round, out = [];
     for (const v of l) { const n = v.glue === undefined ? v.n : ((v.n.glued ??= {})[v.glue] ??= {}); if (n.seenIn !== now) { n.seenIn = now; n.seenEnv = v.env; n.seenEnvs = null; } else if (n.seenEnv === v.env || n.seenEnvs?.has(v.env)) continue; else (n.seenEnvs ??= new Set()).add(v.env); out.push(v); } return out.length < l.length ? out : l;
   };
   /** Whose parameters does this piece depend on, directly or through variables beside it? */
@@ -275,8 +275,10 @@ let round = 0; const uniq = (l) => { // lists of thousands of values are gone th
     if (t.t === 'call' && t.f.t === 'mem' && t.f.p === 'includes' && t.args.length === 1 && matters(t.args[0], env)) { const x = known(t.args[0], env), l = elems(vals(t.f.o, env)); if (!x || !l.length || l.some((v) => v.n.t !== 'str')) return null; const has = x.map((v) => l.some((q) => q.n.v === v)); return has.every((h) => h === has[0]) ? has[0] : null; }
     return settled(t, env);
   }
-  /** Rows that are written out in the source and have no such entry. */
-  const lacks = (l, name) => l.length > 0 && l.every((v) => v.n.t === 'obj' && !v.n.props.some((q) => q.key === null || q.key === '*' || q.key === name));
+  /** What is no row at all and has no entries: the 13 of `[13, { who: 'nora', text }]`, so many seconds to wait, say nothing. */
+  const BARE = { num: 0, str: '', bool: true }, bare = (l, name) => !loose && l.length > 0 && l.every((v) => v.n.t === 'undef' || (Object.hasOwn(BARE, v.n.t) && !(name in Object(BARE[v.n.t]))));
+  /** That, or rows that are written out in the source and have no such entry. */
+  const lacks = (l, name) => l.length > 0 && l.every((v) => (v.n.t === 'obj' ? !v.n.props.some((q) => q.key === null || q.key === '*' || q.key === name) : bare([v], name)));
   /** All values this can have, as far as they can be compared; null when one of them is unknown. */
   function known(e, env) {
     if (e.t === 'str' || e.t === 'num' || e.t === 'bool') return [e.v]; if (e.t === 'none' && !e.no) return null;
@@ -303,9 +305,9 @@ let round = 0; const uniq = (l) => { // lists of thousands of values are gone th
   const LOST = { n: { t: 'undef', v: undefined }, env: null }, EMPTY = { n: { t: 'undef', v: undefined }, env: null };
   function taken(e, env, name) { const l = once(`${idOf(e)} ${name}`, env, () => { const r = prop(vals(e, env), name); return !r ? [LOST] : r.length ? r : [EMPTY]; }); return !l.length || l[0] === LOST ? null : l[0] === EMPTY ? [] : l; }
   /** The same with what is assigned to it afterwards: `ruiz: null` and later `s.ruiz = g.people.add(...)`. */
-  const full = (list, name) => { const l = prop(list, name); if (l && list.every((v) => traits.has(v.n))) return l; return !l ? field(name) : later.has(name) ? [...l, ...once('=' + name, null, () => later.get(name).flatMap((v) => vals(v)))] : l; };
+  const full = (list, name) => { const l = prop(list, name); if (l && !loose && l.length && list.every((v) => v.guess)) return l.map((v) => ({ ...v, guess: true })); if (l && list.every((v) => traits.has(v.n))) return l; return !l ? field(name) : later.has(name) ? [...l, ...once('=' + name, null, () => later.get(name).flatMap((v) => vals(v)))] : l; };
   /** Which object it is remains unknown: every property of that name in the whole game. A guess, and marked as one for whoever wants to know. */
-  const field = (name) => once('.' + name, null, () => { const l = gather(fields.get(name) ?? [], (v) => vals(v)); return loose ? l.map((v) => ({ ...v, guess: true })) : l; });
+  const field = (name) => once('.' + name, null, () => { const l = gather(fields.get(name) ?? [], (v) => vals(v)); return l.map((v) => ({ ...v, guess: true })); });
   /** What is in these lists. One that is opened again inside itself, `news = [...news, text]`, adds nothing. A Map gives its pairs. */
   const elems = (list) => gather(list, ({ n, env }) => (n.t === 'bag' ? n.list : n.t === 'arr' ? once(n, env, () => gather(n.list, (x) => (x.t === 'spread' ? elems(vals(x.a, env)) : vals(x, env)))) : store(n) ? once(n, env, () => [...elems(n.args[0] ? vals(n.args[0], env) : []), ...(n.named ?? []).flatMap((k) => puts.get(`${n.f.name} ${k}`) ?? []).flatMap((x) => vals(x))]) : [])), nth = (list, k) => list.flatMap((v) => (v.n.t === 'arr' && !v.n.list.some((q) => q.t === 'spread') ? vals(v.n.list[k], v.env) : elems([v]))), bag = (list, kept = !loose) => [{ n: { t: 'bag', list: kept ? list : few(uniq(list)), kept }, env: null }];
   /**
@@ -334,7 +336,7 @@ let round = 0; const uniq = (l) => { // lists of thousands of values are gone th
   const covers = (env, fn) => { for (let f = env; f; f = f.up) if (f.fn === fn) return true; return false; };
   function declared(x, env) {
     const src = x.init ?? x.of; if (env && !(x.param ? covers(env, x.param) : covers(env, src) || matters(src, env))) env = null;
-    return once(x, env, () => { let one = null; if (src) for (let f = env; f && !one; f = f.up) if (f.fn === src) one = f.row; let v = one ? [one] : x.init ? vals(x.init, env) : x.of ? elems(vals(x.of, env)) : x.keys ? keysOf(vals(x.keys, env)) : x.param ? argument(x, env) : []; let mixed = loose && x.init && typeof x.path?.[0] !== 'string' && x.path && disturbed(x.init); for (const p of x.path ?? []) { v = p.from ? (mixed ? v : v.map((q) => tail(q, p.from))) : p === '*' ? filed(v).flatMap((q) => vals(q.value, q.env)) : typeof p === 'number' ? (mixed ? elems(v) : nth(v, p)) : (one || (x.param && env)) && lacks(v, p) && !tree.moves.has('.' + p) ? [MISSING] : full(v, p); mixed = false; } return x.lone && loose ? [...v, ...vals(x.lone, env)] : v; });
+    return once(x, env, () => { let one = null; if (src) for (let f = env; f && !one; f = f.up) if (f.fn === src) one = f.row; let v = one ? [one] : x.init ? vals(x.init, env) : x.of ? elems(vals(x.of, env)) : x.keys ? keysOf(vals(x.keys, env)) : x.param ? argument(x, env) : []; let mixed = loose && x.init && typeof x.path?.[0] !== 'string' && x.path && disturbed(x.init); for (const p of x.path ?? []) { v = p.from ? (mixed ? v : v.map((q) => tail(q, p.from))) : p === '*' ? filed(v).flatMap((q) => vals(q.value, q.env)) : typeof p === 'number' ? (mixed ? elems(v) : nth(v, p)) : (((one || (x.param && env)) && lacks(v, p)) || (env && bare(v, p))) && !tree.moves.has('.' + p) ? [MISSING] : full(v, p); mixed = false; } return x.lone && loose ? [...v, ...vals(x.lone, env)] : v; });
   }
   function argument(x, env) {
     for (let f = env; f; f = f.up) if (f.fn === x.param) return f.given[x.index] ?? [];
@@ -452,7 +454,8 @@ function truths(e, env, vals) { if (!e) return [false]; if (e.t === 'bool' || e.
  * What a game's source says about its speakers. `files`: paths, or { file, text }. `voices`: names of all voices.
  *   people: [{ names, called, voices, ids, moods }]   everybody added to g.people, pilots and the player, under every name the source gives them; `called`: his own name
  *   lines:  [{ file, line, call, text, people, voices, sure, moods, loud, radio, over, placed }]
- * One entry for each sentence of each say() or speak(). `people` and `voices` are those who can say it; `sure` is false when the source does not tell; `firm` when
+ * One entry for each sentence of each say() or speak(). `people` and `voices` are those who can say it; `sure` is false when the source does not tell, or when nobody can see which row it is that is said there: then
+ * they are only those who might. `firm` when
  * mood and loudness are the same whatever happens. `text` is
  * null for what is put together while the game runs; `parts` are then the pieces that are known. `tired`: there are more ways through the source than anybody can follow, so something may be missing.
  */
@@ -516,18 +519,22 @@ function read({ text: code, where }, known) {
       const o = c.args[1] ? vals(c.args[1], env) : [], opt = (k) => prop(o, k), moods = strs(opt('mood') ?? []), flag = (k) => { const src = o.flatMap((v) => (v.n.t === 'obj' ? [v] : [])); if (!src.length) return [false]; const all = src.flatMap((v) => { const p = v.n.props.findLast((q) => q.key === k); return p ? truths(p.value, v.env, vals) : v.n.props.some((q) => q.key === null) ? (prop([v], k) ?? [{ n: { v: false } }]).map((x) => !!x.n.v) : [false]; }); return [...new Set(all)]; };
       const loud = flag('loud'), over = flag('over').includes(true), radio = strs(opt('radio') ?? [])[0] ?? (flag('radio').includes(true) ? 'police' : undefined), placed = !!opt('at'), firm = o.length < 2 && moods.length < 2 && loud.length === 1, how = `${moods} ${loud} ${radio} ${over}`;
       let who = [], voice = [], stranger = false;
-      if (f.p === 'say') { let l = vals(f.o, env).filter((v) => v.n.t !== 'undef'); if (l.some(team)) { const by = opt('by'); l = by?.length ? by.flatMap(each) : l.flatMap((v) => (team(v) ? v.n.args.flatMap((a) => vals(a, v.env)).flatMap(each) : [v])); } who = [...new Set(l.map(holder).filter((x) => x && (people.has(x) || typeof x === 'string')))]; stranger = !who.length && l.length > 0; if (stranger) continue; } // a scoreboard of the game's own that can say() is no speaker
+      if (f.p === 'say') { const all = vals(f.o, env); let l = all.filter((v) => v.n.t !== 'undef'); if (all.length && !l.length) continue; /* nobody is there in this situation */ if (l.some(team)) { const by = opt('by'); l = by?.length ? by.flatMap(each) : l.flatMap((v) => (team(v) ? v.n.args.flatMap((a) => vals(a, v.env)).flatMap(each) : [v])); } who = [...new Set(l.map(holder).filter((x) => x && (people.has(x) || typeof x === 'string')))]; stranger = !who.length && l.length > 0; if (stranger) continue; } // a scoreboard of the game's own that can say() is no speaker
       else { voice = strs(opt('voice') ?? []).filter(isVoice); const l = placed ? opt('at').map(holder).filter((x) => x && people.has(x)) : []; if (l.length === 1 && !voice.length) who = l; }
-      const texts = vals(c.args[0], env).flatMap((v) => (v.n.t === 'arr' || v.n.t === 'bag' ? (v.n.list ?? []).flatMap((x) => (x.n ? [x] : vals(x, v.env))) : [v])).filter((v) => v.n.t === 'str' || v.n.t === 'mix' || v.n.t === 'sum');
+      const given = vals(c.args[0], env); if (given.length && given.every((v) => /^(?:undef|num|bool)$/.test(v.n.t))) continue; // in this situation there is nothing to say
+      const texts = given.flatMap((v) => (v.n.t === 'arr' || v.n.t === 'bag' ? (v.n.list ?? []).flatMap((x) => (x.n ? [x] : vals(x, v.env))).map((x) => (v.guess ? { ...x, guess: true } : x)) : [v])).filter((v) => v.n.t === 'str' || v.n.t === 'mix' || v.n.t === 'sum');
       if (!texts.length && unused(c.fn)) continue; if (!texts.length) { put(null, env, { how, moods, loud, radio, over, placed, firm }); continue; }
       for (const t of texts) {
-        if (t.n.t === 'str' && !t.n.v.trim()) continue; const l = put(t.n, t.env, { how, moods, loud, radio, over, placed, firm }), several = who.length + voice.length !== 1 || (who.length === 1 && typeof who[0] !== 'string' && person(who[0]).voices.length > 1), r = several ? row(t.n, t.env) : null;
-        if (r && (!who.length || !r.person || who.includes(r.person))) { if (r.person) l.people.add(r.person); else l.voices.add(r.voice); continue; }
-        for (const w of who) l.people.add(w); for (const v of voice) l.voices.add(v); if (!who.length && !voice.length) l.sure = false;
+        if (t.n.t === 'str' && !t.n.v.trim()) continue; const several = who.length + voice.length !== 1 || (who.length === 1 && typeof who[0] !== 'string' && person(who[0]).voices.length > 1), r = several || t.guess ? row(t.n, t.env) : null;
+        // A helper of whose line nobody knows where it comes from may say every one there is. The row of a sentence knows better whose it is.
+        if (t.guess && r?.person && who.length && !who.includes(r.person)) continue; const l = put(t.n, t.env, { how, moods, loud, radio, over, placed, firm });
+        if (r && (!who.length || !r.person || who.includes(r.person))) { if (r.person) l.people.add(r.person); else l.voices.add(r.voice); l.told = true; continue; }
+        for (const w of who) l.people.add(w); for (const v of voice) l.voices.add(v); if (!who.length && !voice.length) l.sure = false; else if (!t.guess) l.told = true;
       }
     }
   }
   const list = new Map([...people].map(([k, p]) => [k, { names: [...new Set([...p.names, ...p.called])], called: p.called, voices: p.voices, ids: p.ids, moods: p.moods, player: !!p.player }]));
-  return { tired: fresh(), people: [...list.values()], lines: [...lines.values()].map((l) => ({ ...l, people: [...l.people].map((p) => list.get(p) ?? { names: [p], voices: [], ids: [], moods: [], player: true }), voices: [...l.voices], sure: l.sure && (l.people.size > 0 || l.voices.size > 0) })) };
+  // What is only a guess there and is said for sure somewhere else is said there; else it is told that nobody knows.
+  const said = [...lines.values()], sure = new Set(said.filter((l) => l.told && l.sure).map((l) => l.text)); return { tired: fresh(), people: [...list.values()], lines: said.filter((l) => l.told || !l.sure || l.text === null || !sure.has(l.text)).map(({ told, ...l }) => ({ ...l, people: [...l.people].map((p) => list.get(p) ?? { names: [p], voices: [], ids: [], moods: [], player: true }), voices: [...l.voices], sure: l.sure && (!!told || l.text === null) && (l.people.size > 0 || l.voices.size > 0) })) };
 }
 let ids = 0;

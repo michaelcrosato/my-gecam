@@ -1,5 +1,5 @@
 {
- "source": "7e37ef984f94",
+ "source": "1dd9b7d582bb",
  "lines": [
   {
    "voice": "man",
@@ -167,6 +167,104 @@
    "voice": "man_gravel",
    "how": "calm",
    "text": "Can't wait. I want the daylight."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "That's the pass, up ahead. Stay out of the white stuff.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "What happens to Kestrel after today?",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Nothing happens to it. That's the trouble.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Whoa. Slow down, girl.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I got a bag for her."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Then it isn't heavy."
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Who's the letter from, Walt?",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "From me.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "Walt, it's Ada. I lit the barrels. Follow the fires in.",
+   "radio": "aircraft"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Copy that. Put the coffee on.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "What does it say?",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Says there's room at my place. [sigh] That's about all it says.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Twenty-six years, Ada. First time."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Just open it."
+  },
+  {
+   "voice": "narrator",
+   "how": "calm",
+   "text": "The Kestrel post office closed that night. Walt and Ada were married in the spring.",
+   "radio": "studio"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Up. Come on, up a bit.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "She's getting heavy. Keep some power on.",
+   "radio": "intercom"
   }
  ],
  "cast": {
@@ -184,6 +282,18 @@
   },
   "pilot": {
    "voice": "man_gravel",
+   "mood": "calm"
+  },
+  "Roy": {
+   "voice": "man",
+   "mood": "calm"
+  },
+  "Ada": {
+   "voice": "old_woman",
+   "mood": "calm"
+  },
+  "who": {
+   "voice": "old_woman",
    "mood": "calm"
   }
  }

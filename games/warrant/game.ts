@@ -83,6 +83,7 @@ export default game({
     const house = g.place.rowhouse({ seed: 'warrant', at: [0, 0], facing: 180, state: 'squalid', locked: !start, lights: 'off', cars: 0 });
     yield;
     const { door, living, dining, kitchen, stairs, landing } = house.spots, rng = g.rng;
+    if (from) g.sky.time = new Date(Date.UTC(1996, 1, 9, 23, 41, Math.round(from.time))).toISOString().slice(0, 19).replace('T', ' ');   // whoever goes on finds the clock where it was
     // what the player has chosen, and the sliders of Dev mode
     const T = g.tune, ease = { calm: { nerve: 1.5, bold: 0.6, guns: 0.5, aim: 0.6 }, real: { nerve: 1, bold: 1, guns: 1, aim: 1 }, edge: { nerve: 0.6, bold: 1.35, guns: 1.7, aim: 1.6 } }[g.choices.suspects as 'real'];
     const nerve = T.nerve * ease.nerve, bold = T.bold * ease.bold, guns = T.guns * ease.guns, skill = Math.min(1, T.aim * ease.aim), hits = Math.max(1, T.hits + { one: -1, two: 0, three: 1, five: 3 }[g.choices.hits as 'two']);
@@ -132,17 +133,20 @@ export default game({
 
     // whoever stands at arm's length gets the edge of the light and not its middle: nobody holds a torch like this into the face of somebody he is about to cuff, and the lens would see nothing but white
     // and the lens is set for him and not for the dark room behind him: burnt out by the torch, any cloth looks like skin
-    const low = g.players.map(() => 0), stop = g.players.map(() => 0);
+    // and beside a doorway the frame would take all of the light, and whoever stands in there would be black on black, a step away: there the beam spreads, the wall throws some of it back, and the lens opens up for the dark
+    const low = g.players.map(() => 0), stop = g.players.map(() => 0), edge = g.players.map(() => 0), share = (x: number) => Math.max(0, Math.min(1, x));
     g.engine.use('lowered light', { step(dt: number) {
       g.players.forEach((p, i) => {
         const h = p.heading * RAD; let near = 0, fills = 0;
+        const eye = p.position.clone().setY(p.position.y + 1.35), hand = eye.clone().add(new THREE.Vector3(Math.sin(h) * 0.1 - Math.cos(h) * 0.17, 0, -Math.cos(h) * 0.1 - Math.sin(h) * 0.17)), free = (from: V3, turn: number) => g.world.ray(from, new THREE.Vector3(Math.sin(h + turn), 0, -Math.cos(h + turn)), 2.6, { people: false })?.distance ?? 2.6;
+        const wall = p.torch.on ? Math.min(free(eye, 0), free(hand, 0.055)) : 9, past = wall < 1.5 ? Math.max(free(eye, -0.44), free(eye, 0), free(eye, 0.44)) : 0;   // the torch is in the left hand: it meets the left side of a door while he looks through it
         for (const q of g.people.all) {
           const ours = q === ruiz || q === dwyer || g.players.some((o) => o.person === q); if (!q.alive || (q.armed && !ours) || q === p.person || Math.abs(q.position.y - p.position.y) > 1) continue;
           const x = q.position.x - p.position.x, z = q.position.z - p.position.z, d = Math.hypot(x, z), far = q.cuffed || q.answer === 'complies' || ours ? 2.9 : 2.1, ahead = (x * Math.sin(h) - z * Math.cos(h)) / (d || 1), k = Math.max(0, Math.min(1, (far - d) / 0.9));
           if (ahead > 0.6) near = Math.max(near, k); fills = Math.max(fills, k * Math.max(0, Math.min(1, (ahead - 0.7) / 0.14)) * (1.5 + 1.5 * Math.max(0, 1.5 - Math.max(1.15, d)))); // nearer than that the gun and its torch are lowered, and no more light arrives
         }
-        low[i]! += (near - low[i]!) * Math.min(1, dt * 7); stop[i]! += (fills - stop[i]!) * Math.min(1, dt * 5); p.cam.exposure = -stop[i]!;
-        const b = (p.weapons as any).beam as Record<'centre' | 'ring' | 'spill', { level: number }> | undefined; if (b && p.torch.on) { b.centre.level *= 1 - 0.997 * low[i]!; b.ring.level *= 1 - 0.95 * low[i]!; b.spill.level *= 1 - 0.6 * low[i]!; }
+        low[i]! += (near - low[i]!) * Math.min(1, dt * 7); stop[i]! += (fills - stop[i]!) * Math.min(1, dt * 5); edge[i]! += (share((1.5 - wall) / 0.7) * share((past - wall - 0.3) / 0.5) - edge[i]!) * Math.min(1, dt * 7); p.cam.exposure = 1.5 * edge[i]! - stop[i]!; spills[i]!.lm = 10 + 180 * edge[i]!;
+        const b = (p.weapons as any).beam as Record<'centre' | 'ring' | 'spill', { level: number }> | undefined; if (b && p.torch.on) { b.centre.level *= 1 - Math.max(0.997 * low[i]!, 0.97 * edge[i]!); b.ring.level *= 1 - Math.max(0.95 * low[i]!, 0.92 * edge[i]!); b.spill.level *= 1 - 0.6 * Math.max(low[i]!, edge[i]!); }
       });
     } }, 7.5);
 
@@ -197,7 +201,7 @@ export default game({
     const denise = join(g.people.add('woman_long_cardigan', { at: [-9, -17], facing: 90, name: 'Denise', voice: 'woman_warm' }), 'living', true);
 
     const rooms: Room[] = ROOMS.map(([key, label]) => ({ key, label, done: false, looked: false, t: 0, seen: 0 }));
-    house.closets.forEach((c, i) => { if (UP.includes(c.room)) rooms.push({ key: `closet:${i}`, label: `closet, ${ROOMS.find((q) => q[0] === c.room)![1]}`, closet: i, done: false, looked: false, t: 0, seen: 0 }); });
+    house.closets.forEach((c, i) => { if (UP.includes(c.room)) rooms.push({ key: `closet:${i}`, label: ROOMS.find((q) => q[0] === c.room)![1].replace('bedroom', 'closet'), closet: i, done: false, looked: false, t: 0, seen: 0 }); });
     if (start) for (const q of rooms) q.done = q.looked = start === 'room' ? false : from?.todo ? !from.todo.includes(q.key) : start === 'dark' || !(q.closet !== undefined || UP.includes(q.key));
 
     /** Sixteen places in each room, those of them that one sees from its middle: one of them in every step, until most of them have been in somebody's picture. */
@@ -207,15 +211,17 @@ export default game({
       let n = 0; for (let k = 0; k < all.length; k++) n += (r.seen >> k) & 1; return n >= all.length * 0.6;
     };
 
-    /** She cries until somebody has found her; in writing at once, and then again and again. */
-    const cries = (p: Person, gain: number) => { const sob = g.sound.play('sob', { at: p, gain }); g.run(function* () { yield 0.7; for (let n = 0; p.alive && p.answer !== 'complies'; n++) { if (n % 50 === 0) hear(s, 'sob', p.position); yield 0.1; } sob.stop(0.4); }); };
+    /** Walls and shut doors between two places: none, one, or two, and 3 for two of them on the same floor, for a ceiling is less in the way of a voice. */
+    const between = (a: V3, b: V3): number => { const d = b.clone().sub(a), l = d.length(); let n = 0; d.divideScalar(l || 1); for (let t = 0; n < 2 && t < l; n++) { const hit = g.world.ray(a.clone().addScaledVector(d, t), d, l - t, { people: false }); if (!hit) break; t += hit.distance + 0.3; } return n === 2 && Math.abs(d.y * l) < 1.6 ? 3 : n; };
+    /** She cries until somebody has found her; in writing at once, and then again and again. Through two doors one would hear nothing of it, and is told to follow it: it grows by what they swallow. */
+    const cries = (p: Person) => { const sob = g.sound.play('sob', { at: p, gain: 5 }), up = (v: V3, y: number) => v.clone().setY(v.y + y); g.run(function* () { yield 0.7; for (let n = 0; p.alive && p.answer !== 'complies'; n++) { sob.gain += ([2, 5, 12, 35][Math.min(...g.players.map((q) => between(up(q.position, 1.5), up(p.position, 1.1))))]! - sob.gain) * 0.5; if (n % 50 === 0) hear(s, 'sob', p.position); yield 0.1; } sob.stop(0.4); }); };
     const s = {
       house, ruiz, dwyer, spills, join, looks, cries, hinted: g.tries > 0 || g.demo || start === 'room', cuffHint: g.tries > 0 || g.demo || start !== '', cuffTold: false, shouted: false, hint: null as Person | null, back: false, team, cast, rooms, eddie, ray, denise, two, caller: rng.fork('caller').chance(g.seed === 1 ? 1 : 0.75) ? 'waits' : 'done' as 'waits' | 'calls' | 'done', cruiser,
       stage: (start ? 'inside' : 'street') as 'street' | 'inside' | 'dark' | 'leave', shots: from?.shots ?? 0, taken: gone.size - (from?.killed ?? 0), killed: from?.killed ?? 0, lost: false, queue: [] as One[], busy: false, lastNews: 0, rds: [-1, -1],
       checkpoint: !!start, stuck: 0, before: from?.time ?? 0, before0: start === 'room' ? 0 : gone.size, nextNoise: 30,
       /** In a challenge: what the buttons are, and whether anybody was hit. */
       tip: (text: string, seconds = 5) => g.ui.tell(text, { seconds }), hurt: false, goal: 0, mark: null as V3 | null, lit: false, walk: { at: -9, left: 0 },
-      save: () => {}, now: (): From | null => null, hides: () => {}, said: -9, called: -9, noises: [] as Noise[], heard: 0, over: false, talks: false, mapped: false, orders: deck(rng.fork('cuffs'), [...ORDERS]),
+      save: () => {}, now: (): From | null => null, hides: () => {}, said: -9, called: -9, clears: null as Person | null, spoke: -9, noises: [] as Noise[], heard: 0, over: false, talks: false, mapped: false, orders: deck(rng.fork('cuffs'), [...ORDERS]),
       /** The officers who can still do something: of two, those on their feet. */
       up: () => (two ? g.players.filter((p) => p.alive && !p.out) : g.players),
     };
@@ -257,7 +263,7 @@ export default game({
       spot.door?.close(); p.position.copy(spot.at); p.face(spot.facing); p.crouch = spot.low;
       suspect(p, { complies: 0.9, courage: 0.1, holds: 'phone', hesitates: 1.4 });
       cast.find((c) => c.p === p)!.active = true; s.caller = 'done'; s.lastNews = g.time; s.nextNoise = g.time + 12; g.log('caller hides', spot.kind, spot.room);
-      cries(p, 1.8); g.run(function* () { yield () => !p.alive || p.answer === 'complies'; yield 1.4; if (p.alive) p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
+      cries(p); g.run(function* () { yield () => !p.alive || p.answer === 'complies'; yield 1.4; if (p.alive) p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
     };
 
     // ---- rules
@@ -305,13 +311,15 @@ export default game({
         yield () => ruiz.healthy && next() >= 0;
         const one = s.queue.splice(next(), 1)[0]!, p = one.p;
         yield 0.6;
+        if (s.lost) return;   // he has other things to see to now
         if (!p.alive) continue; if (!ruiz.healthy || p.wounded) { s.queue.unshift(one); continue; }
-        s.busy = true; ruiz.say(one.safe ? 'It\'s over, ma\'am. I\'ll walk you out.' : takes(), { mood: 'calm' });
+        const line = (): string => { const t = takes(); return /go up/.test(t) && p.position.y > 2.4 ? takes() : t; };   // not to somebody who is up already
+        s.busy = true; ruiz.say(one.safe ? 'It\'s over, ma\'am. I\'ll walk you out.' : line(), { mood: 'calm' });
         const place: [number, number] = [0.2 + (n % 6) * 1.2 + (n > 5 ? 0.6 : 0), n > 5 ? 7.3 : n % 2 ? 8.2 : 8.1]; n++;   // on the curb, side by side, a second row behind them
         yield ruiz.escort(p, place, { speed: T.ruiz }); s.busy = false;
         if (!ruiz.healthy || !p.alive || p.wounded) { if (p.alive) s.queue.unshift(one); n--; continue; }   // one of them was hit on the way: the man waits where he is, until somebody has helped him or Ruiz up
         one.out = true; p.act(one.safe ? 'stand' : 'kneel'); g.log('out', p.name);
-        if (s.stage !== 'leave' && talk.chance(0.7)) ruiz.say(back(), { radio: true });
+        if (s.stage !== 'leave' && !s.lost && talk.chance(0.7)) ruiz.say(back(), { radio: true });
       }
     });
     team.on('down', () => { g.log('Ruiz down'); g.ui.tell('Ruiz is hit. Hold {interact} beside him.', { title: 'Officer down' }); });
@@ -322,17 +330,17 @@ export default game({
       g.sound.play('switch_light', { at: kitchen, gain: 1.5 }); for (const p of g.players) p.fear = 0.6; g.cam.glitch(0.35, 0.3);
       yield 1.6;
       const back = house.door('kitchen', 'outside'); back.locked = false; back.open(0.25);
-      g.sound.play('door_slam', { at: back.position }); g.sound.play('dishes', { at: kitchen }); hear(s, 'door_slam', back.position);
+      g.sound.play('door_slam', { at: back.position, gain: 25 }); g.sound.play('dishes', { at: kitchen, gain: 10 }); hear(s, 'door_slam', back.position);   // on the floor above as well, over his own breath: Ruiz speaks of it
       const seen = watched(kitchen); eddie.position.copy(kitchen); eddie.stop(); s.back = true; cast.find((c) => c.p === eddie)!.active = true;
       const mood = rng.fork('nerve'), against = [...g.players, ruiz];
       eddie.fight({ against, weapon: 'revolver', skill, courage: Math.min(1, mood.range(0.3, 0.6) * bold), hold: true, ...(seen ? { from: [1.4, -7.4] as [number, number] } : {}) });   // whoever still stands in the kitchen sees him come through the door
       if (ray) { ray.stop(); ray.position.copy(landing); cast.find((c) => c.p === ray)!.active = true; ray.fight({ against, weapon: 'pistol', skill, courage: Math.min(1, mood.range(0.35, 0.6) * bold), from: [1.4, -8] }); }
       s.stuck = g.time;
-      yield 1.5;
+      yield 1.5; if (s.lost) return;   // he lies there: nobody asks him about the lights, and there is nothing more for him to do
       // where he is decides what he can say: out on the street, on his way with somebody, or here
       const close = g.players.some((p) => p.position.distanceTo(ruiz.position) < 6 && Math.abs(p.position.y - ruiz.position.y) < 1.5);
       if (ruiz.healthy) { if (house.roomAt(ruiz.position) === null) yield ruiz.say('Did you kill the lights? I\'m still outside.', { radio: true }); else if (s.busy || !close) yield ruiz.say('Did you kill the lights?', { radio: !close }); else yield ruiz.say('[whisper] That was the back door. Somebody\'s downstairs.'); }
-      g.ui.goal(two ? 'Two men came in downstairs' : 'Somebody came in downstairs');
+      if (!s.lost) g.ui.goal(two ? 'Two men came in downstairs' : 'Somebody came in downstairs');
     };
     g.run(function* () {
       if (!start) {
@@ -377,7 +385,7 @@ export default game({
 
     for (const one of cast) {
       // the first click of the cuffs: he says what every officer says
-      if (!one.told && !one.p.cuffed && ((one.p as any).body.bound ?? 0) > 0.06) { one.told = true; const who = [...all].sort((a, b) => a.position.distanceTo(one.p.position) - b.position.distanceTo(one.p.position))[0]; if (g.time - s.said > 3) { s.said = g.time; who?.person?.say(s.orders()); } }
+      if (!one.told && !one.p.cuffed && ((one.p as any).body.bound ?? 0) > 0.06) { one.told = true; const who = [...all].sort((a, b) => a.position.distanceTo(one.p.position) - b.position.distanceTo(one.p.position))[0]; if (g.time - s.said > 3) { s.said = g.time; const line = s.orders(); if (!line.startsWith('Other')) who?.person?.say(line); else g.after(g.tune.cuffs * 0.6, () => { if (one.p.cuffed || (one.p as any).body.bound > 0.06) who?.person?.say(line); }); } }
       if (one.p.armed) one.armedOnce = true;
       if (one.p.answer !== 'complies') one.gave = -1; else if (one.gave < 0) one.gave = g.time;
       const at = one.p.position;
@@ -386,8 +394,8 @@ export default game({
       if (away && !one.caught) { one.caught = g.time + g.rng.range(5, 8); s.lastNews = g.time; g.log('runner out', one.p.name); g.after(0.9, () => { if (one.caught && free(one)) g.sound.speak('Police! Stop right there!', { voice: 'man', at: one.p.position.clone().setY(one.p.position.y + 1.6), mood: 'angry', loud: true }); }); }
       else if (!away) { if (at.z > -10 && at.z < 8 && Math.abs(at.x) < 6) one.caught = 0; }
       else if (g.time > one.caught) {
-        one.found = true; one.p.peace(); one.p.act('lie'); one.p.cuffed = true; one.out = true; s.taken++; s.lastNews = g.time; g.log('runner caught', one.p.name);
-        s.dwyer.say(at.z < 0 ? 'Got your runner in the alley. He\'s in cuffs.' : 'Got your runner out front. He\'s in cuffs.', { radio: true });
+        one.found = true; one.p.peace(); if (one.p === s.denise) { one.safe = true; one.p.act('surrender'); g.after(4, () => one.p.stop()); } else { one.p.act('lie'); one.p.cuffed = true; } one.out = true; s.taken++; s.lastNews = g.time; g.log('runner caught', one.p.name);
+        s.dwyer.say(one.p.voice.startsWith('woman') ? 'Your runner\'s out here. I\'ve got her.' : at.z < 0 ? 'Got your runner in the alley. He\'s in cuffs.' : 'Got your runner out front. He\'s in cuffs.', { radio: true });
       }
       const by = s.stage === 'street' /* a face at a window is nobody found yet */ || one.found || !one.p.alive ? undefined : all.find((p) => one.p.position.distanceTo(p.position) < 9 && p.cam.inFrame(one.p.position.clone().setY(one.p.position.y + 1.2), { seen: true }));
       if (by) {
@@ -404,8 +412,11 @@ export default game({
       if (!r.looked && there.length && !inside.some((x) => x.room === room && x.c.found)) { r.t += 1 / 60; let round = !!shut || r.key === 'landing'; if (!round) for (const p of there) round = s.looks(r, p) || round; r.looked = round && r.t > (shut ? 0.5 : 1.1); }
       if (!r.looked || inside.some((x) => x.room === room)) continue;
       r.done = true; s.lastNews = g.time; g.log('clear', r.label); const by = there[0]; if (!by) continue;
-      by.input.rumble({ weak: 0.25, seconds: 0.08 }); if (r.key !== 'landing' && !g.challenge && g.time - s.called > 1) { s.called = g.time; by.person?.say('Clear!', { loud: false }); }   // one call for all that is clear by now: a bedroom and its closet become so together
+      by.input.rumble({ weak: 0.25, seconds: 0.08 }); if (r.key !== 'landing' && !g.challenge && g.time - s.called > 1) { s.called = g.time; s.clears = by.person ?? null; }   // one call for all that is clear by now: a bedroom and its closet become so together
     }
+    // while others are talking, or draw breath to, it waits for a moment and no longer: said at the next door it would be a lie
+    if (g.people.all.some((q) => q.talking)) s.spoke = g.time;
+    if (s.clears) { if (g.time - s.spoke > 0.45) { s.clears.say('Clear!', { loud: false }); s.clears = null; } else if (g.time - s.called > 1.6) s.clears = null; }
 
     // the ground floor is done: go on from the stairs after a loss
     if (!s.checkpoint && all.some((p) => house.roomAt(p.position) === 'landing') && cast.filter((c) => !c.up && !c.late && c.p.name === 'Rose').every((c) => c.p.cuffed || !c.p.alive)) { s.checkpoint = true; s.save(); }
@@ -417,10 +428,11 @@ export default game({
     if (s.stage !== 'street' && g.time > s.nextNoise) {
       const q = g.tune.quiet * (rest.length ? 1 : 0.4); s.nextNoise = g.time + g.rng.range(q * 0.73, q * 1.27);
       const hid = left.filter((c) => !c.found || near(c.p.position) > 5);
-      if (hid.length) { const w = g.rng.pick(hid), id = rest.length ? g.rng.pick(['creak_floor', 'creak_floor', 'bed_creak', 'impact_thud']) : g.rng.pick(['cough', 'creak_floor']); g.sound.play(id, { at: w.p, gain: rest.length ? 1.2 : 1.6 }); hear(s, id as keyof typeof NOISES, w.p.position); }
+      if (hid.length) { const w = g.rng.pick(hid), id = g.rng.pick(rest.length ? ['creak_floor', 'creak_floor', 'bed_creak', 'impact_thud'] as const : ['cough', 'impact_thud'] as const); g.sound.play(id, { at: w.p, gain: LOUD[id] }); hear(s, id, w.p.position); }
     }
     if (!g.challenge || g.challenge === 'whole-house') {
-      if (s.stage !== 'street' && s.stage !== 'leave' && !rest.length && left.length && g.time - s.lastNews > 14) { s.lastNews = g.time; g.ui.goal(s.denise.alive && left[0].p === s.denise ? 'The caller is hiding. Follow the crying.' : 'Somebody is still in here. Listen.'); }
+      if (s.stage !== 'street' && s.stage !== 'leave' && !rest.length && left.length && g.time - s.lastNews > 14) { s.lastNews = g.time; g.ui.goal(still(left[0].p, all, left[0].p === s.denise)); }
+      if (s.stage === 'street' && g.time - s.lastNews > 22) { s.lastNews = g.time; g.ui.tell('The front door is yours. Kick it in.'); }
       const asks = all.some((p) => p.input.consume('map')); if (asks) s.mapped = true;
       if (asks || ((s.stage === 'inside' || s.stage === 'dark') && todo.length && g.time - s.lastNews > 40)) {
         s.lastNews = g.time;
@@ -435,7 +447,7 @@ export default game({
           if (shots && !s.lost) { yield g.sound.speak('Fourteen, we have calls about shots fired. Is everybody all right?', { voice: 'woman_dispatcher', radio: true }); yield 0.4; if (!s.lost) yield me.person!.say(dead > 1 ? 'Two down. We\'re still searching the house.' : dead ? 'One down. We\'re still searching the house.' : 'We\'re all right. Still searching the house.'); }
           else if (!s.lost && s.ruiz.healthy) yield s.ruiz.say('That\'s who came in the back. Let\'s finish the house.', { radio: s.ruiz.position.distanceTo(me.position) > 7 });
           s.talks = false; if (s.lost || s.stage !== 'dark' || s.caller === 'calls' || !more() || cast.some((c) => c.p === s.denise && c.active)) return;
-          g.ui.goal(rooms.some((r) => !r.done) ? 'Search the rest of the house' : 'Somebody is still in here. Listen.'); if (!s.mapped) { yield 1.5; g.ui.tell('{map} shows what is left.', { seconds: 5 }); }
+          const hid = cast.find((c) => c.active && free(c)); g.ui.goal(rooms.some((r) => !r.done) || !hid ? 'Search the rest of the house' : still(hid.p, s.up())); if (!s.mapped) { yield 1.5; g.ui.tell('{map} shows what is left.', { seconds: 5 }); }
         });
       }
     }
@@ -586,7 +598,7 @@ export default game({
       kind: 'moment', seconds: 14, verb: 'find', goal: 'Somebody cries in one of two closets. Open the right one', label: 'found', target: 1, args: { scene: 'room' },
       set(g, s) {
         const c = g.rng.pick([...s.house.closets]), p = s.join(g.people.add('woman_long_cardigan', { at: [c.at.x, c.at.y, c.at.z], facing: c.facing, name: 'Denise', voice: 'woman_warm' }), c.room); p.position.copy(c.at);
-        p.suspect({ complies: 0.95, courage: 0.1, holds: 'phone', hesitates: 1.4 }); s.cries(p, 2.4); s.house.door('bedroom', 'landing').open(0.1); s.house.door('child', 'landing').open(0.1);
+        p.suspect({ complies: 0.95, courage: 0.1, holds: 'phone', hesitates: 1.4 }); s.cries(p); s.house.door('bedroom', 'landing').open(0.1); s.house.door('child', 'landing').open(0.1);
         g.player.warp(on(0.55, -0.6, true), g.rng.pick([0, 180])); s.tip('Listen. {interact} opens doors');
         g.run(function* () { yield () => p.answer === 'complies'; yield 1.6; p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
       }, watch(g, s) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; if (s.hurt) return SHOT; return +(c.door.isOpen && flat(g.player.position, c.front) < 2.4 && g.player.position.y > 3); },
@@ -668,6 +680,8 @@ const ORDERS = ['Hands behind your back.', 'Don\'t move. Nice and slow.', 'Other
 const deck = (r: { shuffle<T>(all: readonly T[]): T[] }, all: string[]): (() => string) => { let left: string[] = []; return () => { if (!left.length) left = r.shuffle([...all]); return left.pop()!; }; };
 /** The noises that tell where somebody is, by the sound that is played. */
 const NOISES = { creak_floor: 'A floorboard creaks.', bed_creak: 'A bed creaks.', impact_thud: 'Something falls over.', cough: 'Somebody coughs.', sob: 'Somebody is crying.', phone_ring_old: 'A telephone rings.', door_slam: 'A door slams.' } as const;
+/** And how loud they have to be for somebody who is told to listen: of a cough little comes through two shut doors, of a creak nothing. */
+const LOUD = { creak_floor: 50, bed_creak: 40, impact_thud: 10, cough: 12 } as const;
 /** What was to be heard, and where. It is part of the world, and each copy writes it for its own player, if he has asked for it. */
 type Noise = [id: keyof typeof NOISES, x: number, y: number, z: number];
 const hear = (s: { noises: Noise[]; heard: number }, id: keyof typeof NOISES, at: V3): void => { s.noises = [...s.noises.slice(-2), [id, at.x, at.y, at.z]]; s.heard++; };
@@ -681,6 +695,13 @@ function writes(g: Game, s: { noises: Noise[]; heard: number }): void {
     g.ui.subtitle(NOISES[id], { who: up > 1.5 ? 'Upstairs' : up < -1.5 ? 'Downstairs' : Math.abs(turn) < 45 ? 'Ahead' : Math.abs(turn) > 135 ? 'Behind you' : turn > 0 ? 'To the right' : 'To the left', noise: true, seconds: 3 });
   }
 }
+
+/** Somebody is left: on this floor, or up or down the stairs, where nobody hears him from here. */
+const still = (who: Person, all: readonly { position: V3 }[], caller = false): string => {
+  const up = who.position.y > 2.4, here = all.some((p) => p.position.y > 2.4 === up);
+  if (caller) return here ? 'The caller is hiding. Follow the crying.' : up ? 'The caller is hiding upstairs. Follow the crying.' : 'The caller is hiding downstairs. Follow the crying.';
+  return here ? 'Somebody is still in here. Listen.' : up ? 'Somebody is still upstairs. Listen.' : 'Somebody is still downstairs. Listen.';
+};
 
 /** What a robot has in mind: whom it goes to, when it shouted last, the room it is about to search and where it still has to look there, until when it steps back, and whose gun it has seen. No part of the world: online each copy has a robot of its own. */
 interface Plan { mark: Person | null; look: number; shout: number; room: string; left: V3[]; since: number; back: number; waits: number; pressed: number; helps: boolean; aware: Map<Person, number> }

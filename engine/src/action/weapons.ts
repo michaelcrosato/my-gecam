@@ -20,6 +20,8 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => Math.min
 /** How deep a bullet of energy 1 goes, metres. What is not listed stops it. */
 /** Small things that are gone when they are hit. */
 const BURSTS = /bottle|glass|jar|vase|bulb/;
+/** A car and an aircraft are met by their bodywork. A boat is a vehicle too, but what is met there are its planks and panes, as in a house. */
+const bodywork = (h: Hit): boolean => !!h.vehicle && h.object === h.vehicle.object;
 /** Small noises of the hands: a switch, a radio, the button of a camcorder. */
 const NOISES = { switch: ['torch_switch', 0.8], talk: ['radio_signals', 0.6], film: ['camcorder_beep', 0.6] } as const;
 const DEEP: Partial<Record<Surface, number>> = { glass: 0.05, cloth: 0.4, leaves: 0.6, grass: 0.3, carpet: 0.05, wood: 0.055, tile: 0.012, snow: 0.35, water: 0.5, metal: 0.0022, flesh: 0.16, concrete: 0.012 };
@@ -138,7 +140,7 @@ export class Weapons implements WeaponsPart {
   meets(from: Vector3, at: Vector3): boolean {
     const by = this.means(from, at, 'holes'); if (by === undefined) return false; const me = this.g.player, d = at.clone().sub(from), far = d.length(), power = by?.energy ?? 4; d.divideScalar(far || 1);
     const small = by && this.looseThing(from, d, far + 0.6); if (small && Math.abs(small.distance - far) < 0.6) { this.flies(small, from, d, 0, power, me); return true; }
-    const start = at.clone().addScaledVector(d, -Math.min(0.4, far / 2)), h = this.g.world.ray(start, d, 0.8, { ignore: this.own as any }) as Hit | null; if (!h || h.person || h.vehicle) return false; h.distance += start.distanceTo(from);
+    const start = at.clone().addScaledVector(d, -Math.min(0.4, far / 2)), h = this.g.world.ray(start, d, 0.8, { ignore: this.own as any }) as Hit | null; if (!h || h.person || bodywork(h)) return false; h.distance += start.distanceTo(from);
     if (!by && h.surface === 'glass') this.shatter(h); this.bump(h, d, power); for (const l of this.listeners) l(h, me); return true;
   }
   /** What a bullet or a blow does to things happens where it is decided, and is told from there. Here one sees and hears it, and asks for it if it was his own. */
@@ -237,11 +239,11 @@ export class Weapons implements WeaponsPart {
       gone += h.distance; left -= h.distance; h.distance = gone; first ??= h;
       const damage = gun.damage * (power / gun.energy) * 0.5 ** (gone / gun.half);
       const told = this.blank || follows(g); if (h.person) { if (!h.person.alive) (h as Struck).late = true; this.hurt(h, h.person, damage, start, by); }
-      else if (h.vehicle) if (!told) (h.vehicle as any).hit?.(damage, h.point, d); else if (by === g.player) this.asks(2, ((g as any).things as Things).of(h.vehicle), damage, start, h.point);
+      else if (bodywork(h)) if (!told) (h.vehicle as any).hit?.(damage, h.point, d); else if (by === g.player) this.asks(2, ((g as any).things as Things).of(h.vehicle), damage, start, h.point);
       this.fx.impact(h, d, power * (gun.pellets > 1 ? 0.55 : 1));
       if (gone < 80) this.strike(h, power);
       if (!told) for (const l of this.listeners) l(h, by);
-      if (!h.person && !h.vehicle) if (!told) this.bump(h, d, power); else if (by === g.player && n < 3) this.met(start, h.point);
+      if (!h.person && !bodywork(h)) if (!told) this.bump(h, d, power); else if (by === g.player && n < 3) this.met(start, h.point);
       // Through it, if it is thin: look for the far side from within.
       const deep = (DEEP[h.surface] ?? 0) * power; if (!deep) return first;
       let far = 0.012, out: Hit | null = null;
@@ -291,11 +293,13 @@ export class Weapons implements WeaponsPart {
   private looseThing(from: Vector3, d: Vector3, max: number): { object: Object3D; distance: number } | null {
     let best: { object: Object3D; distance: number } | null = null; const items = (this.g as any).assets.source.items, { scene, engine: { tick } } = this.g, { small } = this, many = scene.children.length;
     if (this.sought !== tick || this.among !== many) { // once in a step: nine pellets ask one after the other, and each again behind every pane
-      this.sought = tick; this.among = many; small.length = 0; const look = (o: Object3D) => { for (const c of o.children) { if (!c.visible || c === this.hands?.root || c.name === 'hands') continue; const it = c.name && items[c.name]; if (it?.kind === 'model' && it.data?.size && Math.max(...it.data.size) < 0.45) small.push(c); else if (!(c as Mesh).isMesh && !(c as any).isBone && o === scene) look(c); } }; look(scene);
+      this.sought = tick; this.among = many; small.length = 0; const look = (o: Object3D) => { for (const c of o.children) { if (!c.visible || c === this.hands?.root || c.name === 'hands' || c.userData.person || c.userData.vehicle /* what somebody holds or wears, and what is in a car or on it, stays there */) continue; const it = c.name && items[c.name]; if (it?.kind === 'model' && it.data?.size && Math.max(...it.data.size) < 0.45) small.push(c); else if (c.children.length && !(c as any).isBone) look(c); /* a cup stands in a house, in its kitchen, in an open cupboard, on somebody's raft */ } }; look(scene);
     }
-    for (const c of small) { const size = items[c.name]?.data?.size as number[] | undefined; if (!size || !c.visible || !c.parent) continue; /* taken away or renamed since, by whoever listens for hits */ c.getWorldPosition(v0); v0.y += size[1] / 2; const t = v1.subVectors(v0, from).dot(d); if (t > 0.1 && t < max && v1.addScaledVector(d, -t).length() < Math.max(...size) * 0.42 && (!best || t < best.distance)) best = { object: c, distance: t }; }
+    for (const c of small) { const size = items[c.name]?.data?.size as number[] | undefined; if (!size || !c.visible || !c.parent) continue; /* taken away or renamed since, by whoever listens for hits */ c.getWorldPosition(v0); v0.y += size[1] / 2; const t = v1.subVectors(v0, from).dot(d); if (t > 0.1 && t < max && v1.addScaledVector(d, -t).length() < Math.max(...size) * 0.42 && (!best || t < best.distance) && (c.parent === scene || c.parent.parent === scene || this.stands(c))) best = { object: c, distance: t }; }
     return best;
   }
+  /** Is there something under its foot? A clock or a lamp on the wall of a room has nothing there: it is fastened, and stays. */
+  private stands(o: Object3D): boolean { const foot = o.getWorldPosition(new Vector3()); foot.y += 0.05; return !!this.g.world.ray(foot, UP.clone().negate(), 0.12, { ignore: [o], people: false, vehicles: 'block' }); }
   /** Those there were when one of them was last looked for, and in which step and among how many things that was. */
   private readonly small: Object3D[] = []; private sought = -1; private among = 0;
   /** A bullet from `p` along `d` has met a small thing, where that is decided: whoever listens hears of it, and it flies or bursts. */
@@ -558,7 +562,7 @@ export class Weapons implements WeaponsPart {
     this.jolt(0.45); g.input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.09 }); this.hands?.kick(0.03, 2, 0, 2);
     if (h.person) { if (!h.person.alive) (h as Struck).late = true; this.hurt(h, h.person, damage, l.from, p); this.fx.sound('punch', h.point, { gain: 1 }); if (damage > 40) this.fx.burst('blood', h.point, { direction: h.normal, size: 0.6 }); }
     else { const f = h.surface; if (f === 'glass') { this.fx.burst('glass', h.point, { direction: l.dir, size: 1 }); this.fx.sound('glass_break', h.point); if (!this.shows) this.shatter(h); } else if (f === 'wood') { this.fx.burst('splinters', h.point, { direction: h.normal, size: 0.7 }); this.fx.sound('impact_wood', h.point); } else { this.fx.burst('dust', h.point, { direction: h.normal, size: 0.25, surface: f }); this.fx.sound(f === 'metal' ? 'impact_metal' : 'impact_thud', h.point); } if (!this.shows) this.bump(h, l.dir, 4); }
-    if (!this.shows) for (const fn of this.listeners) fn(h, p); else if (!h.person && !h.vehicle) this.met(l.from, h.point);
+    if (!this.shows) for (const fn of this.listeners) fn(h, p); else if (!h.person && !bodywork(h)) this.met(l.from, h.point);
   }
   /** A pane that is one mesh of its own falls out of its frame. */
   private shatter(h: Hit): void { const m = h.object as Mesh | null, mat = m && (Array.isArray(m.material) ? m.material[0] : m.material); if (!m || !(m as any).isMesh || (m as any).isInstancedMesh || !(mat as any)?.userData?.glass) return; m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere!.radius < 1.6) this.g.world.remove(m); }
@@ -590,7 +594,9 @@ export class Weapons implements WeaponsPart {
       p.hit(170 * size * Math.max(0, 1 - d / reach) ** 1.4, at, c); struck(c, d, p); }
     for (const car of (g as any).made?.get('vehicles') ? [...g.vehicles.all] : []) { const d = car.position.distanceTo(at); if (d < reach) (car as any).hit?.(90 * size * (1 - d / reach), at, car.position.clone().sub(at)); }
     for (const p of presentOf(g)) { const me = p.position.clone(); me.y += 1.1; const d = me.distanceTo(at); if (d < reach && p.alive && !(p.figure as Figure | null)?.child && g.world.sees(eye, me) && !this.safe(p, by)) { (p.figure as Figure | null)?.noted(); p.hurt(150 * size * Math.max(0, 1 - d / reach) ** 1.5, at); struck(me, d, p.figure); } }
-    const items = (g as any).assets.source.items; for (const o of [...g.scene.children]) { const it = o.name && items[o.name]; if (it?.kind !== 'model' || !it.data?.size || Math.max(...it.data.size) > 0.7) continue; const q = o.position.clone().sub(at), far = q.length(); if (far < reach * 0.7) g.world.tumble(o, { mass: 1, velocity: q.normalize().multiplyScalar(7 * size * (1 - far / reach)).add(new Vector3(0, 3.5 * size, 0)), spin: new Vector3(this.rng.range(-9, 9), this.rng.range(-9, 9), this.rng.range(-9, 9)) }); }
+    // What stands about flies: in the open, in a room as far as the blast gets to it, and on a deck.
+    const items = (g as any).assets.source.items, light: Object3D[] = [], look = (o: Object3D): void => { for (const c of o.children) { if (!c.visible || c === this.hands?.root || c.name === 'hands' || c.userData.person || c.userData.vehicle) continue; const it = c.name && items[c.name]; if (it?.kind === 'model' && it.data?.size && Math.max(...it.data.size) <= 0.7) light.push(c); else if (c.children.length && !(c as any).isBone) look(c); } }; look(g.scene);
+    for (const o of light) { const q = o.getWorldPosition(new Vector3()), far = q.distanceTo(at); if (far < reach * 0.7 && (o.parent === g.scene || (g.world.sees(eye, v0.copy(q).setY(q.y + 0.1), [o]) && this.stands(o)))) g.world.tumble(o, { mass: 1, velocity: q.sub(at).normalize().multiplyScalar(7 * size * (1 - far / reach)).add(new Vector3(0, 3.5 * size, 0)), spin: new Vector3(this.rng.range(-9, 9), this.rng.range(-9, 9), this.rng.range(-9, 9)) }); }
   }
 
   private tool(c: Carried, dt: number, I: any): void {

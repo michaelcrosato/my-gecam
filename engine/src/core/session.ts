@@ -5,7 +5,7 @@ import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
 import { Engine, type Window } from '../engine.ts';
 import { deafInput } from '../input/deaf.ts';
-import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
+import { createInput, type Input, MODE, NAMED, setsOf } from '../input/index.ts';
 import { Tally } from '../input/tally.ts';
 import type { RoundPlay } from '../hub/play.ts';
 import { HOLD, known } from '../hub/spec.ts';
@@ -168,7 +168,7 @@ export class Session {
     this.store = store; this.settings = settings; this.saved = new Saved(store.part('saved'), store.part('choices'));
     this.lastPlace = new LastPlace(store.part('place')); this.choices = new Choices(spec, this.saved.choices); this.dev = new Dev(spec, store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
     settings.watch((p) => { Desk.turn(p); this.engine.flashes = p.flashes === 'soft' ? 0 : 1; this.light(); }); hubSettings()?.addEventListener('change', () => Desk.turn(settings.value)); // the page's own, once: runs come and go
-    const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
+    const known = actionsOf(spec), modes = [...Object.values(known).flat().map((d: { mode?: string | readonly string[] }) => d.mode), ...setsOf(spec.controls).map((g) => MODE[g])].flat(), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => (d.mode === undefined ? modes : [d.mode].flat()).includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; }); this.input.on('away', () => this.pause(true));
     if (spec.resume) { globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.hidden) this.remembers(); }); globalThis.addEventListener?.('pagehide', () => this.remembers()); } // before the screens hear of it, which let go of the place
@@ -238,7 +238,7 @@ export class Session {
   get past(): Past { return { marked: this.dev.marked || (!!this.run.challenge && !this.round), choices: this.marks }; }
   private async make(demo: boolean, seed: number | undefined, from: unknown, past: Past | null, nth: number, off: AbortSignal, anew: boolean): Promise<void> {
     await this.engine.idle(); off.throwIfAborted();
-    if (from === null) this.checkpoint = null;
+    if (from === null) { this.checkpoint = null; this.lastPlace.breaksOff(); }
     if (!this.round && !this.asPlayer && this.screens?.scene) this.scene = demo ? this.screens.scene() : this.dev.starts(); // the title plays one scene after the other, a player the game itself, or a challenge he has asked for in the dev mode; tools say what they want
     if (!demo && this.scene?.challenge && !this.round && !this.asPlayer) this.sit(null); // a challenge is played alone, as 52in1 has it
     seed ??= this.nextSeed(demo, anew, nth);

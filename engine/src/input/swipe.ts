@@ -1,7 +1,6 @@
 // Anything temporary can be flicked away with a finger: messages, dialogue, menus.
 import { tongue } from '../core/tongue.ts';
 import { InputError } from './errors.ts';
-import { glyph } from './glyphs.ts';
 import { actionGlyphs } from './prompts.ts';
 import type { Input } from './input.ts';
 
@@ -47,6 +46,8 @@ export function swipeAway(el: HTMLElement, o: SwipeOptions): () => void {
 }
 
 export interface NoticeOptions { title?: string; text: string; /** Goes away by itself after this many seconds. 0 stays. */ seconds?: number; /** Button action that closes it, shown with its glyph. */ closeWith?: string }
+/** On a phone a message can be swiped away or closed here. A finger that swipes stood here once, and beside "Too low: pull up" it looked like what was to be done. */
+const CROSS = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".65"/></svg>';
 /** Messages over the lower part of the picture: radio calls, subtitles with a speaker, "evidence found". The newest three show. */
 export class Notices {
   readonly el: HTMLElement;
@@ -65,8 +66,9 @@ export class Notices {
     let left = seconds; let done = false; let painted = '';
     const close = (): void => { if (done) return; done = true; unhook(); unswipe(); card.remove(); this.open.delete(close); };
     const unswipe = swipeAway(card, { onDismiss: close, mouse: true });
-    const paint = (): void => { const g = this.input.device === 'touch' ? glyph('swipeRight') : o.closeWith ? actionGlyphs(this.input, o.closeWith) : ''; if (g !== painted) { painted = g; card.querySelector('.notice-close')!.innerHTML = g; } };
+    const paint = (): void => { const g = this.input.device === 'touch' ? CROSS : o.closeWith ? actionGlyphs(this.input, o.closeWith) : ''; if (g !== painted) { painted = g; card.querySelector('.notice-close')!.innerHTML = g; } };
     paint(); // at once: whoever finds it a place has to know how large it is
+    card.addEventListener('click', (e) => { if (this.input.device === 'touch' && (e.target as Element).closest('.notice-close')) close(); });
     const unhook = this.input.addUi((dt) => {
       paint();
       if (seconds > 0 && (left -= dt) <= 0) close();

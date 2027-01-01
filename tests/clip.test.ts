@@ -47,6 +47,10 @@ describe('a saved clip', () => {
     const full = late.seconds > 60, taken = (): Promise<number> => h.eval(() => (globalThis as any).__gecamSession.clip.r.stats.encoded); if (full) { const n = await taken(); await h.soon('the next try is not filmed', async () => (await taken()) > n + 2); } else await more(h, 2);
     const next = await saved(h); assert.ok((full || next.seconds > late.seconds + 1.5) && next.longest < STANDING, `${say}, then ${JSON.stringify(next)}`); await h.close();
   });
+  test('holds every picture that was on the screen, also where every second one keeps the processor for longer', async () => {
+    const h = await played(1), [shown, kept] = await h.p.evalWith({ timeout: 120000 }, async () => { const s = (globalThis as any).__gecamSession, { r } = s.clip, { draw } = s, was = { ...r.stats }; let n = 0; s.draw = () => { draw.call(s); if (n++ % 2) for (const t = performance.now(); performance.now() - t < 7; ); }; await new Promise((done) => setTimeout(done, 2500)); delete s.draw; await r.flush(); return [r.stats.frames - was.frames, r.stats.encoded - was.encoded] as const; });
+    assert.ok(kept > shown * 0.9 - 2, `of ${shown} pictures ${kept} are in it`); await h.close();
+  });
   test('has its sound with the picture again after a standstill, and nothing of what was heard meanwhile', async () => {
     const EVERY = 0.7, ON = 0.12, h = await played(1), r = await h.p.evalWith({ timeout: 240000 }, async (EVERY: number, ON: number) => {
       // A light and a tone come on together every 0.7 s. Between 3.2 and 5.9 s no pictures are taken; the tone goes on.

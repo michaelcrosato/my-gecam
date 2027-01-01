@@ -263,7 +263,7 @@ export class GameScreens implements Screens {
   private rows(foot: HTMLElement): void {
     this.onGlass = this.input.device === 'touch';
     // For several at this device, one line for each way. How to play with others elsewhere is not our business: the page around the game starts that.
-    const ways = this.couch.ways, first = ways.length ? 'way0' : this.manual()[0]?.id ?? 'settings';
+    const ways = this.couch.ways, first = ways.length ? 'way0' : this.manual()[0]?.id ?? 'settings', least = Math.max(2, Math.min(...ways.map((w) => w.min))), most = Math.max(...ways.map((w) => w.max));
     // By the browser's own Back where he came from there: else its next Back would lead into this game again.
     const leave = (): false => {
       const bare = (a: string): string => a.split(/[?#]/)[0]!, to = new URL(this.home, location.href).href; try { sessionStorage.setItem(HAND, this.input.device); } catch { /* then its prompts begin as they always do */ }
@@ -272,7 +272,7 @@ export class GameScreens implements Screens {
     this.main = this.open({ className: 'title-menu', root: foot, onBack: this.home ? leave : () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => this.first() },
       ...(this.s.lastPlace.now ? [this.sure('new', 'From the start', () => this.anew())] : []),
-      ...(ways.length > 2 ? [{ id: 'way0', label: `2 to ${Math.max(...ways.map((w) => w.max))} players`, onSelect: () => this.which(ways) }] : ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) }))),
+      ...(ways.length > 2 ? [{ id: 'way0', label: `${least < most ? `${least} to ` : ''}${most} players`, onSelect: () => this.which(ways) }] : ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) }))),
       ...this.manual(), ...this.extra('title'),
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       { id: 'credits', label: 'Credits', onSelect: () => this.credits() },

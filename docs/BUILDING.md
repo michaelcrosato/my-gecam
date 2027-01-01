@@ -89,7 +89,7 @@ Everything is written in English. Translations come after a text is final, by th
    of `ui/css.ts`. The world, the thumbs' controls and race boards stay where they are.
 5. Look at it with `--lang en-XA` (every word has accents and every `[` its `]`), `zh-XC` (no `?`, no empty box, nothing sticks out) and `ar-XB` (text and menus run from right to left).
    `tests/words-screen.test.ts` looks as well: at every page and every kind of text (`tests/games/words`; a new kind gets a scene there), and `tests/words-runs.test.ts` at nine runs of
-   the five games and at one of each that two can play.
+   five of the games and at one of each that two can play.
 
 ## Reporting back
 
@@ -104,5 +104,5 @@ List changes you need in other parts as exact requests: file, what, why.
 ## The page in the Lab of 52in1
 
 `lab/` is gecam's own page at [52in1.com/lab](https://52in1.com/lab#/play/gecam): a menu beside footage of the games, and the finished games behind it. A new build of it: `./gecam package` for BACKLOT and
-each of the five games (BACKLOT's page is 90 MB, and node wants room for it: `NODE_OPTIONS=--max-old-space-size=7000`), `./gecam build games/interview`, `node lab/film.mjs <name>` for footage that has changed (without names: all of it, a quarter of an hour), `node lab/make.mjs`. What stands in `lab/PACKAGE/` afterwards takes the place of
+each of the seven games (BACKLOT's page is 90 MB, and node wants room for it: `NODE_OPTIONS=--max-old-space-size=7000`), `./gecam build games/interview`, `node lab/film.mjs <name>` for footage that has changed (without names: all of it, a quarter of an hour), `node lab/make.mjs`. What stands in `lab/PACKAGE/` afterwards takes the place of
 `games/gecam/` over there, whole. Films are fetched and handed to the page as blobs, because that server sends no parts of a file and Safari plays nothing without them.

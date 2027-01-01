@@ -30,7 +30,7 @@ class Loose implements Body {
   done = false;
   gone = false;
   /** The floor that moves over which it flies or on which it lies, where that was when it last took this along, and by how much in that step, metres a second: as with people (carry.ts) everything it does is seen from there. */
-  deck: Deck | null = null; readonly seen = new Matrix4(); readonly drift = new Vector3();
+  deck: Deck | null = null; readonly seen = new Matrix4(); readonly drift = new Vector3(); /** It has come off one and has the way of that on it. */ left = false;
   /** What it hangs under, where that was and its own place in there, when this last looked: so it shows who has moved it. */
   home: Object3D | null; private readonly hung = new Matrix4(); private readonly lay = new Vector3(); private readonly laid = new Quaternion();
   /** What has fallen off it, or is falling, and still hangs under it: when it falls itself it does not take that along. */
@@ -113,7 +113,7 @@ export class Tumbling {
       if (b.deck && this.goesAlong(b, dt)) any = true; for (let k = 0; k < n && !b.done; k++) { this.one(b, h); any = true; } if (b.gone) gone = true; }
     if (gone) this.list = this.list.filter((b) => !b.gone); return any;
   }
-  private boards(b: Loose, to: Deck | null): void { const on = b.deck; if (!to || (on && on.part === to.part && on.copy === to.copy)) return; b.deck = to; b.seen.copy(placed(to)); if (on?.floor === to.floor) return; /* another plank of the same deck */ if (on) b.v.add(b.drift); b.drift.set(0, 0, 0); }
+  private boards(b: Loose, to: Deck | null): void { const on = b.deck; if (!to || (on && on.part === to.part && on.copy === to.copy)) return; b.deck = to; b.seen.copy(placed(to)); if (on?.floor === to.floor) return; /* another plank of the same deck */ if (on) { b.v.add(b.drift); b.left = true; } b.drift.set(0, 0, 0); }
   /** The floor that moves under it, no further down than somebody throws from, or null. */
   private under(b: Loose): Deck | null { const { carry } = this.world; if (!carry) return null; const h = this.world.solidRay(b.middle(m), DOWN, 3, b.own); return h && this.knows.last!.moves ? this.floorOf(this.knows.last!) : null; }
   /** What lies on something loose goes along with what that lies on. */
@@ -121,8 +121,8 @@ export class Tumbling {
   /** Takes along what flies over a deck or lies on one. What has gone over the side keeps the way of the boat and is on its own; what lay on something that is no longer there falls. Has it moved? */
   private goesAlong(b: Loose, dt: number): boolean {
     const { floor, part } = b.deck!; if (b.gone) return false; if (this.world.carry?.within(floor) !== floor || !under(part, floor)) { b.deck = null; b.done = false; b.still = 0; return true; }
-    const now = placed(b.deck!); let moved = false; if (!now.equals(b.seen)) { b.rides(now, dt); moved = true; } else b.drift.set(0, 0, 0); if (b.done) return moved;
-    b.middle(m); if (!this.knows.moving.some((x) => x.owner === floor && m.x > x.box.min.x - 0.2 && m.x < x.box.max.x + 0.2 && m.z > x.box.min.z - 0.2 && m.z < x.box.max.z + 0.2 && m.y > x.box.min.y - 0.5)) { b.v.add(b.drift); b.deck = null; } return moved;
+    const now = placed(b.deck!); let moved = false; if (!now.equals(b.seen)) { b.rides(now, dt); moved = true; } else b.drift.set(0, 0, 0); if (b.left) { b.left = false; if (!b.done) b.v.sub(b.drift); } /* seen from there again: what lies across two of them, or half on the quay, would else be given their way sixty times a second */ if (b.done) return moved;
+    b.middle(m); if (!this.knows.moving.some((x) => x.owner === floor && m.x > x.box.min.x - 0.2 && m.x < x.box.max.x + 0.2 && m.z > x.box.min.z - 0.2 && m.z < x.box.max.z + 0.2 && m.y > x.box.min.y - 0.5)) { b.v.add(b.drift); b.deck = null; b.left = true; } return moved;
   }
   private one(b: Loose, h: number): void {
     for (const c of b.off) if (!c.gone) c.find(); b.find(); b.v.y -= 9.81 * h;
@@ -143,7 +143,7 @@ export class Tumbling {
       if (l < 1e-4) continue;
       const hit = this.world.solidRay(m, dir.copy(r).multiplyScalar(1 / l), l, b.own);
       if (!hit) continue;
-      const on = this.knows.last!; if (on.moves && hit.normal.y > 0.4 /* what it lies on, and not what it leans against */ && (b.deck?.part !== on.object || b.deck.copy)) this.boards(b, this.floorOf(on)); else if (!on.moves && hit.normal.y > 0.4 && b.deck) { b.v.add(b.drift); b.deck = null; } /* it has come down on a quay, and the boat is free to go */ touching++; up.add(hit.normal);
+      const on = this.knows.last!; if (on.moves && hit.normal.y > 0.4 /* what it lies on, and not what it leans against */ && (b.deck?.part !== on.object || b.deck.copy)) this.boards(b, this.floorOf(on)); else if (!on.moves && hit.normal.y > 0.4 && b.deck) { b.v.add(b.drift); b.deck = null; b.left = true; } /* it has come down on a quay, and the boat is free to go */ touching++; up.add(hit.normal);
       const depth = Math.max(0, t.copy(hit.point).sub(c).dot(hit.normal));
       m.addScaledVector(hit.normal, depth * 0.6);
       vel.copy(b.w).cross(r).add(b.v);

@@ -147,6 +147,13 @@ describe('something hunts', () => {
     assert.ok(dark < lit * 0.8, `is near after ${dark.toFixed(0)} s in the dark, after ${lit.toFixed(0)} s with a light`);
     const l = wood(4), { p, hunt } = hunter(l, { rest: 0 }), stone = V(14, 0, -8); l.me.torch.on = false; l.me.crouching = true; l.go(0.1); p.position.set(16, 0, 12); (hunt as any).trace = 5; l.people.noise(stone, 0.4, 'stone'); assert.equal(hunt.state, 'searches'); let least = 99; l.go(16, () => { least = Math.min(least, flat(p.position, stone)); }); assert.ok(least < 5, `came to ${least.toFixed(1)} m from the stone`);
   });
+  test('a noise comes from a place on the floor, from a thing that lies in another one, or from somebody', () => {
+    const cart = new THREE.Group(), stone = new THREE.Group(); cart.position.set(10, 0, -8); stone.position.set(4, 0, 0); cart.add(stone);
+    for (const at of [[14, -8] as [number, number], stone, { position: V(14, 0, -8) }, V(14, 0, -8)]) {
+      const l = wood(4), { p, hunt } = hunter(l, { rest: 0 }), far = l.people.add('creature_tall', { at: [14, 60] }), other = far.stalk(l.me, { rest: 0 }); l.g.scene.add(cart); l.me.torch.on = false; l.me.crouching = true; l.go(0.1); p.position.set(16, 0, 12); far.position.set(14, 0, 60); for (const h of [hunt, other]) (h as any).trace = 5;
+      l.people.noise(at, 0.4); assert.deepEqual([hunt.state, other.state === 'searches'], ['searches', false], 'heard 24 m away, not at 68 m'); assert.ok(flat((hunt as any).known, V(14, 0, -8)) < 0.01, `it looks at ${(hunt as any).known.toArray()}`);
+    }
+  });
   test('whoever is out only watches: it catches him no more, though he was the only one it was after', () => {
     const l = wood(4), { p, hunt, told } = hunter(l, { rest: 0 }); p.position.set(0, 0, -6); hunt.charge(); l.go(0.5); l.me.out = true; l.go(12); assert.ok(!told.includes('caught'), told.join()); assert.equal(hunt.done, false); l.me.out = false; l.go(2); hunt.charge(); l.go(40); assert.ok(told.includes('caught'), `back in it he is nobody's prey: ${told}`);
     { const m = wood(4), body = m.people.add('police_vest', { at: [0, 0] }), q = m.people.add('creature_tall', { at: [0, -6] }), heard: string[] = []; m.me.person = body; const h = q.stalk(body, { rest: 0 }); for (const e of ['hunt', 'caught'] as const) h.on(e, () => heard.push(e)); h.charge(); m.go(0.3); m.me.out = true; m.go(8); assert.ok(heard.includes('hunt') && !heard.includes('caught'), `named by the body he wears: ${heard}`); }

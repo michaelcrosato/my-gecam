@@ -166,7 +166,10 @@ export class Vehicles implements VehiclesPart {
     const route = v.route === undefined ? undefined : this.way(v.route as Route); if (route !== undefined && typeof route?.at !== 'function') fail('vehicles.chase', 'route is not a route', 'pass the one a place gives you: route: road.route.'); if (v.help !== undefined && !(v.help >= 0 && v.help <= 2)) fail('vehicles.chase', `help is ${v.help}`, 'it is a share of its power: 0 none, 0.25 a quarter, 1 twice as strong. Without it he is as strong as the one he hunts.');
     return new Chase(this, target, { ...v, route });
   }
-  traffic(route: Route, o: TrafficOptions): Flow { const t = new Traffic(this, route, o, this.streams++); this.know(route); this.flows = this.flows.filter((f) => !f.stopped); this.flows.push(t); return t; }
+  traffic(route: Route, o: TrafficOptions): Flow {
+    const ways = (route as { ways?: readonly Route[] | null } | null)?.ways; if (ways && o?.oncoming === undefined && o?.perKm > 0) { const both = ways.map((w) => this.traffic(w, { ...o, perKm: o.perKm / 2 })); this.know(route); return { get count() { return both.reduce((n, f) => n + f.count, 0); }, get cars() { return both.flatMap((f) => f.cars); }, stop() { for (const f of both) f.stop(); } }; } // a road on which people come the other way: each lane in its own direction
+    const t = new Traffic(this, route, o, this.streams++); this.know(route); this.flows = this.flows.filter((f) => !f.stopped); this.flows.push(t); return t;
+  }
   /** Flows so far: each has a chance of its own. */ private streams = 0;
   race(where: Route | Track, o: RaceOptions): Race { if (Array.isArray(where)) where = this.way(where); const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) { x.clear(); this.past.push(x); } while (this.past.length > 4) this.shelve(this.past.shift()!); this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
 

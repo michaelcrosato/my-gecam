@@ -1,5 +1,5 @@
 {
- "source": "d43b696735b3",
+ "source": "b9ac4a7403f9",
  "lines": [
   {
    "voice": "man_japanese",
@@ -137,6 +137,18 @@
    "voice": "man_japanese",
    "how": "calm",
    "text": "All three, on one tape. Go home, all of you.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "The patrol car gave up. Go, go!",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "Did you see that? Again, again!",
    "radio": "police"
   }
  ],

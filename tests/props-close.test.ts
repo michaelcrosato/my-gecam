@@ -4,7 +4,7 @@ import test, { before } from 'node:test';
 import { Vector3 } from 'three/webgpu';
 import { FURNITURE } from '../engine/src/props/opens.ts';
 import { LIBRARY, loadThings, propsOn } from '../tools/moves/things.ts';
-import { load, play } from './seats-lab.ts';
+import { load, play, slab } from './seats-lab.ts';
 
 type Any = any;
 const KINDS = Object.keys(FURNITURE), needs = (id: string, all = new Set<string>()): Set<string> => { if (!all.has(id)) { all.add(id); for (const n of LIBRARY[id]?.needs ?? []) needs(n, all); } return all; };
@@ -36,5 +36,14 @@ test('what lies in an open drawer comes before the drawer', async () => {
   for (const kind of ['kitchen_drawers', 'chest_of_drawers', 'file_cabinet_grey']) {
     const { g, x, w } = await before_(kind), p = x.parts[0]; p.amount = 1; w.go(0.2); g.player.usable(p.inside, { label: 'Take the key', reach: 2.4, use() {} }); const at = p.inside.getWorldPosition(new Vector3());
     for (const far of [0.45, 0.8, 1.2]) for (const up of [0, 12, 25]) { g.player.warp([at.x, at.z + far]); g.player.heading = 0; g.player.pitch = (-Math.atan2(1.5 - at.y, far) * 180) / Math.PI + up; w.go(0.25); assert.equal(g.player.atHand, 'Take the key', `${kind} from ${far} m, looking ${up} degrees above it`); }
+  }
+});
+test('nobody is offered it through a wall from the next room, nor through the ceiling from the floor below', async () => {
+  for (const kind of KINDS) {
+    if (kind === 'stage_door') continue; // it stands in a wall, and not before one
+    const { g, x, w } = await before_(kind), [a, back, b] = x.plan as number[], wall = back! - 0.02; g.world.add(slab((a! + b!) / 2, 1.3, wall - 0.06, 5, 2.6, 0.12)); w.go(0.1);
+    for (const far of [0.32, 0.6]) for (const k of [0.1, 0.5, 0.9]) for (const pitch of [0, -20, -50]) { g.player.warp([a! + (b! - a!) * k, wall - 0.12 - far]); g.player.heading = 180; g.player.pitch = pitch; w.go(0.25); assert.equal(g.player.atHand, null, `${kind}: offered ${far} m behind the wall at its back, looking ${-pitch} degrees down`); }
+    const up = await before_(kind, [0, 2.6, 0]); for (const thick of [0.04, 0.26]) up.g.world.add(slab(0, 2.34 + thick / 2, 0, 8, thick, 8)); up.w.go(0.1); // as in houses: two layers from one underside, which a look from below cannot tell apart
+    for (const z of [x.plan[3] + 0.3, 0, back! - 0.3]) for (const pitch of [-20, 0]) for (const h of [0, 180]) { up.g.player.warp([(a! + b!) / 2, z]); up.g.player.heading = h; up.g.player.pitch = pitch; up.w.go(0.25); assert.equal(up.g.player.atHand, null, `${kind}: offered to somebody on the floor below it who looks ${-pitch} degrees down`); }
   }
 });

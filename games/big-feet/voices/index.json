@@ -75,6 +75,7 @@
    "man.sad.1gczpl7rkn": "man.sad.1gczpl7rkn.opus",
    "man.scared.10sjtb8x3g": "man.scared.10sjtb8x3g.opus",
    "man.scared.1bb7uhsni4": "man.scared.1bb7uhsni4.opus",
+   "man.scared.1oi89mc0ru": "man.scared.1oi89mc0ru.opus",
    "man.scared.j6chjf11v": "man.scared.j6chjf11v.opus",
    "man.scared.o5638076": "man.scared.o5638076.opus",
    "man_gravel.calm.13zeumtcsj": "man_gravel.calm.13zeumtcsj.opus",
@@ -581,6 +582,12 @@
     "how": "scared",
     "text": "Over there! And this time I mean it!",
     "seconds": 3.08
+   },
+   "man.scared.1oi89mc0ru": {
+    "voice": "man",
+    "how": "scared",
+    "text": "He eats the apples, he gets sleepy, he makes a mistake.",
+    "seconds": 3.76
    },
    "man.scared.j6chjf11v": {
     "voice": "man",
@@ -1094,7 +1101,7 @@
     "seconds": 1.82
    }
   },
-  "bytes": 1267092,
+  "bytes": 1279408,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

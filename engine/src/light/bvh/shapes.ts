@@ -109,7 +109,9 @@ const reached = [0, 0, 0, 0, 0, 0];
 /** Rays know nothing of this one, but its corners may move all the same. Another number each time they have: then how far it reaches has been measured again. */
 export function spans(g: BufferGeometry): number {
   const P = g.attributes.position as any; if (!P) return 0; const p = P.version ?? P.data?.version ?? 0, w = ((g as { gcSpan?: { P: unknown; p: number; n: number } }).gcSpan ??= { P: null, p: -1, n: -1 }); if (w.P === P && w.p === p) return w.n;
-  w.P = P; w.p = p; w.n++; if (!g.boundingSphere || (!w.n && !p)) return w.n; const { array: A, stride, at, scale } = corners(P)!, k = scale ? 1 / scale : 1; let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; // fifty thousand snowflakes in every picture: three.js' own way takes several times as long
+  w.P = P; w.p = p; w.n++; const ball = g.boundingSphere; if (!ball) return w.n; const { array: A, stride, at, scale } = corners(P)!, k = scale ? 1 / scale : 1;
+  if (!w.n && !p) { const { x, y, z } = ball.center; let far = 0; for (let i = at, e = at + P.count * stride; i < e; i += stride) far = Math.max(far, (A[i]! * k - x) ** 2 + (A[i + 1]! * k - y) ** 2 + (A[i + 2]! * k - z) ** 2); far = Math.sqrt(far); if (far > ball.radius * 1.0001) ball.radius = far; return w.n; } // as they came, as a rule; but it may have been measured by others, which somebody has replaced before anybody asked
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; // fifty thousand snowflakes in every picture: three.js' own way takes several times as long
   for (let i = at, e = at + P.count * stride; i < e; i += stride) { const x = A[i]!, y = A[i + 1]!, z = A[i + 2]!; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   reached[0] = x0 * k; reached[1] = y0 * k; reached[2] = z0 * k; reached[3] = x1 * k; reached[4] = y1 * k; reached[5] = z1 * k; reaches(g, reached); return w.n;
 }

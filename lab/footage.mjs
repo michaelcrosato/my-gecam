@@ -9,6 +9,8 @@ export const FOOTAGE = {
   kestrel: { game: 'games/kestrel', takes: [{ clip: 'over the lake', from: 0.4, to: 5.4 }, { clip: 'low over the river', from: 2, to: 6 }] },
   warrant: { game: 'games/warrant', takes: [{ clip: 'through the door', from: 0.1, to: 7.6 }] },
   tape4: { game: 'games/tape4', takes: [{ clip: 'a light upstairs', from: 0.6, to: 6.2 }, { clip: 'on the road', from: 6.4, to: 10.2 }] },
+  'night-ferry': { game: 'games/night-ferry', takes: [{ seed: 1, from: 25.6, to: 30.4 }, { args: { scene: 'out' }, seed: 1, from: 28.2, to: 34.4 }] },
+  'lights-out': { game: 'games/lights-out', takes: [{ from: 2.4, to: 6 }, { args: { scene: 'hide' }, seed: 3, from: 10.9, to: 15.2, bare: true }] },
   'sea-deck': { game: 'lab/scenes/sea', args: { shot: 'deck' }, takes: [{ from: 2.4, to: 12.4 }] },
   'sea-air': { game: 'lab/scenes/sea', args: { shot: 'heli' }, takes: [{ from: 4, to: 14 }] },
   'sea-dusk': { game: 'lab/scenes/sea', args: { shot: 'dark' }, takes: [{ from: 3, to: 13 }] },

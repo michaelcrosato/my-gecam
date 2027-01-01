@@ -81,7 +81,7 @@ export function countryRoad(g: Game, opts: CountryOptions = {}): CountryRoad {
   green.finish(r.fork('shapes'));
   w.finish(route);
   if (g.sky.moonlight === 9) g.sky.moonlight = 4;
-  const ours = route.beside(us ? lane / 2 : lane / 2, { lanes: 1 }), oncoming = route.beside(-lane / 2, { lanes: 1, reverse: true }), spots: Record<string, Vector3> = { start: route.at(Math.min(12, L / 2)).point, end: route.at(L - Math.min(12, L / 2)).point }; homes.forEach((d, i) => { spots['farm' + (i + 1)] = route.at(Math.abs(d), Math.sign(d) * (half + 9)).point; });
+  const ours = route.beside(us ? lane / 2 : lane / 2, { lanes: 1 }), oncoming = route.beside(-lane / 2, { lanes: 1, reverse: true }); route.ways = [ours, oncoming]; const spots: Record<string, Vector3> = { start: route.at(Math.min(12, L / 2)).point, end: route.at(L - Math.min(12, L / 2)).point }; homes.forEach((d, i) => { spots['farm' + (i + 1)] = route.at(Math.abs(d), Math.sign(d) * (half + 9)).point; });
   return { object: w.object, route, ours, oncoming, spots, height: H, contains: (p) => route.away(p.x, p.z, 20) < half };
 }
 void GREY;

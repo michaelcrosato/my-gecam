@@ -62,6 +62,8 @@ export class RoadLine implements Route {
   set cameras(c: readonly TvCamera[] | (() => readonly TvCamera[])) { this.crew = c; }
   readonly lanes: number;
   readonly laneWidth: number;
+  /** Of a road on which people come the other way: our own lane and theirs, each in its own direction. Traffic on the whole road drives on both. */
+  ways: readonly [RoadLine, RoadLine] | null = null;
   readonly crown: number;
   readonly joints: readonly number[];
   /** Metres between table rows. */

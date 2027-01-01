@@ -68,6 +68,17 @@ test('each building has its own electricity, also one that is built after anothe
   const g = yard({ time: '1994-05-20 23:30' }), at = (x: number) => make(g, 'diner', { at: [x, 0], front: true }), neon = (h: Any) => { let m: Any; h.object.traverse((o: Any) => { if (o.material?.name === 'paint #ff3a28') m = o.material; }); return m.emissiveIntensity; };
   const a = at(0), b = at(40); g.world.remove(a.object); const c = at(80); g.steps(1); b.power = false; g.steps(1); assert.deepEqual([neon(b), neon(c) > 1000], [0, true]); b.power = true; c.power = false; g.steps(1); assert.deepEqual([neon(b) > 1000, neon(c)], [true, 0]);
 });
+test('without power it is dark in an open fridge too, and when the power is back only what stands open is lit', () => {
+  const g = yard(), h = make(g, 'house', { seed: 'maple', garden: false, street: false, cars: 0, opens: true }), lit = [...h.opens].filter((o: Any) => o.lamps.length); assert.ok(lit.length > 1, 'a fridge and a cooker');
+  for (const { kind, lamps: [{ lamp, part }] } of lit as Any[]) { const say: boolean[] = [], look = () => { g.steps(1); say.push(lamp.on); }; part.amount = 1; look(); h.power = false; say.push(lamp.on); look(); part.amount = 0; part.amount = 1; look(); h.power = true; look(); h.power = false; part.amount = 0; h.power = true; look(); assert.deepEqual(say, [true, false, false, false, true, false], kind); }
+});
+test('on a main street cars come both ways over its double line; in a narrow street, with cars at both kerbs, all of them go the same way', () => {
+  for (const [kind, half] of [['main', 'left'], ['suburb', undefined], ['rowhouses', undefined]] as const) { const g = yard(), asked: Any[] = [], { traffic } = g.vehicles; g.vehicles.traffic = (...a: Any[]) => { asked.push(a[1]); return traffic(...a); }; make(g, 'street', { kind, life: 0.7, cars: 0, length: 80, trees: false }); assert.deepEqual(asked.map((o) => o.oncoming), [half], kind); }
+});
+test('furniture that opens is solid where one sees it, also the nightstands, which are a little smaller in a house', () => {
+  const g = yard(), h = make(g, 'house', { seed: 'maple', garden: false, street: false, cars: 0, opens: true }), small = (h.opens as Any[]).filter((o) => o.object.scale.x !== 1); g.steps(1); assert.ok(small.length > 1);
+  for (const o of small) { const b = new Box3().setFromObject(o.object), c = b.getCenter(new Vector3()), top = g.world.ray(new Vector3(c.x, b.max.y + 0.3, c.z), new Vector3(0, -1, 0), 1, { people: false }); assert.ok(Math.abs(top.point.y - b.max.y) < 0.02, `${o.kind} in ${o.room}: one sees it up to ${b.max.y.toFixed(2)} m, and meets it at ${top.point.y.toFixed(2)}`); }
+});
 test('rooms are drawn as the help page prints them: the indentation of the code round it does not count, nor do notes', () => {
   const plan = `LLLLLKKK          // one text per storey, ground floor first
           LLLLHHHH          // stairs would be ^ v < >

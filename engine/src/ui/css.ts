@@ -136,7 +136,7 @@ const MENUS = `
 .ask .menu-item{background:#1b1d22;box-shadow:inset 0 0 0 1px #eceae32b;padding:0 1.1em;min-width:7em;justify-content:center}.ask .menu-item.focus{background:var(--ink)}.ask .menu-item.focus::before{display:none}
 .ask .menu-label{flex:0 1 auto}
 .ask .menu-hint,.ask [data-do=back]{display:none}
-.over:has(>.leaf) :is(.message,.offers){visibility:hidden}
+.over:has(>:is(.leaf,.rows)) :is(.message,.offers){visibility:hidden}.menu.rows{pointer-events:auto}
 .leaf{position:fixed;inset:0;pointer-events:auto;touch-action:none;cursor:none}
 .leaf p{--glyph:1.7em;position:absolute;left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*7.3);top:calc(var(--py) + var(--ph) - var(--u)*7.5);transform:translate(-100%,-100%);margin:0;display:flex;align-items:center;gap:.5em;white-space:nowrap;padding:.42em .85em .42em .6em;background:#08090be6;color:var(--ink);font:400 max(calc(var(--u)*3.9),15px)/1.2 var(--sans)}
 .leaf .prompt{margin:0}:is(#stage,.pane)[data-says=yes]:not([data-shape=portrait])>.over>.leaf p{top:calc(var(--py) + var(--ph) - var(--u)*22.5);left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*6);padding:.2em}:is(#stage,.pane)[data-says=yes]:not([data-shape=portrait])>.over>.leaf :is(span:not(.prompt,.prompt *),i){display:none}
