@@ -150,6 +150,11 @@ describe('records and places', () => {
     await s.begin(false, undefined, s.checkpoint.data, s.checkpoint); assert.deepEqual([s.dev.marked, s.saved.locked], [true, true]); steps(s, 9); assert.equal(s.result.score, 9050); assert.deepEqual(best(s), {}, 'no record'); await s.begin(false); assert.deepEqual([s.dev.marked, s.saved.locked], [false, false], 'from the start again all is as it was');
   });
   test('an honest one leaves an honest place', async () => { const s = stairs(); await s.begin(false, 5); steps(s, 4.5); await s.begin(false, undefined, s.checkpoint.data, s.checkpoint); assert.equal(s.dev.marked, false); steps(s, 9); assert.deepEqual(best(s), { 'best score': 9050 }); });
+  test('a run that begins in the middle and is begun out of another one goes on from that: in its world, and marked as it was; from the title it is a run like any other', async () => {
+    const s = stairs(); await s.begin(false, 5, { score: 1 }, { marked: true, choices: '' }); await s.begin(false, undefined, { score: 2 }); assert.deepEqual([s.run.seed, s.dev.marked, s.saved.locked], [5, true, true]);
+    const easy = stairs({ choices: CHOICES }); easy.choices.set('suspects', 'calm'); await easy.begin(false, 5); easy.choices.set('suspects', 'real'); await easy.begin(false, undefined, { score: 3 }); steps(easy, 9); assert.deepEqual(best(easy), { 'best score suspects=calm': 53 });
+    for (const [seed, world] of [[719, 719], ['each run', 1]] as const) { const t = stairs({ seed }); await t.begin(true); await t.begin(false, undefined, { score: 4 }); assert.deepEqual([t.run.seed, t.dev.marked], [world, false], `seed: ${seed}`); if (seed !== world) { const worlds: number[] = []; for (const from of [{ score: 4 }, null, { score: 5 }]) { await t.begin(true); await t.begin(false, undefined, from); worlds.push(t.run.seed); } assert.deepEqual(worlds, [2, 3, 4], 'each run has a world of its own, wherever it begins'); await t.begin(true); await t.begin(false, 9, { score: 6 }, { marked: false, choices: '' }); await t.begin(true); await t.begin(false); assert.equal(t.run.seed, 5, 'one that goes on is none of its own'); } }
+  });
   test('"Go there": it begins marked, in the world in which the place was reached', async () => {
     const s = stairs({ update(w: any, x: any) { if (w.demo && w.time > 0.5 && !x.done) { x.done = true; w.checkpoint('the last door', { score: 700 }); } if (w.from && w.time > 1) w.end({ won: true, score: 5000 }); } }); s.lastPlace.set('my own stairs', { score: 3 }, 9); await s.begin(true, 41); steps(s, 1); await s.begin(false, 7); steps(s, 1); let went: any[] = []; const input = visit(area(), 'walk'); input.update(0);
     g.document ??= { fullscreenEnabled: false }; const page = servicePages({ session: s, input, go: (...a: any[]) => { went = a; }, resume() {}, on() {}, scenes: [], scene() {}, fly() {}, bare: false, show() {}, repaint() {} } as any).find((p) => p.id === 'goto')!; (page.items.find((i) => i.id === 'there') as any).onSelect();
@@ -174,6 +179,34 @@ describe('records and places', () => {
     const a = area(), at = () => new LastPlace(new Store('T', 'g1', a).part('place')); at().set('the stairs', { n: 1 }, 7); const down = at(); down.try(); assert.equal(at().now, null, 'the page has gone down');
     at().set('the stairs', { n: 1 }, 7); const p = at(); p.try(); p.away(true); assert.equal(at().now?.name, 'the stairs', 'closed'); p.away(false); assert.equal(at().now, null, 'only put away: still trying'); p.works(); assert.equal(at().now?.name, 'the stairs', 'it goes');
     const q = at(); q.try(); q.fails(); q.away(true); assert.equal(at().now, null, 'it could not be built');
+  });
+});
+
+describe('what a game adds to the dev mode', () => {
+  before(load);
+  const dev = { places: { 'The far bridge': { strip: 3 }, 'The end': 7 }, toggles: { paths: 'Paths they walk', nights: 'Always night' } }, of = (spec: object = {}): any => { const { s } = sessionOf({ dev, tune: { far: [24, 8, 60, 'Metres it walks'] }, build(g: any) { g.player.walk({ at: [0, 0] }); return { early: g.dev.paths }; }, challenges: { race: { kind: 'short', verb: 'reach', goal: 'Reach the bridge', label: 'metres', target: 5, watch: (g: any) => { g.saved.set('n', 1); return -g.player.position.z; } } }, ...spec }) as any; s.wantsClip = false; s.screens = { show() {}, frame() {}, loading() {}, scene: () => ({}) }; return s; };
+  test('places nobody has come to yet, first in the list and in no world in particular; one that is reached meanwhile takes its own', async () => {
+    const s = of({ build(g: any) { g.player.walk({ at: [0, 0] }); if (!g.from) g.after(4, () => g.checkpoint('The far bridge', { strip: 2 })); return {}; } }); assert.deepEqual([...s.dev.places], [['The far bridge', { data: { strip: 3 } }], ['The end', { data: 7 }]]); await s.begin(false, 5); steps(s, 4.5); assert.deepEqual([...s.dev.places.keys()], ['The end', 'The far bridge']); assert.deepEqual(s.dev.places.get('The far bridge'), { data: { strip: 2 }, seed: 5 });
+    const p = s.dev.places.get('The end'); await s.begin(false, p.seed, p.data, { marked: true, choices: '' }); assert.deepEqual([s.run.from, s.run.seed, s.dev.marked], [7, 5, true]);
+  });
+  test('switches that the game reads by their word: off for everybody else, in challenges and on the title; what is kept, and what a tester hands over, know of them', async () => {
+    const s = of(); await s.begin(false, 5); assert.deepEqual({ ...s.run.dev }, { paths: false, nights: false }); assert.deepEqual(s.dev.toggles[1], { id: 'nights', label: 'Always night', on: false }); s.dev.flip('paths', true); assert.deepEqual([s.run.dev.paths, s.run.dev.nights, s.dev.marked, s.saved.locked], [true, false, true, true]); assert.match(report(s), /paths they walk on\n.* --tune paths=on$/);
+    await s.begin(false, 5); assert.deepEqual([s.state.early, s.dev.marked], [true, true]); await s.begin(true, 5); assert.equal(s.run.dev.paths, false, 'the title shows the game as it is'); s.dev.flip('paths', false); await s.begin(false, 5); assert.deepEqual([s.run.dev.paths, s.dev.marked], [false, false]);
+    s.dev.from({ nights: 'on', far: '30' }); assert.deepEqual([s.run.dev.nights, s.run.tune.far], [true, 30]); s.dev.from({ nights: '0' }); assert.equal(s.run.dev.nights, false); assert.throws(() => s.dev.from({ paths: 'maybe' }), /it is a switch: --tune paths=on/); assert.throws(() => s.run.dev.path, /did you mean "paths"/); assert.throws(() => { s.run.dev.paths = true; }, /cannot be set from the game/);
+  });
+  test('a challenge for one run, as friends get it and with nothing kept of it; then the game goes on as ever', async () => {
+    const s = of(); await s.begin(true); s.dev.flip('paths', true); s.dev.tries('race'); await s.begin(false); assert.deepEqual([s.run.challenge, s.run.dev.paths, s.trial?.target], ['race', false, 5]); steps(s, 0.5); assert.equal(s.saved.get('n', 0), 0); await s.begin(false); assert.deepEqual([s.run.challenge, s.trial], [null, null]);
+  });
+  test('a challenge is played alone, whoever sat there before, and from a place in it nobody goes on into the game', async () => {
+    const s = of({ together: 'split-screen co-op 2', build(g: any) { g.player.walk({ at: [0, 0] }); g.checkpoint('The roof', { level: 8 }); return {}; } }); s.sit('split-screen co-op', { count: 2 }); await s.begin(false, 5); assert.deepEqual([s.run.seats.length, s.checkpoint?.name], [2, 'The roof']); s.dev.tries('race'); await s.begin(false); assert.deepEqual([s.run.challenge, s.run.seats.length], ['race', 1]); assert.ok(s.run.input === s.input && s.checkpoint === null); assert.equal(s.dev.places.get('The roof').data.level, 8, 'a tester may still go there');
+    await s.begin(false, undefined, { level: 9 }); assert.deepEqual([s.run.challenge, s.dev.marked, s.saved.locked], [null, true, true], 'nor by a row of its own');
+  });
+  test('a switch may be called like a slider, of the game or of the engine: what a tester hands over says which is meant', () => {
+    const made = (o: object) => new Dev({ title: 'T', ...o } as any, new Store('T', 'g1', memory()).part('dev')), again = (o: object, d: Dev): string => { const e = made(o); e.from(Object.fromEntries(d.flags.split(',').map((x) => x.split('=') as [string, string]))); return e.flags; }, toggles = { health: 'Health over their heads' }, both = { tune: { health: [1, 0, 9, 'How strong they are'] }, dev: { toggles } };
+    const a = made({ dev: { toggles } }); a.from({ '.health': '200', health: 'on' }); assert.equal(a.flags, '.health=200,health=on'); assert.equal(again({ dev: { toggles } }, a), a.flags); const b = made(both); b.flip('health', true); assert.equal(again(both, b), 'health=on'); const c = made(both); c.from({ health: '4' }); assert.equal(again(both, c), 'health=4');
+  });
+  test('and what is no place or no switch is said at once', () => {
+    for (const bad of [{ places: { '': {} } }, { places: { 'A name that no button has room for': {} } }, { places: { a: null } }, { places: { a: { who: new Map() } } }, { toggles: { 'my paths': 'x' } }, { toggles: { paths: 'More words than there is room for in it' } }, { toggles: { paths: true } }, { place: {} }]) assert.throws(() => game({ title: 'T', controls: 'walk', autopilot() {}, build: () => ({}), dev: bad } as any), /game: dev[^]*Fix: /, JSON.stringify(bad));
   });
 });
 

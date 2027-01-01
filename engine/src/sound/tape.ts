@@ -18,8 +18,8 @@ export interface Heard { at: number; seconds: number; what: string; db: number; 
 export const NOTICED = -16;
 /** What `play` notes about a sound while it runs: the loudest it has been at the microphone, dB SPL, and how far away it was then and what stood between, in dB. `from`: the call, for the tools. */
 export interface Asked { most: number; far: number; wall: number; from?: string }
-/** Something the game has played and nobody could hear: `db` at its best, against `rest`, what everything else made meanwhile. `limit`: the `far` it was given. */
-export interface Missed { at: number; what: string; db: number; rest: number; far: number; wall: number; gain: number; limit?: number; from?: string }
+/** Something the game has played and nobody could hear: `db` at its best, against `rest`, what everything else made meanwhile. `limit`: the `far` it was given. `until`: it went on until then, as what goes round does that was begun with the world. */
+export interface Missed { at: number; until: number; what: string; db: number; rest: number; far: number; wall: number; gain: number; limit?: number; from?: string }
 /** A sound that has its number in the studio, as the report names it. */
 interface Playing { id: number; clip: Clip; speech: boolean; name: string; place: string; mic?: number; lead?: unknown }
 /** A recording made without loudspeakers, exactly in step with the game: for tools and tests. */
@@ -87,7 +87,7 @@ export class Tape {
     const out: Missed[] = []; for (const [a, p] of this.played) {
       if ([...p.ids].some((id) => (this.stood.get(id) ?? -99) > NOTICED)) continue;
       const l = this.curve.filter(([t]) => t > p.at - 0.15 && t < p.last + 0.15).map((c) => c[1]).sort((x, y) => x - y), rest = l[l.length >> 1] ?? 0;
-      out.push({ at: +p.at.toFixed(2), what: p.what, db: Math.round(Math.max(0, a.most)), rest: Math.round(rest), far: +a.far.toFixed(1), wall: Math.round(a.wall), gain: p.gain, ...(p.limit < Infinity ? { limit: p.limit } : {}), ...(a.from ? { from: a.from } : {}) });
+      out.push({ at: +p.at.toFixed(2), until: +p.last.toFixed(2), what: p.what, db: Math.round(Math.max(0, a.most)), rest: Math.round(rest), far: +a.far.toFixed(1), wall: Math.round(a.wall), gain: p.gain, ...(p.limit < Infinity ? { limit: p.limit } : {}), ...(a.from ? { from: a.from } : {}) });
     }
     return out.sort((x, y) => x.at - y.at);
   }

@@ -84,7 +84,7 @@ function carriage(k: Kit, camera: boolean): void {
   if (camera) b.with(at(tz(0, 0.74, 0.18), ry(-90)), () => studioCamera(k));
 }
 /** A film camera with its magazine and matte box, on a fluid head at the present place, looking along +Z. */
-function studioCamera(k: Kit): void {
+export function studioCamera(k: Kit): void {
   const b = k.b, cam = k.paint('#22262a', { rough: 0.45, age: 0.4 }), grip = k.look.paint('#3a3f43', { rough: 0.7, age: 0.5 });
   b.lathe(grip, 0, 0, 0, [[0.1, 0], [0.11, 0.03], [0.07, 0.06], [0.05, 0.12], [0, 0.12]], 14); b.bar(k.black, [[0.06, 0.09, -0.05], [0.12, 0.02, -0.42]], 0.011, 6); b.box(grip, -0.07, 0.1, -0.2, 0.07, 0.13, 0.16); b.box(cam, -0.085, 0.13, -0.2, 0.085, 0.36, 0.14); b.box(cam, -0.095, 0.15, -0.12, -0.085, 0.34, 0.1);
   for (const z of [-0.14, 0.05]) b.with(at(tz(0, 0.49, z), rz(90)), () => b.lathe(cam, 0, -0.05, 0, [[0, 0], [0.112, 0], [0.12, 0.008], [0.12, 0.092], [0.112, 0.1], [0, 0.1]], 24)); b.box(cam, -0.05, 0.36, -0.16, 0.05, 0.42, 0.08); // the two ears of the magazine

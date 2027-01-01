@@ -24,10 +24,10 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam person "a stout man of 55, a trucker, in a quilted waistcoat" --id trucker_joe   # somebody new, if nobody of the library fits: eleven minutes, or longer. First ./gecam help person
 ./gecam look cabin --seed maple           # the plan of a house: rooms, doors, spots with coordinates, what comes with it; look games/<name>: all houses of your game
 ./gecam check games/night-walk            # types and common mistakes, in seconds
-./gecam screens games/night-walk --lang en-XA   # title, pause, results with accents on every word a translator would get: a word without them is missing in the list
-./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
+./gecam screens games/night-walk --all     # every page of the menus and all a run shows, on a television and a phone held both ways: few sheets, and a list of what is cut off, overlaps or cannot be pressed
+./gecam test games/night-walk             # packs game.html and tries it like a player, with every device; --failed: only what was not right the last time
 ./gecam speed games/night-walk            # how fast that file is: seconds to load, pictures a second and how low they fall (five minutes)
-./gecam package games/night-walk          # for 52in1.com: its folder with page and three pictures; ./gecam hub games/night-walk plays that page as friends do there, in every kind of round
+./gecam package games/night-walk          # for 52in1.com: its folder with page and three pictures; ./gecam hub games/night-walk plays that page as friends do there, in every kind of round (--failed here too)
 ```
 
 | starter | what it is |
@@ -58,7 +58,7 @@ export default game({
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch. none: only watched
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
   hub: { about: 'Three reels in a wood at night, and something that hears you.' },   // friends play it side by side on 52in1.com and see each other as ghosts: that is all it takes
-  words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
+  words: {                             // for whoever translates it: tone, who talks to whom, jokes explained; the game itself is written in English
     brief: 'Found footage, short and dry, meant to frighten. Somebody nobody ever sees, a man or a woman, is alone in a wood at night with a camcorder. "It" is a creature without a name.',
     names: ['Garrett County'],         // people, places, invented things
   },
@@ -78,7 +78,7 @@ export default game({
     const s = { found: 0, hide: 0, hunt, reels: [[12, 18], [-9, -14], [-20, -44]].map(([x, z]) => g.props.add('film_reel', { at: [x, z] })) };
     for (const reel of s.reels) g.player.usable(reel, { label: 'Take the reel', use() {
       g.world.remove(reel); s.found++; g.sound.play('tape_insert'); g.log('reel', s.found);
-      g.ui.goal(s.found < 3 ? `${3 - s.found} left` : 'Back to the car');
+      g.ui.goal(s.found < 3 ? `${3 - s.found} left` : 'Back the way you came');
     } });
     hunt.on('caught', () => g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: [`${s.found} of 3 reels`] }));
     g.run(function* () {               // a sequence: yield seconds, a condition, or anything that finishes
@@ -111,9 +111,10 @@ export default game({
 - Headings are degrees clockwise from north: 0 north (-Z), 90 east (+X), 180 south. `facing` takes a heading or a place to look at.
 - `update` runs 60 times per second of game time. Time is `g.time`, chance is `g.rng.range(a, b)`, `g.rng.pick(list)`, `g.rng.chance(0.3)`;
   later is `g.after(seconds, fn)`, `g.every(seconds, fn)`, `g.run(function* () {...})`. Never `Math.random`, `Date`, `setTimeout`.
-- Library ids are plain strings in your source (`g.props.add('sofa_brown')`): that is how the packer knows what to pack.
+- Library ids are plain strings in your source (`g.props.add('sofa_brown')`), or in a JSON file it imports: that is how the packer knows what to pack.
 - Write plain English where it is shown, in whole sentences; numbers and names may stand in `${}`. Two things that are counted are two sentences, or
-  have a comma between them. Nobody translates anything: `words: { brief, names }` is all a translator would need from you, and `check` says what is missing.
+  have a comma between them. `words: { brief, names }` is all a translator needs from you, and `check` says what is missing. Other languages come last,
+  when every text is final, and only if somebody asks for them: `./gecam translate games/<name>`. The engine's own lines are shared by all games; it says if they are missing.
 - Every call checks what you pass. An error says what was wrong, what to write instead, and in which line. Do that first.
 - Underneath everything is three.js: `import { THREE } from 'gecam'`, build a mesh, `g.world.add(mesh, { at: [3, 0, 2] })`, and it is lit,
   shadowed, reflected, solid and filmed like the rest.
@@ -134,6 +135,7 @@ export default game({
 | | fights, squads, the wounded; police work: orders, arrests, escorts; something that hunts in the dark | `conflict` |
 | `g.vehicles` | cars, vans, trucks, police, motorcycles; drivers, traffic, chases, races | `vehicles` |
 | | aircraft and helicopters | `flight` |
+| | the open sea, boats, whatever floats | `boats` |
 | `g.player` | on foot, driving, flying, or both: `controls: ['shooter', 'drive']` and `g.player.boards(car)`; torch, health, fear, things to use | `action` |
 | `g.weapons` `g.fx` | guns, blasts; smoke, fire, sparks, glass, rain on the lens, marks | `action` |
 | `g.cam` | who holds the camera; zoom, focus, cuts, second picture, date stamp, glitches | `camera` |
@@ -144,7 +146,7 @@ export default game({
 | `g.world` `g.props` | your own meshes, single library models, rays, line of sight, paths, falling things | `world` |
 
 Title screen that plays itself, how to play, pause, settings, results, saving a clip, prompts for the device in use, phone controls:
-all there. Do not build your own.
+all there. Do not build your own. Where their look will not do, `screens` in game() draws title, pause and results your way: `./gecam help ui`.
 
 ## Choosing the camera
 
@@ -179,11 +181,12 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Say the goal in the first ten seconds, in a few words: `g.ui.goal('...')`. Goals, tips and prompts are written into the picture one at a time, so keep urgent ones short. Always a way to win **and** a way to lose.
 - Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise, then let go, then more.
 - The title screen steps aside and shows your autopilot playing: its first half minute is the trailer. Start with a picture worth seeing.
-- Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`.
+- Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`. `resume(g, s)` in game()
+  gives the same for any moment, and whoever closes the page goes on where he was. `g.end({ ..., hold: 6 })`: how long the end is seen before the results. What you paint or work out once and for all: `g.once('sign', () => ...)`.
 - Two at one screen make many games better: `together: 'split-screen co-op 2'` in game(), then ask `g.players` where you asked `g.player`. Friends online get it too: what `update` does to eyes and ears then belongs into `show`, and what all must know into the state (`./gecam help shared-world`).
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
-- Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(dale.position)`, or `g.world.point([x, z])` for a place. Wide windows show more to the sides than the pictures of `shot` do.
+- Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(dale)`, or `g.world.point([x, z])` for a place. Wide windows show more to the sides than the pictures of `shot` do.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.
 - Write people's lines like people talk: short, unfinished, about something else than the plot.
 - `seed: 'each run'` in game() makes every try another run: another house, other people behind the doors. The first is always the same; `play --runs 8` plays the first eight.
@@ -194,14 +197,15 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 
 - **Too dark**: more lumens, a lamp nearer, `g.cam.lamp = true`. **Everything grey**: light from everywhere; take lamps away.
 - **Player stuck or falling**: `{ solid: false }` for decoration; every floor of your own needs a solid mesh.
-- **Autopilot stuck**: `play` says where the player stands, what the autopilot is at and what bars its way.
-- **Slow**: `play` prints milliseconds per picture. Hundreds of the same thing belong in `g.props.scatter`, many people in a crowd.
+- **Autopilot stuck**: `play` gives it up after a minute and a half and says where he stands, what he is at and what bars his way.
+- **Slow**: `play` prints milliseconds per picture. Hundreds of the same thing belong in `g.props.scatter`, many people in a crowd; what your own meshes cost: `./gecam help light`.
 - **Anything can be opened up**: `g.engine` has the renderer, the GPU device, the ray world and every system;
   `g.engine.use('name', { step(dt) {} }, 3.5)` adds a system of your own or replaces one; the number is its place in the order:
   `game` (your `update`) 0, `sky` 1, `player` 2, `people` 3, `vehicles` 4, `world` 5, `weapons` 6, `fx` 7, `cam` 8, `sound` 9, `ui` 10.
 
 ## Done
 
-`./gecam test games/<name>` must say "Ready to ship"; the finished file is `games/<name>/game.html` (`./gecam build games/<name> --out <file>`
+`./gecam test games/<name>` must say "Ready to ship", and `screens --all` find nothing you did not mean. The finished file is `games/<name>/game.html` (`./gecam build games/<name> --out <file>`
 puts it elsewhere). One file, opens from disk, no network. Keep the small file `id` beside your game: players' saves hang on it. The autopilot knows your game; a stranger does not: play the first minute
-with `keys` and do only what the screen tells you. Is it clear what to press, does the middle surprise, would you show it to a stranger?
+with `keys` and do only what the screen tells you. Is it clear what to press, does the middle surprise, would you show it to a stranger? Where a player has to guess or to judge (who lies, what opens the safe), you know the
+answer: give another agent only what a player sees and hears up to there, and ask what it would do and how sure it is. Five minutes, and it finds what a hundred runs do not.

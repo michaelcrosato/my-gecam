@@ -2,10 +2,14 @@ import { type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Driver, Facing, Game, Hit, Place, Route, Surface, Target, Vehicle, VehiclesPart } from '../contract.ts';
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import type { Random } from '../core/random.ts';
 import { diceFor, follows, goneFrom, type Link, numbered } from '../core/link.ts';
 import { driverOf, eyesOf, playersOf, presentOf } from '../core/seats.ts';
 import type { Hittable, World } from '../world/index.ts';
+import type { Light } from '../world/loose.ts';
 import { makeAircraft } from './aircraft.ts';
+import { Boat, type BoatOptions } from './boat.ts';
+import type { BoatData } from './boat-hull.ts';
 import { bump, collide } from './bump.ts';
 import { Car, HELP, type Help, type Inside, type VehicleData } from './car.ts';
 import { colorFor, hexOf } from './colors.ts';
@@ -18,8 +22,9 @@ import type { Sleeves } from './cloth.ts';
 import { type Livery, liveryFor } from './livery.ts';
 import { registerVehicleLoader } from './load.ts';
 import { plateFor } from './plates.ts';
-import { Race, type RaceOptions, roadOf, type Track } from './race.ts';
+import { type Laid, Race, type RaceOptions, roadOf, type Track } from './race.ts';
 import { shine } from './shine.ts';
+import { type Afoot, OnFoot } from './afoot.ts';
 import { Blocks } from './solid.ts';
 import { type DriveSpec, tuned, TUNES } from './spec.ts';
 import { type Flow, Traffic, type TrafficOptions } from './traffic.ts';
@@ -38,6 +43,8 @@ export interface RoadVehicle extends Vehicle {
   /** What captions, lists and race graphics call it. */ name: string; /** Race number, racing cars only. */ number: number | null; /** How it is painted, racing cars only. */ readonly livery: Livery | null; /** How well it sits in the slipstream of the car in front, 0..1. */ readonly draft: number;
   /** Tread of the worst tyre and petrol, 1 .. 0. They only go down in a race with those rules. */ tyres: number; fuel: number;
   /** No faster than this, m/s: pit road, a tow. */ limit: number; /** Tyre grip while it drives: 1 as built, 0.5 on oil. */ grip: number;
+  /** The player has pressed reset, and it counts: say where the car goes, `() => ({ at: p.point, facing: p.heading })`, or give nothing back and it goes where the engine puts it. Set it in `build`. */
+  onReset: (() => { at: Place; facing?: Facing } | null | undefined | void) | null;
   /** An outside force in newtons for this step: wind, a tow rope. Call it in every update for as long as it lasts. */ push(x: number, y: number, z: number): void;
   /** The hardest blow of this step in m/s (0: none), what it met, and the other car if it was one. */ readonly contact: { readonly speed: number; readonly surface: Surface; readonly car: Vehicle | null }; /** A tyre bursts: 'fl' 'fr' 'rl' 'rr'. */ puncture(wheel?: 'fl' | 'fr' | 'rl' | 'rr'): void;
   /** Everything on it that opens, front to back; empty if nothing does: then `doorless` says why. */ readonly doors: readonly CarDoor[]; readonly doorless: string;
@@ -52,8 +59,8 @@ declare module '../contract.ts' {
     add(id: string, o: AddOptions): RoadVehicle;
     /** Grid, countdown, laps or distance, places, gaps, finish. `yield race` waits for the end. */
     race(where: Route | Track, o: RaceOptions): Race;
-    /** Follows a road's lane, or its racing line from 150 km/h on; a whole track may be passed as well. */
-    follow(route: Route | Track, o?: FollowOptions): Driver;
+    /** Follows a road's lane, or its racing line from 150 km/h on; a whole track may be passed as well, or a list of places, such as the `path` of a street: then `lane: 1` is right of them, 0 left. */
+    follow(route: Route | Track | readonly Place[], o?: FollowOptions): Driver;
     /** Hunts a car or a person: through the traffic of a road, or along the way they take. Lasts as long as they are not caught. */
     chase(target: Target, o?: ChaseOptions): Driver;
     /** Ordinary cars along a road around the player. `cars` are all of them; `stop()` takes them all off the road at once. */
@@ -64,11 +71,16 @@ declare module '../contract.ts' {
   interface Vehicle { /** 0 showroom .. 1 barn find. */ dirt?: number; /** Emergency lights without the siren. */ beacon?: boolean; /** Tyres sliding, 0..1. */ readonly slide?: number; /** Sideways g, to the right. */ readonly lateral?: number; /** What opens on it, on the road only. */ readonly doors?: readonly CarDoor[]; door?(name: DoorName): CarDoor }
 }
 const SLICES = 4; // of a sixtieth of a second
+const AT = new Vector3();
+/** In somebody's hands, in a boot, fastened to a car: it goes where that goes. Or taken out of the picture by the game. */
+const carried = (o: Object3D): boolean => { for (let p = o.parent; p; p = p.parent) if (p.userData.vehicle || p.userData.person) return true; return !o.parent; };
 
 /** Cars, vans, trucks: added, driven, crashed and drawn. Aircraft come from their own file. */
 export class Vehicles implements VehiclesPart {
   readonly g: Game;
   readonly all: Car[] = [];
+  /** Boats, each in its water. */
+  readonly boats: Boat[] = [];
   readonly flying: (Vehicle & { readonly given: boolean; release(): void; step?(dt: number): void; frame?(dt: number): void })[] = [];
   readonly fleet: Fleet;
   readonly feel: Feel;
@@ -81,6 +93,8 @@ export class Vehicles implements VehiclesPart {
   /** Picture in which somebody last worked out the speeds for a wetter or drier road. @internal */
   tables = -1;
   get wet(): number { return this.g.sky.wet; }
+  /** Whom drivers stop for besides each other. @internal */
+  readonly onFoot: OnFoot; get afoot(): readonly Afoot[] { return this.onFoot.at(this.tick); }
   /** Milliseconds of processor time the last steps took, smoothed: physics and drivers. */
   ms = 0;
   private flows: Traffic[] = [];
@@ -93,7 +107,7 @@ export class Vehicles implements VehiclesPart {
   private readonly feet = new WeakMap<Car, Vehicle['controls']>();
 
   constructor(g: Game) {
-    this.g = g; this.fleet = new Fleet(this); this.feel = new Feel(this); this.blocks = new Blocks(g);
+    this.g = g; this.fleet = new Fleet(this); this.feel = new Feel(this); this.blocks = new Blocks(g); this.onFoot = new OnFoot(g);
     const self = this, h: Hittable = { kind: 'vehicle', ray: (from, dir, max, ignore) => self.ray(from, dir, max, ignore) };
     (g.world as unknown as World).hittables?.add(h);
   }
@@ -107,9 +121,10 @@ export class Vehicles implements VehiclesPart {
       else if (typeof o.speed === 'number' && Math.abs(o.speed) > most) fail('vehicles.add', `it would start at ${Math.round(o.speed * 3.6)} km/h`, `speed is in metres per second: ${Math.round(o.speed)} km/h is speed: ${Math.round(o.speed / 3.6)}, or write kmh: ${Math.round(o.speed)}.`);
     }
     if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o as any), { at, facing, speed, driver, from, ...rest } = o as any; this.flying.push(a); numbered(this.g, 'vehicle', a, { id, dice: a.dice, o: a.pilot ? { ...rest, pilot: a.pilot } : rest }); return a; }
+    if (it.kind === 'boat') { const p = this.assets.get<{ scene: Object3D }>(id, 'boat', 'vehicles.add'), b = new Boat(this.g, id, it.data as BoatData, p.scene.clone(true), o as unknown as BoatOptions), { at, facing, speed, driver, ...rest } = o as any; this.boats.push(b); numbered(this.g, 'vehicle', b, { id, dice: b.dice, o: rest }); b.enters(); /* only now: what one can do at its door is told by its number */ return b; }
     return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', livery: 'object?', extra: 'boolean?', cabin: 'any?', sleeves: 'any?' }));
   }
-  private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
+  private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft' && it.kind !== 'boat') this.assets.item(id, 'vehicle', place); return it; }
 
   /** Everything `add` does after checking its input. */
   make(id: string, o: AddOptions): Car {
@@ -130,9 +145,9 @@ export class Vehicles implements VehiclesPart {
     return car;
   }
 
-  follow(where: Route | Track, o: FollowOptions = {}): Driver {
-    const route = roadOf(where), v = options('vehicles.follow', o, { kmh: 'positive?', skill: ['number', 0.75], lane: 'integer?', overtake: ['boolean', true], duel: 'any?', ahead: 'number?', help: 'number?' });
-    if (typeof route?.at !== 'function') fail('vehicles.follow', 'the first argument is not a route', 'pass the route a place gives you: g.vehicles.follow(road.route, { kmh: 90 }).');
+  follow(where: Route | Track | readonly Place[], o: FollowOptions = {}): Driver {
+    const route = this.way(where), v = options('vehicles.follow', o, { kmh: 'positive?', skill: ['number', 0.75], lane: 'integer?', overtake: ['boolean', true], careful: ['boolean', true], duel: 'any?', ahead: 'number?', help: 'number?' });
+    if (typeof route?.at !== 'function') fail('vehicles.follow', 'the first argument is not a route', 'pass the route a place gives you, g.vehicles.follow(road.route, { kmh: 90 }), or the places the way goes through: street.path.');
     if (v.lane !== undefined && (v.lane < 0 || v.lane >= route.lanes)) fail('vehicles.follow', `lane is ${v.lane}`, `this road has ${route.lanes} lanes: 0 is the leftmost, ${route.lanes - 1} the rightmost.`);
     if (v.duel === undefined && (v.ahead !== undefined || v.help !== undefined)) fail('vehicles.follow', `${v.ahead !== undefined ? 'ahead' : 'help'} is given, but no car to duel with`, 'name it: g.vehicles.follow(road.route, { kmh: 260, duel: car, ahead: 40 }).'); if (v.duel !== undefined && !this.all.includes(v.duel as Car)) fail('vehicles.follow', 'duel is not a car on the road', 'pass the one he drives against: duel: car.'); if (v.help !== undefined && !(v.help >= 0 && v.help <= 1)) fail('vehicles.follow', `help is ${v.help}`, 'it is a share of its power: 0 none, 0.1 a tenth, 1 twice as strong.');
     if (v.duel !== undefined && (v.lane !== undefined || (v.kmh ?? 400) < 150)) fail('vehicles.follow', 'a duel is driven fast and on the racing line', 'leave out lane and give kmh: 150 or more.');
@@ -140,15 +155,20 @@ export class Vehicles implements VehiclesPart {
   }
   /** Roads that somebody drives on: a chase leads along them. @internal */ readonly roads: Line[] = [];
   private know(route: Route): void { const l = Line.of(route); if (!this.roads.includes(l)) this.roads.push(l); }
+  /** The last ways that were only a list of places. Older ones are forgotten: a game may lay a new one for every car it sends off, all night long. Whoever is on one drives on. */
+  private readonly laid: Laid = new Map();
+  private way(w: Route | Track | readonly Place[]): Route {
+    const r = roadOf(w, (p) => this.g.world.point(p), this.laid); for (const [of, old] of this.laid) { if (this.laid.size <= 40) break; this.laid.delete(of); const i = this.roads.indexOf(Line.of(old)); if (i >= 0) this.roads.splice(i, 1); } return r;
+  }
   chase(target: Target, o: ChaseOptions = {}): Driver {
     const v = options('vehicles.chase', o, { distance: ['positive', 12], ram: ['boolean', false], skill: ['number', 0.95], help: 'number?', route: 'any?' });
     if (!target || !((target as any).position instanceof Vector3)) fail('vehicles.chase', 'there is nobody to chase', 'pass a vehicle, a person or an object: police.driver = g.vehicles.chase(suspect).');
-    const route = v.route === undefined ? undefined : roadOf(v.route as Route); if (route !== undefined && typeof route?.at !== 'function') fail('vehicles.chase', 'route is not a route', 'pass the one a place gives you: route: road.route.'); if (v.help !== undefined && !(v.help >= 0 && v.help <= 2)) fail('vehicles.chase', `help is ${v.help}`, 'it is a share of its power: 0 none, 0.25 a quarter, 1 twice as strong. Without it he is as strong as the one he hunts.');
+    const route = v.route === undefined ? undefined : this.way(v.route as Route); if (route !== undefined && typeof route?.at !== 'function') fail('vehicles.chase', 'route is not a route', 'pass the one a place gives you: route: road.route.'); if (v.help !== undefined && !(v.help >= 0 && v.help <= 2)) fail('vehicles.chase', `help is ${v.help}`, 'it is a share of its power: 0 none, 0.25 a quarter, 1 twice as strong. Without it he is as strong as the one he hunts.');
     return new Chase(this, target, { ...v, route });
   }
   traffic(route: Route, o: TrafficOptions): Flow { const t = new Traffic(this, route, o, this.streams++); this.know(route); this.flows = this.flows.filter((f) => !f.stopped); this.flows.push(t); return t; }
   /** Flows so far: each has a chance of its own. */ private streams = 0;
-  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) { x.clear(); this.past.push(x); } while (this.past.length > 4) this.shelve(this.past.shift()!); this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
+  race(where: Route | Track, o: RaceOptions): Race { if (Array.isArray(where)) where = this.way(where); const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) { x.clear(); this.past.push(x); } while (this.past.length > 4) this.shelve(this.past.shift()!); this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
 
   /** The last races that are over. In a shared world they keep their number for a while: how they ended is still on its way when the next one begins, and a game may go on showing it. */
   private readonly past: Race[] = [];
@@ -179,19 +199,19 @@ export class Vehicles implements VehiclesPart {
     for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i].gone) { goneFrom(g, this.all[i]); this.fleet.drop(this.all[i]); this.all.splice(i, 1); }
     // Of several copies of a run each drives the cars of those who sit there, and one of them all others.
     const told = follows(g), link = (g as any).link as Link | null; if (link) for (const c of this.all) if (c.given) { const by = driven.find((d) => d.car === c)?.who; if (link.moves ? link.moves(c) : by ? by.here : !told) c.mine(); }
-    if (link) for (const a of this.flying) if (a.given && (link.moves ? link.moves(a) : driverOf(g, a)?.here ?? !told)) a.release();
+    if (link) for (const a of [...this.flying, ...this.boats]) if (a.given && (link.moves ? link.moves(a) : driverOf(g, a)?.here ?? !told)) a.release();
     if (!told) for (const f of this.flows) f.step(F); for (const c of this.all) { if (c.rail) c.rail.hold(c, dt); else if (!told && c.driver && !c.wrecked) c.driver.step(c, dt); }
     if (this.tick % 3 === 0) this.drafts(); for (const r of this.races) if (told) r.told(); else r.step(dt);
-    const near2 = 60 * 60; for (const c of this.all) if (!c.rail) c.prepare(dt, c.player || F.some((p) => c.position.distanceToSquared(p) < near2 * 0.25));
-    if (link) for (const c of this.all) if (c.given) { c.contact.speed = 0; c.contact.car = null; } // the rules have seen it by now
+    const near2 = 60 * 60; for (const c of this.all) if (!c.rail) c.prepare(dt, c.player || F.some((p) => c.position.distanceToSquared(p) < near2 * 0.25)); else if (c.given) c.soaks(dt);
+    if (link) for (const c of this.all) if (c.given) { c.contact.speed = 0; c.contact.car = null; c.felt(); } // the rules have seen it by now
     this.findPairs(dt); const h = dt / SLICES;
     for (let k = 0; k < SLICES; k++) { for (const c of this.all) if (!c.rail) c.slice(h, wet); for (let i = 0; i < this.pairs.length; i += 2) this.touch(this.pairs[i], this.pairs[i + 1]); }
     for (const c of this.all) if (!c.rail) c.finish(dt); for (const c of this.all) c.opens?.step(dt);
-    for (const a of this.flying) a.step?.(dt);
-    if (!told) this.people(); this.blocks.step(this.all); this.feel.step(dt);
+    for (const a of this.flying) a.step?.(dt); for (let i = this.boats.length - 1; i >= 0; i--) if (this.boats[i]!.gone) { goneFrom(g, this.boats[i]!); this.boats.splice(i, 1); } else this.boats[i]!.step(dt);
+    if (!told) { this.people(); this.strews(); } this.blocks.step(this.all); this.feel.step(dt);
     this.ms += (performance.now() - t0 - this.ms) * 0.05;
   }
-  frame(dt: number): void { this.fleet.frame(dt); for (const a of this.flying) a.frame?.(dt); }
+  frame(dt: number): void { this.fleet.frame(dt); for (const a of [...this.flying, ...this.boats]) a.frame?.(dt); }
   /** Before each camera of a divided screen draws: whoever looks out of a car's own eyes sees two arms, everybody else a driver. */
   through(_view: unknown, eye: { position: Vector3 }): void { for (const { car } of this.driven) this.fleet.shellOf(car)?.through(eye.position); }
   /** Instruments and gear lever of a car are for whoever drives it: from another car nobody sees them, and each has twenty pieces. */
@@ -231,6 +251,29 @@ export class Vehicles implements VehiclesPart {
     }
   }
 
+  /** What is light and stands in its way flies, and the car hardly feels it: cones, boxes, bins, chairs (world/loose.ts). At walking pace it only pushes them along. */
+  private strews(): void {
+    const W = this.g.world as unknown as World, all = W.loose; if (!all.size) return;
+    for (const c of this.all) {
+      const u = c.velocity, v = Math.hypot(u.x, u.z), b = c.body; if (v < 0.3 || c.gone || (c.rail && !c.given)) continue; const long = Math.max(-c.plan.from, c.plan.to);
+      for (const [o, t] of all) {
+        const free = o.parent === this.g.scene, far = long + t.r + 0.6; if (free && (o.position.x - c.position.x) ** 2 + (o.position.z - c.position.z) ** 2 > far * far) continue; // most of them stand somewhere else
+        o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements, q0 = AT.copy(t.at).applyMatrix4(o.matrixWorld), dx = q0.x - c.position.x, dz = q0.z - c.position.z; if (dx * dx + dz * dz > far * far) continue; const x = dx * b.rx + dz * b.rz, z = dx * b.bx + dz * b.bz, y = q0.y - c.position.y, on = v * 0.02;
+        const wide = Math.abs(e[0]! * b.rx + e[2]! * b.rz) * t.half.x + Math.abs(e[4]! * b.rx + e[6]! * b.rz) * t.half.y + Math.abs(e[8]! * b.rx + e[10]! * b.rz) * t.half.z, deep = Math.abs(e[0]! * b.bx + e[2]! * b.bz) * t.half.x + Math.abs(e[4]! * b.bx + e[6]! * b.bz) * t.half.y + Math.abs(e[8]! * b.bx + e[10]! * b.bz) * t.half.z; // as it stands there: past a bicycle at the kerb a car goes closer than past one across the road
+        if (Math.abs(x) > c.plan.half + wide - 0.02 || z < c.plan.from - deep - on || z > c.plan.to + deep + on || y > c.plan.high + 0.15 || y < -0.5 || (!free && carried(o))) continue; const had = this.flew.get(o); if (had && this.time - had < 0.15) continue; this.flew.set(o, this.time);
+        const rng = (this.dice ??= this.g.rng.fork('loose things')), aside = (Math.sign(x) || 1) * (0.12 + (0.4 * Math.abs(x)) / c.plan.half) * v, up = v < 2 ? 0.1 : Math.min(3.4, 0.5 + v * 0.14) * rng.range(0.7, 1.2), on_ = v < 2 ? 1.15 : rng.range(1.02, 1.22), s = Math.min(9, v * 0.7);
+        W.tumble(o, { mass: t.kg, surface: t.surface, velocity: new Vector3(u.x * on_ + b.rx * aside, up, u.z * on_ + b.rz * aside), spin: new Vector3(rng.bell(s), rng.bell(s), rng.bell(s)) });
+        this.topples(o, t, q0.y, all); if (!c.given) { const k = 1 - (t.kg / (b.mass + t.kg)) * 1.2; b.vx *= k; b.vz *= k; } this.g.sound.contact('hit', t.surface, q0.clone(), Math.min(1, 0.15 + v / 19));
+      }
+    }
+  }
+  /** What stood on it falls down, and what stood on that: the upper half of a pile would hang in the air. `y`: how high its middle was. */
+  private topples(o: Object3D, t: Light, y: number, all: ReadonlyMap<Object3D, Light>): void {
+    const tall = (q: Object3D, s: Light): number => { const e = q.matrixWorld.elements; return Math.abs(e[1]!) * s.half.x + Math.abs(e[5]!) * s.half.y + Math.abs(e[9]!) * s.half.z; }, m = new Vector3(), at = t.at.clone().applyMatrix4(o.matrixWorld), top = y + tall(o, t);
+    for (const [q, s] of all) { const had = this.flew.get(q); if (q === o || (had !== undefined && this.time - had < 0.5)) continue; q.updateWorldMatrix(true, false); m.copy(s.at).applyMatrix4(q.matrixWorld); if (Math.hypot(m.x - at.x, m.z - at.z) > t.r + s.r || Math.abs(m.y - tall(q, s) - top) > 0.1 || carried(q)) continue; this.flew.set(q, this.time); this.topples(q, s, m.y, all); (this.g.world as unknown as World).tumble(q, { mass: s.kg, surface: s.surface }); }
+  }
+  private readonly flew = new WeakMap<object, number>(); private dice: Random | null = null;
+
   /** One blow counts once, however long they touch. At walking pace a car only pushes people along. */
   private run(c: Car, who: { position: Vector3; velocity?: Vector3 }, v: number, hurt: (damage: number) => void): void {
     const m = this.met.get(who), again = m && m.car === c && this.time - m.at < 0.8; if (m) { m.car = c; m.at = this.time; } else this.met.set(who, { car: c, at: this.time });
@@ -239,11 +282,20 @@ export class Vehicles implements VehiclesPart {
   }
   private met = new WeakMap<object, { car: Car; at: number }>();
 
-  /** Shots and glances: the real panels of each vehicle. */
-  private ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
+  /** In whose cabin is that place? @internal */
+  cabin(p: Vector3): Car | null {
+    for (const c of this.all) { const { half, high, from, to } = c.plan, x = p.x - c.position.x, y = p.y - c.position.y, z = p.z - c.position.z, r = Math.max(to, -from) + high; if (x * x + y * y + z * z > r * r || c.gone) continue; o.set(x, y, z).applyQuaternion(q.copy(c.object.quaternion).invert()); if (Math.abs(o.x) < half && o.y > 0.1 && o.y < high && o.z > from && o.z < to) return this.fleet.shape(c.look) ? c : null; } return null;
+  }
+  /** Is nothing of this one between there and there but glass, or a door that stands open? So one sees who sits in it, and so he sees what is outside (camera/index.ts): the boxes round which people walk have no windows. @internal */
+  shows(car: Car, from: Vector3, to: Vector3): boolean {
+    const way = sight.subVectors(to, from), at = glance.copy(from); let left = way.length() - 0.12; way.normalize(); // a head is as large as that
+    for (let i = 0; i < 8 && left > 0; i++) { const h = this.ray(at, way, left, undefined, car); if (!h) return true; if (h.surface !== 'glass') return false; at.copy(h.point).addScaledVector(way, 0.004); left -= h.distance + 0.004; } return left <= 0;
+  }
+  /** Shots and glances: the real panels of each vehicle, or of this one alone. */
+  private ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined, only?: Car): Hit | null {
     let best = max, hit: Hit | null = null;
     for (const c of this.all) {
-      if (c.gone || (ignore && (ignore.includes(c) || ignore.includes(c.object)))) continue;
+      if (c.gone || (only ? c !== only : ignore && (ignore.includes(c) || ignore.includes(c.object)))) continue;
       const r = c.half[2] + 0.6, ox = c.position.x - from.x, oy = c.position.y + 0.8 - from.y, oz = c.position.z - from.z, along = ox * dir.x + oy * dir.y + oz * dir.z; if (along < -r || along > best + r || ox * ox + oy * oy + oz * oz - along * along > r * r) continue;
       const whole = c.ajar ? null : this.fleet.shape(c.look), body = c.ajar ? this.fleet.piece(c.look, -1) : null, mesh = whole ?? body?.mesh; q.copy(c.object.quaternion).invert(); o.copy(from).sub(c.position).applyQuaternion(q); d.copy(dir).applyQuaternion(q); let met = mesh ? mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best, raw) : slab(o, d, c, best), glass = met && (whole ? this.fleet.isGlass(c.look, raw.tri) : !!body && raw.tri >= body.glass);
       if (body) { // through an open door goes what would have met it; the leaf stands somewhere else
@@ -260,7 +312,7 @@ export class Vehicles implements VehiclesPart {
   lightAt(p: Vector3, without?: Vector3): number { return shine(this.all, p, without); }
   near(at: Target, within: number): Car[] { const p = where(at, new Vector3()); return this.all.filter((c) => !c.gone && c.position.distanceTo(p) < within).sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)); }
 }
-const q = new Quaternion(), back = new Quaternion(), o = new Vector3(), d = new Vector3(), o2 = new Vector3(), d2 = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, NOTHING: Vehicle['controls'] = { steer: 0, throttle: 0, brake: 0 };
+const q = new Quaternion(), back = new Quaternion(), o = new Vector3(), d = new Vector3(), o2 = new Vector3(), d2 = new Vector3(), glance = new Vector3(), sight = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, NOTHING: Vehicle['controls'] = { steer: 0, throttle: 0, brake: 0 };
 function slab(o: Vector3, d: Vector3, c: Car, max: number): boolean {
   const lo = [-c.plan.half, 0.2, c.plan.from], hi = [c.plan.half, c.plan.high, c.plan.to], O = [o.x, o.y, o.z], D = [d.x, d.y, d.z]; let t0 = 0, t1 = max, ax = 0;
   for (let i = 0; i < 3; i++) { const k = 1 / (D[i] || 1e-12), a = (lo[i] - O[i]) * k, b = (hi[i] - O[i]) * k, n = Math.min(a, b), f = Math.max(a, b); if (n > t0) { t0 = n; ax = i; } t1 = Math.min(t1, f); if (t0 > t1) return false; }

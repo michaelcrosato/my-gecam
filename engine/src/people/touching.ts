@@ -1,6 +1,7 @@
 import type { Body, Layer, Worker } from './body.ts';
 import { swing } from './keys.ts';
 import type { Touch } from './moves/kinds.ts';
+import { Rounds } from './place.ts';
 import { J } from './rig.ts';
 import { toSkin } from './skin.ts';
 import { bring, HAND, hold, type Hold, type Laid, laid, lay, theirs, wished } from './touch.ts';
@@ -27,9 +28,10 @@ export class Touching implements Worker {
   leave(): void { this.leaving = true; }
   /** False when nothing of it is left. */
   step(dt: number): boolean { this.dt = dt; this.come = Math.min(1, this.come + dt / LEAD); if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.4); return this.gone > 0 || this.now.some((n) => n.bends > 0.003); }
-  busy(side: Side): boolean { const t = this.layer.t; return this.gone > 0.3 && this.touches.some((q) => q[2] === side && t > q[0] - lead(q) && t < q[1] + tail(q)); }
+  busy(side: Side): boolean { return this.gone > 0.3 && this.touches.some((q) => q[2] === side && this.rounds.on(this.layer, q[0], q[1], lead(q), tail(q))); }
   /** How much the hand counts that is on something by then, 0..1. */
-  private share(q: Touch): number { const t = this.layer.t; return swing((t - q[0] + lead(q)) / lead(q)) * (1 - swing((t - q[1]) / tail(q))) * this.gone * swing(this.come); }
+  private share(q: Touch): number { return this.rounds.share(this.layer, q[0], q[1], lead(q), tail(q)) * this.gone * swing(this.come); }
+  private readonly rounds = new Rounds();
   private work(b: Body): void {
     for (const n of this.now) { this.hold = this.both[n.side]; if (n.w <= 0) this.hold.kept = this.hold.round = undefined; n.w = 0; for (const q of this.touches) if (q[2] === n.side) { const w = this.share(q); if (w > n.w && this.find(b, n.side, q, n.at)) { n.w = w; n.firm = !!q[5]?.elbow; n.meets = MEETS.test(String(q[3])); n.theirs = typeof q[3] === 'string' && q[3].startsWith('their '); } } }
   }

@@ -31,6 +31,7 @@ export interface Thing extends Handling {
   /** A model of the library it is built on: `make` adds to it, in the space of the model. */ readonly like?: string;
   /** Degrees about x, y and z by which it is turned where nobody holds it: an umbrella is drawn on its handle and stands on its tip. */ readonly lies?: V3;
   /** Its zero is the ground, and some of it is in there (a tent peg), or it lies on something that slopes: nobody lifts it up to its lowest point. */ readonly sinks?: boolean;
+  /** Lamps it brings along, as in the data of a model: `at` and `look` in its own space, the rest as for g.light.lamp. `in`: the part they move with. On after dark, or with `lit: true`; then `object.userData.lamps`. */ readonly lamps?: readonly { readonly at: readonly number[]; readonly look?: readonly number[]; readonly in?: string; readonly [k: string]: unknown }[];
   /** Somebody has painted words on it: `g.props.add(id, { words })`. */ readonly says?: boolean;
   /** Draws it, and says where hands go. It lies or stands on y = 0 as somebody has put it down. */ make(k: Craft): void;
   readonly works?: Readonly<Record<string, Work>>;

@@ -5,6 +5,7 @@
  * lines.mjs. Nobody imports this file at run time.
  */
 import { INSTEAD, KIND, LOCAL, WINDS } from '../place/nature/strip-words.ts';
+import { QUESTIONS } from './about.ts';
 
 export type OwnLine = readonly [id: string, text: string | { readonly [form: string]: string }, note: string, max?: number];
 /** Small letters, figures and _, as ids want them. */
@@ -48,8 +49,13 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.title.press', 'Press {key:uiAccept} to start', 'On the title screen. The tag becomes the picture of a button.', 30],
     ['engine.title.tap', 'Tap to start', 'On the title screen of a phone.', 22],
     ['engine.title.play', 'Play', 'Button on the title screen: begins the game.', 12],
-    ['engine.title.on', 'Go on from {place}', 'Button on the title screen: goes on from the last place the player has reached, also days later.', 34],
-    ['engine.title.how', 'How to play', 'Button on the title screen, and the heading of that page.', 16],
+    ['engine.title.go_on', 'Press {key:uiAccept} to go on from {place}', 'On the title screen, in place of "Press ... to start", once there is a place where the player can go on, also days later. The tag becomes the picture of a button.', 46],
+    ['engine.title.here', 'where you were', 'Stands for {place} in "Press ... to go on from {place}" and in "Go on from {place}" when the player has stopped in the middle of the game, and not at a place with a name.', 28],
+    ['engine.title.on', 'Go on from {place}', 'The same on a phone: a button on the title screen.', 34],
+    ['engine.title.strange', 'This save cannot be read. Press {key:uiAccept} again to replace it', 'On the title screen, after the first press: a saved game lies there that is damaged or from a newer version. A second press begins a new game, which replaces it.', 70],
+    ['engine.title.strange_page', 'This save cannot be read', 'Title of a page before a group begins to play: a saved game lies there that is damaged or from a newer version. Below it stand "From the start" and, where their last place can still be read, "From {place}"; both replace what cannot be read.', 34],
+    ['engine.title.strange_tap', 'This save cannot be read. Tap again to replace it', 'The same on a phone.', 60],
+    ['engine.title.how', 'How to play', 'Button on the title screen and in the pause menu, and the heading of that page.', 16],
     ['engine.title.about', 'About', 'In place of "How to play" where nobody plays: button on the title screen of a scene that is only watched, and the heading of that page, which says what it is.', 16],
     ['engine.title.settings', 'Settings', 'Button, and the heading of that page.', 16],
     ['engine.title.credits', 'Credits', 'Button, and the heading of that page: who made the game.', 16],
@@ -74,7 +80,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.clip.failed', 'Could not save', 'The same button when saving did not work.', 18],
     ['engine.end.again', 'Again', 'Button on the results screen: play once more.', 16],
     ['engine.end.watch', 'Watch again', 'In place of "Again" after a scene that is only watched, on the results screen.', 16],
-    ['engine.end.start', 'From the start', 'Button on the results screen: from the beginning and not from the last checkpoint.', 20],
+    ['engine.end.start', 'From the start', 'Button on the title and on the results screen: from the beginning and not from the last checkpoint.', 20],
     ['engine.end.title', 'Title', 'Button on the results screen: to the title screen.', 14],
     ['engine.end.score', 'Score', 'On the results screen, in front of a number.', 12],
     ['engine.end.best', 'Best', 'On the results screen, in front of the best score so far.', 12],
@@ -120,6 +126,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.set.on', 'On', 'Value of a setting.', 6],
     ['engine.set.off', 'Off', 'Value of a setting.', 6],
     ['engine.set.buttons', 'Change buttons', 'Opens the list in which every button can be changed.', 24],
+    ['engine.set.buttons_two', 'Two share this keyboard. Each side has its own keys.', 'Below "Change buttons", which is grey while two players sit at one keyboard: nothing can be changed then.'],
     ['engine.keys.title', 'Buttons', 'Heading of that list; and on a phone the setting for where they lie.', 20],
     ['engine.set.side_right', 'On the right', 'Value of the setting "Buttons" on a phone: under the right thumb.', 18],
     ['engine.set.side_left', 'On the left', 'Value of the setting "Buttons" on a phone: under the left thumb.', 18],
@@ -163,6 +170,8 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.hud.hold_touch', 'Hold: {what}', 'On a button of a phone that has to be held down.', 34],
     ['engine.hud.click', 'Click to look around', 'Beside the picture of a mouse: the mouse looks around only after a click.', 34],
     ['engine.hud.click_fly', 'Click to fly with the mouse', 'The same in an aircraft: there the mouse is the stick, but only after a click.', 34],
+    ['engine.hud.drag', 'Drag to look around', 'Beside the picture of a mouse, in browsers that do not hand the mouse over: the view turns while its button is held down and the mouse moves.', 34],
+    ['engine.hud.drag_fly', 'Drag to fly with the mouse', 'The same in an aircraft.', 34],
     ['action.pause', 'Pause', 'Name of a button in the list of controls.', 14],
     ['dev.made_with', 'Made with gecam (Apache 2.0) and three.js (MIT)', 'Last line of the credits. gecam and three.js are names, Apache 2.0 and MIT the licences they are under.'],
   ],
@@ -170,15 +179,15 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   dev: [
     ['dev.sign', 'DEV', 'In the corner of the picture while something about the game has been changed.', 6],
     ['dev.service', 'SERVICE', 'Heading of the dev mode, as on the hidden pages of a camcorder.', 14],
-    ...each('dev.tab.', 'Tab of the dev mode.', ['Tune', 'Rules', 'Time', 'Go to', 'View'], 8), ['dev.tab.more', 'Tune {number}', 'Tab of the dev mode: a second and a third page of what the tab "Tune" has.', 8],
+    ...each('dev.tab.', 'Tab of the dev mode.', ['Tune', 'Rules', 'Time', 'Go to', 'View', 'Switches', 'Others'], 10), ['dev.tab.more', 'Tune {number}', 'Tab of the dev mode: a second and a third page of what the tab "Tune" has.', 8],
     ...same('dev.tune.', 'Dev mode, below the sliders.', { usual: 'The game has {value}.', later: 'The game has {value}. Counts from the next try on.', note: 'next try', back: "Back to the game's values", copy: 'Copy the values', copy_hint: 'What you have changed, with build and seed, for whoever makes the game.', copied: 'Copied', values: 'The values' }),
     ...each('dev.knob.', 'Dev mode, a slider.', ['Walking pace', 'Running pace', 'Seconds he can run', 'Health', 'What hits him hurts', 'Lamp battery lasts', 'Moonlight', 'His car can take'], 26),
     ...same('dev.rules.', 'Dev mode, a switch, or what explains it.', { safe: 'Nothing hurts me', safe_hint: 'What the game itself decides still ends the run.', endless: 'Nothing runs out', endless_hint: 'Ammunition, battery and breath.' }),
     ...same('dev.time.', 'Dev mode: how fast the game goes, and who plays.', { speed: 'Speed', still: 'Stands still', speed_hint: 'With the free camera one can walk round what stands still.', picture: 'One picture on', autopilot: 'The autopilot plays', autopilot_hint: 'From where you are now.' }),
-    ...same('dev.goto.', 'Dev mode: begins somewhere else.', { place: 'Place', place_hint: 'Every checkpoint that was reached since the page was opened.', there: 'Go there', scene: 'Scene', scene_hint: 'The scenes of the title: the autopilot plays them.', show: 'Show it', beginning: 'the beginning', other: 'Another run', other_hint: 'This one is number {seed}.', won: 'Win now', lost: 'Lose now' }),
+    ...same('dev.goto.', 'Dev mode: begins somewhere else.', { place: 'Place', place_hint: 'Every checkpoint that was reached since the page was opened.', there: 'Go there', scene: 'Scene', scene_hint: 'The scenes of the title: the autopilot plays them.', show: 'Show it', challenge: 'Challenge', challenge_hint: 'You play it yourself, as somebody does whom 52in1 has sent into it.', try: 'Play it', beginning: 'the beginning', other: 'Another run', other_hint: 'This one is number {seed}.', won: 'Win now', lost: 'Lose now' }),
     ...same('dev.view.', 'Dev mode: what is seen.', { readings: 'Readings', readings_hint: 'Pictures a second, processor, graphics card, and how long a press takes to be seen.', bare: 'Nothing written', bare_hint: 'Only what the camera itself writes.', free: 'Free camera', free_hint: 'Goes through walls. The game goes on meanwhile.' }),
     ...same('dev.free.', 'Dev mode: beside the button that moves the free camera so.', { move: 'Move', look: 'Look', drag: 'Hold and drag to look', faster: 'Faster', down_up: 'Down, up', menu: 'Menu', left: 'Left thumb: move', right: 'Right thumb: look' }),
-    ...each('dev.about.', 'In the credits: how the game was made, in front of the answer.', ['About this game', 'Made on', 'Made with', 'Made by', 'Date', 'Source', 'Plan', 'Genre and perspective', 'Tech', 'Art direction', 'Animation', 'Audio', 'Online', 'Testing', 'Research', 'Environment', 'Model', 'Usage', 'Testing feedback', 'Engine feedback', 'Prompt feedback']),
+    ...each('dev.about.', 'In the credits: how the game was made, in front of the answer.', ['About this game', 'Made on', 'Made with', 'Made by', 'Source Information', 'Date', 'Source', 'Plan', 'Genre and Perspective', 'Tech', 'Art Direction', 'Animation', 'Audio', 'Online', 'Testing', 'Research', 'Environment', 'Model', 'Usage', 'Testing Feedback', 'Engine Feedback', 'Prompt Feedback', ...Object.values(QUESTIONS).flat()]),
     ...same('dev.about.', 'In the credits: an answer to how the game was made.', { unknown: 'unknown', on_import: 'added on import', with_effort: '{model}, reasoning effort {effort}', technique: '{tool}, TypeScript, three.js and WebGPU' }),
   ],
   /** A game that is opened by 52in1 for a round. Any game can be. */
@@ -327,6 +336,11 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.how.always', 'Always', 'Heading over a list of buttons: those that work everywhere.', 20],
     ['engine.use.out', 'Get out', 'What a button does right now: leave the car or the aircraft.', 34],
     ['engine.use.in', 'Get in', 'What a button does right now: get into the car or the aircraft.', 34],
+    ['engine.use.aboard', 'Climb aboard', 'What a button does right now: out of the water or from a quay over the rail of a boat.', 34],
+    ['engine.use.climb_out', 'Climb out', 'What a button does right now: out of the water onto the edge of a quay or a pool.', 34],
+    ['engine.use.ashore', 'Step ashore', 'What a button does right now: from the boat onto the quay beside it.', 34],
+    ['engine.use.helm', 'Take the wheel', 'What a button does right now: begin to steer the boat one stands on.', 34],
+    ['engine.use.helm_out', 'Let go of the wheel', 'What a button does right now: stop steering the boat and walk about on it.', 34],
     ['engine.tell.no_room', 'No room to get out here', 'A hint: something stands too close to the door.'],
   ],
   doors: [
@@ -338,7 +352,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.use.switch', 'Light switch', 'What a button does right now: switch the lamp on or off.', 34],
   ],
   furniture: [ // props/opens.ts
-    ...each('engine.use.', 'What a button does right now, to a piece of furniture that opens.', ['Open the fridge', 'Close the fridge', 'Open the freezer', 'Close the freezer', 'Open the cupboard', 'Close the cupboard', 'Open the drawer', 'Close the drawer', 'Open the oven', 'Close the oven', 'Open the washing machine', 'Close the washing machine', 'Open the window', 'Close the window', 'Open the curtain', 'Close the curtain', 'Open the locker', 'Close the locker', 'Open the lid', 'Close the lid', 'Open the flap', 'Close the flap', 'Open the big door', 'Close the big door', 'Open the box', 'Close the box', 'Switch the power on', 'Switch the power off', 'Raise the flag', 'Lower the flag'], 34),
+    ...each('engine.use.', 'What a button does right now, to a piece of furniture that opens.', ['Open the fridge', 'Close the fridge', 'Open the freezer', 'Close the freezer', 'Open the cupboard', 'Close the cupboard', 'Open the drawer', 'Close the drawer', 'Open the oven', 'Close the oven', 'Open the washing machine', 'Close the washing machine', 'Open the window', 'Close the window', 'Open the curtain', 'Close the curtain', 'Open the locker', 'Close the locker', 'Open the lid', 'Close the lid', 'Open the flap', 'Close the flap', 'Open the big door', 'Close the big door', 'Raise the barrier', 'Lower the barrier', 'Open the box', 'Close the box', 'Switch the power on', 'Switch the power off', 'Raise the flag', 'Lower the flag'], 34),
   ],
   arrest: [
     ['engine.use.cuff', 'Cuff', 'What a button does right now, an order: put handcuffs on this person.', 34],
@@ -403,6 +417,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.crash.broke', 'it broke', 'Why an aircraft was lost.'],
     ['engine.crash.tipped', 'it tipped over', 'Why an aircraft was lost.'],
     ['engine.crash.no_wheels', 'it came down without wheels', 'Why an aircraft was lost.'],
+    ['engine.crash.water', 'it came down in the water', 'Why an aircraft was lost: it landed or fell on the sea.'],
     ['engine.crash.hard', 'it came down too hard, {speed} m/s', 'Why an aircraft was lost; {speed} in metres a second.'],
     ['engine.crash.fast', 'it flew too fast and came apart', 'Why an aircraft was lost.'],
     ['engine.crash.pulled', 'it was pulled about until it came apart', 'Why an aircraft was lost: turns that were too hard.'],

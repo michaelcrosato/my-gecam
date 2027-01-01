@@ -46,6 +46,16 @@ const COPY: Scene = {
     const x = a.face(b.position); yield 0.35; yield b.face(a.position); yield x; a.lookAt(b); b.lookAt(a); yield 1.1; a.act('nod'); yield 0.6; yield b.act('nod'); yield b.say('Quiet day.'); a.lookAt(null); b.lookAt(null); yield 0.4;
   },
 };
+/** There are four metres of room beside it. But a barrier is a barrier. */
+const BARRIER: Scene = {
+  title: 'Please wait for the barrier', moves: 'open look_at_watch nod close', people: 2, cast: ['guard_old', 'guard_woman'], marks: [[0, 0], [0.52, 5.24, 180]], most: 75, view: [-5.15, -0.7], look: [0.05, 1.6, 1.2], code: "yield joe.act('open', { on: barrier })",
+  ready(t) { t.with.arm.part().amount = 0; },
+  *play(t) {
+    const { a, b } = t, { arm } = t.with; a.lookAt(b); yield b.goTo(t.at(-0.3, 3), { near: 0.15 }); b.lookAt(a); yield b.face(a.position); yield 0.9; b.lookAt(null); yield b.act('look_at_watch'); b.lookAt(a); yield 0.5; yield a.say('One moment, please.'); a.lookAt(null); yield a.act('open', { on: arm }); a.lookAt(b); yield 0.3;
+    yield b.act('nod'); b.lookAt(null); yield b.goTo(t.at(-1.5, 0.95), { near: 0.2 }); b.lookAt(a); yield b.face(a.position); a.lookAt(null); yield a.act('close', { on: arm }); yield a.face(b.position); a.lookAt(b); yield 0.5; yield a.say('You could have walked round it.'); yield 0.7; yield b.say('I am not an animal.'); yield 0.9;
+    void arm.open(3.4); yield 0.8; b.lookAt(arm.object.position.clone().setY(2.6)); yield 0.5; a.lookAt(arm.object.position.clone().setY(3)); yield 2.4; a.lookAt(b); yield 0.3; yield a.say('It does that.'); yield 1; a.lookAt(null); b.lookAt(null);
+  },
+};
 /** He is used to signing things. */
 const AUTOGRAPH: Scene = {
   title: 'Sign here, please', moves: 'hand_over write stand_proud nod', people: 2, cast: ['guard_woman', 'man_sports_jacket'], marks: [[-0.6, -0.35, -50], [3.4, 0.15, -90]], code: "yield june.act('hand_over', { with: joe })",
@@ -455,7 +465,7 @@ const FAR_AWAY: Scene = {
 };
 
 export const STANDING: Record<string, readonly Scene[]> = {
-  guard_post: [SMILE, COPY], sign_in: [AUTOGRAPH, NOT_ON_THE_LIST], lot_map: [STAGE_5], gate_bench: [FOR_YOU, CATCHING],
+  guard_post: [SMILE, BARRIER, COPY], sign_in: [AUTOGRAPH, NOT_ON_THE_LIST], lot_map: [STAGE_5], gate_bench: [FOR_YOU, CATCHING],
   kerb_sedan: [KEYS], back_seat: [THE_STAR], traffic_stop: [PARKED], junction: [NO_TRAFFIC, MAKE_WAY], hitchhiker: [BOTH_WAYS], motorcycle: [THE_CHASE], pump: [WATER], wheel_change: [ONE_OVER], pickup: [PREPARED], van: [CROWD_OF_TWO], breakdown: [HANDBRAKE], backing_out: [LOST],
   rows: [THE_WAVE], speaker: [FEELINGS], arena: [BACKGROUND, SPONTANEOUS, RUN], arena_line: [FALSE_START], extras: [THE_QUEUE, THE_8_15], extras_chairs: [AFTER_YOU],
   hall: [COAT_STAND], hall_switch: [ON_AND_OFF], hall_mirror: [THE_DOUBLE], hall_phone: [YES_MOTHER, CUT_SCENE], stairs: [LATE_GHOST], bedroom_door: [EARS], bed: [QUIET], dresser: [AND_THE_WINNER], wardrobe: [OCCUPIED], bedroom_window: [WHAT_IS_ON], basin: [TOOTHBRUSH], desk: [THE_WRITER], roof_deck: [FAR_AWAY],

@@ -1503,7 +1503,10 @@
    "road",
    "street",
    "city",
-   "suburb"
+   "suburb",
+   "tarmac",
+   "pavement",
+   "ground"
   ],
   "files": {
    "color": "materials/asphalt_cracked.c.avif",
@@ -1525,7 +1528,10 @@
   "tags": [
    "road",
    "street",
-   "city"
+   "city",
+   "tarmac",
+   "pavement",
+   "ground"
   ],
   "files": {
    "color": "materials/asphalt_clean.c.avif",
@@ -1613,7 +1619,9 @@
   "tags": [
    "street",
    "city",
-   "old"
+   "old",
+   "stones",
+   "paving"
   ],
   "files": {
    "color": "materials/cobblestone.c.avif",
@@ -1657,7 +1665,12 @@
   "tags": [
    "garden",
    "lawn",
-   "suburb"
+   "suburb",
+   "grass",
+   "meadow",
+   "field",
+   "park",
+   "ground"
   ],
   "files": {
    "color": "materials/lawn_mown.c.avif",
@@ -1679,7 +1692,13 @@
   "tags": [
    "desert",
    "town",
-   "ground"
+   "ground",
+   "dirt",
+   "earth",
+   "soil",
+   "beach",
+   "path",
+   "road"
   ],
   "files": {
    "color": "materials/sand_packed.c.avif",
@@ -2934,7 +2953,10 @@
    "drive",
    "car",
    "park",
-   "ground"
+   "ground",
+   "stones",
+   "path",
+   "road"
   ],
   "files": {
    "color": "materials/gravel_yard.c.avif",

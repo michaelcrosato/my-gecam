@@ -73,6 +73,17 @@ test('paths go round walls and through doors, and end nearby when shut out', () 
 test('whoever starts inside something low neither sinks nor falls out of the world', () => {
   for (const high of [0.25, 0.45, 0.6, 0.85, 1.2]) { const w = make(); floor(w); w.add(box(0, high / 2, 0, 1.4, high, 1.4)); const b = { position: V(0.1, 0, 0.15), velocity: V(0, 0, 0), radius: 0.27, height: 1.78 }; stroll(w, b, 0, 0, 3); assert.ok(b.position.y > -0.02, `${high} m high: he is at ${b.position.y.toFixed(2)}`); }
 });
+test('a quay that stands right on the bottom is a place to stand on, and so is a jetty over a deep sea; inside a wardrobe one is still in the room', () => {
+  // [x, z] means the lowest floor with room over it. In a block that ends exactly where the floor begins that was the floor INSIDE of it, and under a jetty it was the bed of the sea, forty metres down: whoever was put there stood in the concrete or drowned.
+  const w = make(), slab = box(0, -0.05, 0, 40, 0.1, 40), quay = box(5, 1.35, 0, 4, 2.7, 4); w.add(slab, { surface: 'concrete' }); w.add(quay, { surface: 'concrete' }); assert.ok(Math.abs(w.ground(5, 0).y - 2.7) < 1e-3, `on the quay: ${w.ground(5, 0).y}`); assert.ok(Math.abs(w.ground(0, 0).y) < 1e-3); assert.ok(Math.abs(w.ground(5, 0, 1).y) < 0.01, 'whoever asks from down there is answered down there');
+  w.add(box(-8, 3, 0, 8, 0.2, 8)); w.add(box(-8, 1, 0, 1.2, 2, 0.6)); assert.ok(Math.abs(w.ground(-8, 0).y) < 1e-3, `in the wardrobe: ${w.ground(-8, 0).y}`); assert.ok(Math.abs(w.ground(-10, 0).y) < 1e-3, 'in the room beside it');
+  w.add(box(5, 1.5, 12, 6, 3, 0.2)); assert.ok(Math.abs(w.ground(5, 12).y) < 1e-3, `in a wall: ${w.ground(5, 12).y}, and not on top of it`); assert.ok(Math.abs(w.ground(6.95, 0).y - 2.7) < 1e-3, 'right at the edge of the quay');
+  { const one = (...m: THREE.Mesh[]): THREE.Mesh => { const g = m.map((x) => { x.updateMatrixWorld(true); return x.geometry.clone().applyMatrix4(x.matrixWorld).toNonIndexed(); }), all = new THREE.BufferGeometry(); all.setAttribute('position', new THREE.Float32BufferAttribute(g.flatMap((x) => [...x.attributes.position!.array]), 3)); all.computeVertexNormals(); return new THREE.Mesh(all, new THREE.MeshStandardMaterial()); };
+    const house = make(); house.add(box(0, -0.05, 0, 40, 0.1, 40)); house.add(one(box(0, 0.24, 0, 8, 0.48, 8), box(0, 0.86, 0, 2, 0.76, 1))); assert.ok(Math.abs(house.ground(0, 0, 0.9).y - 0.48) < 1e-3, `under a table that is of one piece with its floor: ${house.ground(0, 0, 0.9).y}`); assert.ok(Math.abs(house.ground(0, 0, 1.4).y - 1.24) < 1e-3, 'on it');
+    const legs = make(); legs.add(box(0, -0.05, 0, 40, 0.1, 40)); legs.add(box(0, 0.8, 0, 2, 0.1, 1)); assert.ok(Math.abs(legs.ground(0, 0, 0.82).y) < 1e-3, 'under a table on legs there is the room\'s floor'); }
+  const hall = make(), shell = box(0, 1.5, 0, 6, 3, 6); (shell.material as THREE.Material).side = THREE.BackSide; hall.add(box(0, -0.05, 0, 40, 0.1, 40)); hall.add(shell); assert.ok(Math.abs(hall.ground(1, 1).y) < 1e-3, `in a room that is a box turned inside out: ${hall.ground(1, 1).y}`);
+  const sea = make(), bed = box(0, -41, 0, 900, 2, 900); bed.userData['deep'] = true; sea.add(bed, { surface: 'sand' }); sea.add(box(0, 0.9, 0, 3, 0.2, 9), { surface: 'wood' }); assert.ok(Math.abs(sea.ground(0, 0).y - 1) < 1e-3, `on the jetty: ${sea.ground(0, 0).y}`); assert.ok(Math.abs(sea.ground(20, 0).y + 40) < 1e-3, 'beside it there is only the bed');
+});
 test('where a box is free no ray meets anything, and searches rely on it: over open ground they ask few rays', () => {
   const w = make(); floor(w); let k = 7, rays = 0, free = 0; const rnd = () => (k = (Math.imul(k, 1103515245) + 12345) & 0x7fffffff) / 0x80000000, R = (a: number, b: number) => a + (b - a) * rnd();
   for (let i = 0; i < 40; i++) { const m = box(R(-9, 9), R(0, 2), R(-9, 9), R(0.05, 3), R(0.05, 2), R(0.05, 1)); m.rotation.set(R(-0.4, 0.4), R(0, 6.28), R(-0.4, 0.4)); if (i % 5 === 0) m.scale.set(R(0.4, 2), -1, R(0.4, 2)); w.add(m, { moves: i % 7 === 0 }); }
@@ -145,6 +156,11 @@ test('moving things are solid where they are now', () => {
 });
 test('mistakes explain themselves', () => {
   const w = make(); assert.throws(() => w.add({} as any), /Mesh or Group/); assert.throws(() => w.add(box(0, 0, 0, 1, 1, 1), { surfce: 'wood' } as any), /did you mean "surface"/); assert.throws(() => w.ground(NaN, 0), /broken number/);
+});
+test('the underside of a ceiling is no floor, though another one of the same piece hangs below it; and what hangs in something else is looked at where it is', () => {
+  const w = make(), sheets = [2.8, 2.2].map((y) => new THREE.PlaneGeometry(4, 4).rotateX(Math.PI / 2).translate(0, y, 0).toNonIndexed().attributes.position!.array), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(sheets.flatMap((a) => [...a]), 3)); geo.computeVertexNormals(); floor(w); w.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial()), { surface: 'wood' });
+  for (const from of [1, 2.5, 3, undefined]) { const g = w.ground(0, 0, from); assert.ok(g.surface === 'concrete' && Math.abs(g.y) < 1e-6, `from ${from}: ${g.surface} at ${g.y}`); }
+  const deck = new THREE.Group(), mark = new THREE.Object3D(), from = V(40, 0, 0); deck.position.x = 40; deck.rotation.y = 0.5; mark.position.set(1, 0, 3); deck.add(mark); deck.updateMatrixWorld(true); assert.ok(Math.abs(w.heading(mark, from) - w.heading(mark.getWorldPosition(V(0, 0, 0)), from)) < 1e-6, `towards it is ${w.heading(mark, from).toFixed(0)} degrees`);
 });
 test('a cliff has a height too', () => {
   const w = make(), g = new THREE.PlaneGeometry(20, 20); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); m.rotation.z = (72 * Math.PI) / 180; m.position.set(200, 30, 0); w.add(m); m.updateMatrixWorld(true);
@@ -234,4 +250,16 @@ test('a thing falls from where it is seen and turns only if it spins, whatever i
     assert.ok(tip().distanceTo(was.applyQuaternion(free.quaternion)) < 1e-6 && Math.abs(m.quaternion.length() - 1) < 1e-9, `under ${scale}${spin ? ', spinning' : ''}`);
   }
   const w = make(), m = box(0, 0, 0, 0.2, 0.2, 0.2); m.matrixAutoUpdate = false; m.matrix.makeRotationY(1).setPosition(5, 4, 0); w.add(m); w.tumble(m); w.step(1 / 60); assert.ok(m.getWorldPosition(V(0, 0, 0)).distanceTo(V(5, 4, 0)) < 0.01 && Math.abs(m.rotation.y - 1) < 1e-9, 'only its matrix was written');
+});
+test('what another copy of the run moves takes its solid shape along and leaves no wall where it stood', () => {
+  const w = make(); floor(w); const b = box(0, 0.5, 0, 1, 1, 1), up = (x: number): number => w.ground(x, 0, 3).y; w.add(b); w.step(1 / 60); assert.ok(up(0) > 0.99); for (let i = 1; i <= 20; i++) { w.goes(b); b.position.x = i * 0.2; w.step(1 / 60); } w.step(1 / 60); assert.ok(up(0) < 0.01 && up(4) > 0.99, `where it stood ${up(0)}, where it is ${up(4)}`);
+  w.remove(b); w.add(b); w.step(1 / 60); w.goes(b); b.position.x = -6; w.step(1 / 60); w.step(1 / 60); assert.ok(up(4) < 0.01 && up(-6) > 0.99, 'a second time');
+});
+test('a thing that is laid on its side is solid where it is seen, at a place written in numbers, at a marker, and at a marker on a raft', () => {
+  for (const where of ['numbers', 'a marker', 'a raft'] as const) { const w = make(); floor(w); const g = (w as any).g, model = new THREE.Group(), mark = new THREE.Object3D(); model.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 2).translate(0, 0.1, 0), new THREE.MeshStandardMaterial())); mark.position.set(3, 0.5, 0); if (where === 'a raft') { const raft = box(0, 0.25, 0, 10, 0.5, 10); w.add(raft, { moves: true }); mark.position.set(3, 0.25, 0); raft.add(mark); raft.updateMatrixWorld(true); } else g.scene.add(mark); g.assets = { get: () => ({ item: {}, scene: model, size: [1.5, 0.2, 2] }) }; const o = new Props(g).add('mattress', { at: where === 'numbers' ? [3, 0.5, 0] : (mark as any), tilt: 90 }); w.step(1 / 60); w.step(1 / 60); const seen = new THREE.Box3().setFromObject(o, true), c = seen.getCenter(new THREE.Vector3()); assert.ok(Math.abs(seen.max.y - 2) < 0.01 && Math.abs(w.ground(c.x, c.z, 4).y - seen.max.y) < 0.01, `${where}: seen up to ${seen.max.y.toFixed(2)}, solid up to ${w.ground(c.x, c.z, 4).y.toFixed(2)}`); }
+});
+test('what is fastened to a car or to somebody rides along and leaves nothing solid behind, unless a game says moves: true', () => {
+  for (const what of ['vehicle', 'person'] as const) for (const deep of [false, true]) { const w = make(); floor(w); const body = new THREE.Group(), roof = new THREE.Group(); body.userData[what] = {}; (w as any).g.scene.add(body); body.add(roof); const pot = box(0, 1.2, 0, 0.6, 0.6, 0.6); (deep ? roof : body).add(pot); w.add(pot);
+    body.position.z = -20; body.updateMatrixWorld(true); const left = w.ray(V(0, 1.2, 5), V(0, 0, -1), 10); assert.ok(!left, `${what}: ${left?.object?.name || 'it'} is still solid at z ${left?.point.z.toFixed(1)}`); assert.ok(Math.abs(pot.getWorldPosition(V(0, 0, 0)).z + 20) < 1e-6); }
+  { const w = make(), body = new THREE.Group(), pot = box(0, 1.2, 0, 0.6, 0.6, 0.6); body.userData['vehicle'] = {}; (w as any).g.scene.add(body); body.add(pot); w.add(pot, { moves: true }); assert.ok(w.ray(V(0, 1.2, 5), V(0, 0, -1), 10), 'moves: true, and nothing is there'); }
 });

@@ -1,4 +1,4 @@
-import { Vector3 } from 'three/webgpu';
+import { type Matrix4, type Object3D, Vector3 } from 'three/webgpu';
 import type { Built, Done, Game, Mood, Place, Speech, Squad, Target } from '../contract.ts';
 import { gunNamed } from '../action/guns.ts';
 import { choose, fail, options } from '../core/errors.ts';
@@ -6,6 +6,8 @@ import { eyesOf, lensesOf, plays } from '../core/seats.ts';
 import type { People } from './index.ts';
 import { type Cover, type Enemy, Fighter, standing } from './mind.ts';
 import type { Person } from './person.ts';
+import { Moved, turnOf } from '../world/carry.ts';
+import type { World } from '../world/index.ts';
 
 /**
  * 'wedge': spread out; of a player's squad two go ahead of him, left and right, where he sees them, the others beside and behind. 'file': one behind the
@@ -46,7 +48,7 @@ const AHEAD = [[7.6, -2.3], [6.1, 2.2], [-1.4, -3.3], [-2.6, 3], [10.8, 0.7], [9
 /** Which way each of them watches while they stand, degrees from the way the squad goes. */
 const WATCH = [-30, 38, -105, 125, 0, 62, -160, 175];
 const RAD = Math.PI / 180, wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180, flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const a = new Vector3(), b = new Vector3(), c = new Vector3(), spot = new Vector3(), found = new Vector3();
+const a = new Vector3(), b = new Vector3(), c = new Vector3(), spot = new Vector3(), found = new Vector3(), sole = new Vector3(), UP = new Vector3(0, 1, 0);
 
 /** One of a squad: fights like anybody who fights, but where the squad wants him. */
 class Soldier extends Fighter {
@@ -66,19 +68,22 @@ class Soldier extends Fighter {
   /** Has an enemy before him. */
   get busy(): boolean { return this.state === 'fight' || this.state === 'warn'; }
   private sent = new Vector3(1e9, 0, 0); private sentAt = -9; private bound = 0; private empty = 0;
-  constructor(p: Person, g: Game, people: People, squad: Team, o: { weapon: string; skill: number; courage: number; warns: boolean }) { super(p, g, people, { against: [], ...o }); this.squad = squad; this.care = 15; this.post.copy(p.position); this.gone.copy(p.position); p.patience = 1; }
+  constructor(p: Person, g: Game, people: People, squad: Team, o: { weapon: string; skill: number; courage: number; warns: boolean }) { super(p, g, people, { against: [], ...o }); this.squad = squad; this.care = 15; this.post.copy(p.position); this.on = squad.deck(p.position); this.gone.copy(p.position); p.patience = 1; }
 
   /** Shots and steps of his own people are nothing to turn round for. */
   override heard(at: Vector3, loud: number, what: string, by?: unknown): void { if (!by || !this.squad.has(by)) super.heard(at, loud, what, by); }
   /** Sends him to a new place. */
-  assign(at: Vector3, o: { leash: number; watch?: number | null; low?: boolean; delay?: number; /** One more step of a place that moves along with somebody. */ moves?: boolean }): void { if (this.post.distanceTo(at) > 0.4) { this.arrived = this.resigned = false; this.far = 1e9; if (!o.moves) { this.lag = 0; this.best = 1e9; } } this.post.copy(at); this.leash = o.leash; this.watch = o.watch ?? null; this.low = !!o.low; this.delay = o.delay ?? 0; }
+  assign(at: Vector3, o: { leash: number; watch?: number | null; low?: boolean; delay?: number; /** One more step of a place that moves along with somebody. */ moves?: boolean }): void { if (this.post.distanceTo(at) > 0.4) { this.arrived = this.resigned = false; this.far = 1e9; if (!o.moves) { this.lag = 0; this.best = 1e9; } } this.post.copy(at); this.on = this.squad.deck(at); this.leash = o.leash; this.watch = o.watch ?? null; this.low = !!o.low; this.delay = o.delay ?? 0; }
+  override carried(m: Matrix4): void { super.carried(m); this.gone.applyMatrix4(m); if (this.parted) return; /* ashore, or on another deck, his place stays where it is */ this.post.applyMatrix4(m); if (this.sent.x < 1e8) this.sent.applyMatrix4(m); }
+  /** His place is on a deck and he is not, or the other way round: an arm's length from it he has still not got there. */
+  private on: Object3D | null = null; private get parted(): boolean { const c = (this.g.world as World).carry; return !!c && c.vessel(c.under(this.p as never)) !== this.on; }
   /** Starts afresh from where he has been put. */
   restart(): void { this.sent.set(1e9, 0, 0); this.lag = 0; this.best = 1e9; this.trip = null; this.bound = 0; this.cover = null; }
 
   override step(dt: number): void {
     const p = this.p, q = this.squad; if (this.done || p.riding) return; if (p.helpless || p.tending) { this.sent.set(1e9, 0, 0); this.cover = null; return; }
     this.look(dt); const seen = this.worst(); if (seen) q.saw(this, seen); const f = seen ?? this.recent();
-    if (!this.steady(dt, f)) return; const far = flat(this.post, p.position) + (Math.abs(this.post.y - p.position.y) > 1.3 ? 4 : 0), near = Math.min(this.best, far); this.far = far; this.gone.lerp(p.position, 0.01);
+    if (!this.steady(dt, f)) return; const far = flat(this.post, p.position) + (Math.abs(this.post.y - p.position.y) > 1.3 || this.parted ? 4 : 0), near = Math.min(this.best, far); this.far = far; this.gone.lerp(p.position, 0.01);
     if (far < (q.follows ? 2.5 : q.close + 0.2)) { this.best = far; this.lag = 0; } else if (near < this.best - 0.7) { this.best = near; this.lag = 0; } else if (!f || q.follows) this.lag += dt * (this.gone.distanceTo(p.position) > 0.6 ? 0.35 : 1); // on the move, if only round about; whoever has to fight for a room has not failed yet
     if (p.nudged) { this.sent.set(1e9, 0, 0); return; }
     if (f && this.pushes > 0 && far > q.close) { this.pushes -= dt; p.body.duck = 0; p.ready = 1; if (p.busy !== 'walk') p.goTo(this.post.clone(), { speed: 2.1, near: q.close * 0.58 }); p.aimAt(f.who); p.strafing = f.at; this.sent.set(1e9, 0, 0); return; }
@@ -255,19 +260,21 @@ export class Team implements Squad {
 
   // ---------------------------------------------------------------------------------------------- places
   private place(out: Vector3): void { const l = this.leader as any; if (l.isObject3D) l.getWorldPosition(out); else out.copy(l.position); }
+  /** The deck on which a place lies, if it is one. */
+  deck(at: Vector3): Object3D | null { const W = this.g.world as World, c = W.carry; return c ? c.vessel(c.within(W.below(sole.copy(at).setY(at.y + 0.4), 0.9)?.owner ?? null)) : null; }
   /** Can somebody stand there, on the same floor and with nothing solid in between? */
   private open(from: Vector3, x: number, z: number, out: Vector3): boolean {
     const W = this.g.world, g = W.ground(x, z, from.y + 1); if (g.none || g.surface === 'water' || Math.abs(g.y - from.y) > 1.1 || g.normal.y < 0.75) return false; out.set(x, g.y, z);
     for (const [i, j] of [[0.36, 0], [-0.36, 0], [0, 0.36], [0, -0.36]]) if (W.ground(x + i, z + j, g.y + 0.5).y < g.y - 0.27) return false; // on a ledge, a crate
     if (Math.abs(g.y - from.y) > 0.25) { const l = Math.hypot(x - from.x, z - from.z), n = Math.ceil(l / 0.4); for (let i = 1, y = from.y; i <= n; i++) { const h = W.ground(from.x + ((x - from.x) * i) / n, from.z + ((z - from.z) * i) / n, y + 0.6).y; if (Math.abs(h - y) > 0.42) return false; y = h; } } // a slope or stairs lead there, not the side of a bed or a car
-    b.set(from.x, from.y + 1, from.z); c.set(x, g.y + 1, z); return W.sees(b, c) && W.sees(b.set(x - 0.32, g.y + 0.5, z), c.set(x + 0.32, g.y + 0.5, z)) && W.sees(b.set(x, g.y + 0.5, z - 0.32), c.set(x, g.y + 0.5, z + 0.32));
+    if ((W as World).carry && this.deck(from) !== this.deck(out)) return false; b.set(from.x, from.y + 1, from.z); c.set(x, g.y + 1, z); return W.sees(b, c) && W.sees(b.set(x - 0.32, g.y + 0.5, z), c.set(x + 0.32, g.y + 0.5, z)) && W.sees(b.set(x, g.y + 0.5, z - 0.32), c.set(x, g.y + 0.5, z + 0.32));
   }
   /** The nth place round a point: the point itself, then a loose ring. */
   private beside(at: Vector3, i: number, taken: readonly Vector3[]): Vector3 { const o = new Vector3(); for (let k = i; k < i + 14; k++) { const r = k ? 1.6 + 0.5 * Math.floor(k / 6) : 0, w = k * 1.9; if (this.open(at, at.x + Math.sin(w) * r, at.z + Math.cos(w) * r, o) && taken.every((t) => flat(t, o) > 1.1)) return o; } return at.clone(); }
   /** So far back on the leader's own way, clear of doorways and narrow places. */
   private behind(s: number, i: number, out: Vector3): boolean {
     const W = this.g.world; for (let tries = 0; tries < 6; tries++, s += 0.8) {
-      let left = s, k = this.trail.length - 1, at = this.here; while (k > 0 && left > 0) { left -= at.distanceTo(this.trail[k]); at = this.trail[k--]; } if (left > 0.4) return false;
+      let left = s, k = this.trail.length - 1, at = this.here; while (k > 0 && left > 0) { left -= at.distanceTo(this.trail[k]); at = this.trail[k--]; } if (left > 0.4 || ((W as World).carry && this.deck(at) !== this.deck(this.here))) return false;
       const n = this.trail[k] ?? at, dx = at.x - n.x, dz = at.z - n.z, l = Math.hypot(dx, dz) || 1, free = (e: number, m: number) => W.sees(b.set(at.x, at.y + 1, at.z), c.set(at.x - (dz / l) * e * m, at.y + 1, at.z + (dx / l) * e * m)); out.copy(at);
       const L = free(-1, 0.8), R = free(1, 0.8); if (!L && !R) { if (this.halted > 0.5) continue; return true; } const e = this.form === 'file' ? (i % 2 ? 1 : -1) : 0; if (e && (e < 0 ? L : R)) this.open(at, at.x - (dz / l) * e * 0.6, at.z + (dx / l) * e * 0.6, a) && out.copy(a); return true;
     } return true;
@@ -283,7 +290,7 @@ export class Team implements Squad {
       w = this.g.world.heading([L.x + d.x, L.z + d.z], L) + WATCH[i % 8]; let ok = false;
     if (this.form === 'wedge' && this.wide) for (const k of [1, 0.62, 0.35]) if (!ok && this.open(L, L.x + d.x * (f - back) * (0.6 + 0.4 * k) - d.z * r * k, L.z + d.z * (f - back) * (0.6 + 0.4 * k) + d.x * r * k, spot)) { ok = true; found.copy(spot); }
     if (!ok) ok = this.behind((i + 1) * (this.form === 'stack' ? 0.95 : 2.1), i, found);
-    if (!ok && flat(s.p.position, L) > 5) for (let n = 0; n < 8 && !ok; n++) { const k = (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 45 * RAD, x = -d.x * Math.cos(k) + d.z * Math.sin(k), z = -d.z * Math.cos(k) - d.x * Math.sin(k); if (this.open(L, L.x + x * 1.9, L.z + z * 1.9, spot)) { ok = true; found.copy(spot); } } // comes from somewhere else, and he has not moved yet: beside him
+    const c0 = (this.g.world as World).carry, on = c0 ? c0.vessel(c0.bears(this.leader)) : null, rings = on ? [1.3, 2, 2.8, 3.8] : flat(s.p.position, L) > 5 ? [1.9] : []; if (!ok) for (const r of rings) for (let n = 0; n < 8 && !ok; n++) { const k = (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 45 * RAD, x = -d.x * Math.cos(k) + d.z * Math.sin(k), z = -d.z * Math.cos(k) - d.x * Math.sin(k); if (this.open(L, L.x + x * r, L.z + z * r, spot) && (!on || this.soldiers.every((q) => q === s || flat(q.post, spot) > 0.8))) { ok = true; found.copy(spot); } } // comes from somewhere else, and he has not moved yet: beside him. On a deck wherever there is room
     if (ok) { const was = s.arrived; s.assign(found, { leash: point && this.form === 'wedge' ? 5 : 9, watch: w, moves: true }); if (was && flat(found, s.p.position) < this.slack) s.arrived = true; }
   }
   /** Somewhere near with something to duck behind, looking out in this direction. */
@@ -309,9 +316,10 @@ export class Team implements Squad {
     if (this.inContact) { let left = 0; for (const t of this.known) if (standing(t)) left++; if (!left) { if ((this.over += dt) > 1.2) this.calm(true); } else if (this.clock - this.lastSeen > 15) this.calm(false); }
   }
   private calm(won: boolean): void { this.inContact = false; this.over = 0; if (this.order.kind === 'enter' && !this.order.done) return; if (won) this.call('clear'); this.tell('clear', this.standing[0] ?? this.members[0]); }
+  /** The deck on which he leads them takes his way along. */ private readonly moved = new Moved();
   /** Remembers the leader's way. */
   private track(dt: number): void {
-    this.place(this.here); const t = this.trail, last = t[t.length - 1], v = (this.leader as any).speed ?? (last ? flat(last, this.here) / 0.3 : 0); this.halted = v > 0.4 ? 0 : this.halted + dt; if (last && last.distanceTo(this.here) < 0.35) return; if (last && last.distanceTo(this.here) > 6) t.length = 0; // put somewhere else
+    const moved = this.moved.since((this.g.world as World).carry?.bears(this.leader) ?? null); if (moved) { for (const p of this.trail) p.applyMatrix4(moved); this.dir.applyAxisAngle(UP, -turnOf(moved) * RAD); } this.place(this.here); const t = this.trail, last = t[t.length - 1], v = (this.leader as any).speed ?? (last ? flat(last, this.here) / 0.3 : 0); this.halted = v > 0.4 ? 0 : this.halted + dt; if (last && last.distanceTo(this.here) < 0.35) return; if (last && last.distanceTo(this.here) > 6) t.length = 0; // put somewhere else
     t.push(this.here.clone()); if (t.length > 140) t.shift(); const from = t[Math.max(0, t.length - 7)], dx = this.here.x - from.x, dz = this.here.z - from.z, l = Math.hypot(dx, dz); if (l > 0.6 && (this.dir.x * dx + this.dir.z * dz) / l < -0.9998) this.dir.set(dx / l, 0, dz / l); /* right about: half way between the two is neither, and he would never have turned */ else if (l > 0.6) { this.dir.x += (dx / l - this.dir.x) * 0.3; this.dir.z += (dz / l - this.dir.z) * 0.3; this.dir.normalize(); }
     const W = this.g.world, h = this.here, d = this.dir, free = (m: number) => W.sees(b.set(h.x, h.y + 1, h.z), c.set(h.x - d.z * m, h.y + 1, h.z + d.x * m)); this.wide = free(1.15) || free(-1.15);
   }

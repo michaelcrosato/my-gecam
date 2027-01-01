@@ -15,7 +15,7 @@ type P = readonly [x: number, y: number, z: number];
 /** The air of each set, outside and under a roof. */
 const AIR: Record<SetName, readonly [out: string, gain: number, inside?: string, insideGain?: number]> = {
   gate: ['suburb_day', 1], lot: ['suburb_day', 0.8], street: ['suburb_day', 0.6, 'house', 0.7], house: ['suburb_day', 0.7, 'house', 1], cars: ['suburb_day', 0.6], bar: ['suburb_day', 0.6, 'house', 0.9], gym: ['suburb_day', 0.8, 'warehouse_empty', 0.7], workshop: ['suburb_day', 0.8, 'warehouse_empty', 0.6],
-  police: ['suburb_day', 0.8, 'office_night', 0.8], stunt: ['suburb_day', 0.9], wood: ['suburb_day', 0.7, 'warehouse_empty', 0.3], stand: ['suburb_day', 0.9],
+  police: ['suburb_day', 0.8, 'office_night', 0.8], stunt: ['suburb_day', 0.9], wood: ['suburb_day', 0.7, 'warehouse_empty', 0.3], stand: ['suburb_day', 0.9], tank: ['harbour', 0.5],
 };
 /** What the man with the megaphone has to say. He is the assistant director of whatever is being shot over there. */
 const CALLS = [
@@ -27,9 +27,11 @@ const CALLS = [
 const FEEL = [['And now amazed.', 'cheer_small', 0.7], ['And now a little less amazed.', 'applause_small', 0.5], ['And now moved. No. Moved.', 'applause_small', 0.25]] as const;
 const CUTS = ['Cut. Thank you. That was almost it.', 'Cut. Lovely. Who was that?', 'Cut. And why is it Thursday?'] as const, FALLS = ['Thank you. Once more, and with your eyes open.', 'Thank you. That was nearly the mattress.', 'Very good. Now without waving.'] as const;
 
+/** What the Captain says to whoever takes the wheel out of his hands (motorpool.ts). */
+export const YIELDS = "She's all yours. I'm only an actor.";
 const ROLLING = 'Quiet, please. And rolling.', OVER = { voice: 'man_gravel', radio: 'megaphone', loud: true } as const, INSIDE = { voice: 'man_gravel', radio: 'intercom' } as const, NEAR = { voice: 'man_gravel', radio: 'megaphone' } as const;
 /** Everything that may be called across the lot, out in the open and under a roof: which of it somebody hears is left to chance, and what no tool has heard on its tour would have no voice. */
-export const CALLED: readonly (readonly [text: string, how: object])[] = [...[...CALLS, ...CUTS, ROLLING].flatMap((t) => [[t, OVER], [t, INSIDE]] as const), ...[...FALLS, ...FEEL.map((f) => f[0])].map((t) => [t, NEAR] as const), ['Nothing happened.', { voice: 'man_southern', loud: true }], ['Not yet, Gerald.', { voice: 'man_british', loud: true }]];
+export const CALLED: readonly (readonly [text: string, how: object])[] = [...[...CALLS, ...CUTS, ROLLING].flatMap((t) => [[t, OVER], [t, INSIDE]] as const), ...[...FALLS, ...FEEL.map((f) => f[0])].map((t) => [t, NEAR] as const), ['Nothing happened.', { voice: 'man_southern', loud: true }], ['Not yet, Gerald.', { voice: 'man_british', loud: true }], [YIELDS, { voice: 'old_man_slow' }], ['On the ground!', { voice: 'man_gravel', loud: true }] /* the officer of the catalogue's arrest: a listener on his tour comes by there only now and then */];
 
 /** `told`: a story is being told before him right now; then nobody far away puts in a word. */
 export function hearing(g: Game, l: Lot, told: () => boolean = () => false): Hearing {

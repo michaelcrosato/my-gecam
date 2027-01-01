@@ -12,7 +12,7 @@ Find one in your own words, see it, use its line:
 yield joe.act('wave');  joe.act('smoke', { seconds: 20 });  joe.act('dance', { loop: true });      // once; so long; until the next order. What only the arms do goes on while he walks or sits
 yield june.act('shake_hands', { with: walt });                                                        // two people: she goes up to him, both turn, hands meet; done when both are free
 yield joe.act('knock', { on: door });  yield joe.act('pick_up', { on: cup });                         // at a thing or a place: goes there first, does it there; what he picks up is in his hand then
-yield joe.act('open_drawer', { on: desk, part: 'left' });  yield joe.act('vault', { on: wall });      // furniture that opens: g.props.opens('fridge', { at }), see `help world`; over, under and up things, as high as they are
+yield joe.act('open_drawer', { on: desk, part: 'drawer' });  yield joe.act('vault', { on: wall });      // furniture that opens: g.props.opens('fridge', { at }), see `help world`; over, under and up things, as high as they are
 yield joe.act('throw_ball', { to: june });  yield joe.act('walk_old', { to: [3, -8] });  joe.gait('old');   // to somebody; a way to walk, just there; or from now on
 joe.act('drink', { thing: 'mug' });  joe.act('wave', { with: june, hand: 'left' });                   // with this in the hand instead of the usual; meant for her, with that hand
 joe.say('That big!', { act: 'this_big' });  joe.act('knock', { on: door, silent: true });             // a gesture with the words. What one hears of a movement comes with it: `silent` leaves it out

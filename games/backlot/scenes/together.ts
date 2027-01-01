@@ -51,7 +51,7 @@ const THIS_ONE_IS_MINE: Scene = {
 };
 /** He has seen it in every Western. In none of them did one see how often they did it. */
 const LONG_SLIDE: Scene = {
-  title: 'The long slide', moves: 'pour shrug', people: 2, cast: ['man_waistcoat', 'man_heavy_coat'], marks: [[-1.25, 0.4, 0], [0.7, 2.02, 178]], code: "yield joe.act('pour')", most: 46,
+  title: 'The long slide', moves: 'pour shrug', people: 2, cast: ['man_waistcoat', 'man_heavy_coat'], marks: [[-1.25, 0.4, 0], [0.7, 2.14, 178]], code: "yield joe.act('pour')", most: 46,
   ready(t) { empty(t); for (const [i, n] of ['one', 'two', 'three'].entries()) thing(t, 'beer_mug', place(t.with.counter).add(V(-1.5 - i * 0.16, 0, 0.2)), 180, n); },
   *play(t) {
     const { a, b } = t, top = place(t.with.counter), z = top.z + 0.22, mug = (n: string): THREE.Object3D => t.keep[n], end = top.x + 4.08;

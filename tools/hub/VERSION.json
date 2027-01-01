@@ -1,13 +1,13 @@
 {
   "from": "https://52in1.com/lib/hub/",
   "client": "1.6.0",
-  "fetched": "2026-12-29",
+  "fetched": "2026-12-31",
   "files": {
     "session.js": "1b41a0ebc2d732fc9bed0130c5894c45cc326f8fb3ab47f8ad11c58b010159f6",
     "harness.html": "f51955044ee9ec3a012fba863ce027fa436974c353f6a5a23be7a738c5fbfe95",
     "bridge.js": "c6dd12fad2df37baab39c9cda234560cb80382a8edb8d8299e8ea7706b390c35",
     "round.js": "8670adebe700d0ab7b4a515ac2130c67bc51c3028777e689990496305fc9678a",
     "smooth.js": "3c9f100e0968c2611c28cde54790d5353b04c1e7dede0437fe13f51738a570d3",
-    "catalogue-check.mjs": "603caf8087301b66c6b3297553822c1e40c99e3daeabca85def5d67ce0e8fcb0"
+    "catalogue-check.mjs": "63fb38704d74cc6d3eb8657fabb37f99bd237a862f5a079f6148507899ba163e"
   }
 }

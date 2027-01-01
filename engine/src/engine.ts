@@ -1,6 +1,6 @@
 import { modelDirection, modelPosition, modelRadius, modelScale, modelViewPosition, modelWorldMatrix } from 'three/tsl';
 import { type BufferGeometry, Frustum, Group, type InstancedMesh, Matrix4, type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
-import type { Hides } from './camera/faces.ts';
+import type { Head, Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
 import { atOnce, breathe, hire, inSlices, type Off, orOff, rest, SLICE } from './core/aside.ts';
@@ -211,6 +211,8 @@ export class Engine {
     });
     this.lay(); return panes;
   }
+  /** The cameras that only the last run needed, up to 140 MB each. At the end of a run nobody knows yet how many will look at the next one, and who divides the screen again finds his; with the first part of the new world it is settled, and that world shall have the room. */
+  private spares(): void { while (this.spare.length > this.panes.length - 1) this.spare.pop()!.free(); }
   /** Puts the places in the page where the pictures are: on all of it, or on as much of it as the screens leave to the picture (ui/hud.ts). */
   private lay(): void { for (const { at: [x, y, w, h], peg } of this.panes) if (peg) Object.assign(peg.closest<HTMLElement>('.part')!.style, { left: `calc(var(--px,0px) + var(--pw,100%)*${x})`, top: `calc(var(--py,0px) + var(--ph,100%)*${y})`, width: `calc(var(--pw,100%)*${w})`, height: `calc(var(--ph,100%)*${h})` }); }
   /** Does a camera still get used to the light of the place it has cut to? */
@@ -232,6 +234,7 @@ export class Engine {
 
   /** Adds a system, or replaces the one with that name. Lower `order` runs earlier in each step; the engine's own parts use 0 to 10. */
   use<T extends System>(name: string, system: T, order = 11): T {
+    this.spares();
     this.systems.get(name)?.end?.();
     this.systems.set(name, system);
     this.order.set(name, order);
@@ -254,7 +257,7 @@ export class Engine {
   /** Later on it may be something that nobody ever looks at. From then on every picture says whether it could be drawn; `onBlind` hears of it when three in a row could not. */
   private wary = false; private blind = 0;
   onBlind: ((why: CardFull) => void) | null = null;
-  private hears(e: GPUError): void { if (e?.constructor?.name !== 'GPUOutOfMemoryError') return; if (this.stood) this.wary = true; else this.refused ??= new CardFull(`The graphics card has no room left (GPUOutOfMemoryError: ${e.message.split('\n')[0]})`); }
+  private hears(e: GPUError): void { if (e?.constructor?.name !== 'GPUOutOfMemoryError') return; if (this.stood && !this.opening) this.wary = true; else this.refused ??= new CardFull(`The graphics card has no room left (GPUOutOfMemoryError: ${e.message.split('\n')[0]})`); }
   /** Says when nobody wants it any more, because another one is to be made (Session.begin): then whatever works on it stops where it next waits. */
   private off: Off = null;
   /**
@@ -378,7 +381,7 @@ export class Engine {
     this.sync.update(this.scene, !this.opening);
     this.blobs.update(this.sync.blobs, this.turns > 1 || this.extra.some((x) => x.on) || panes.some((p) => this.often(p.view) < rate));
     this.rays.commit();
-    r.updateFrame?.(dt); while (this.spare.length > panes.length - 1) this.spare.pop()!.free(); // the last run had more players
+    r.updateFrame?.(dt); this.spares();
     const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, solid: this.sync.solid, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat, picture: this.view.index };
     this.drew.length = this.hid.length = 0; let dimmed = false;
     /**
@@ -390,7 +393,8 @@ export class Engine {
       try {
         for (const s of this.systems.values()) { if (arrange) s.through?.(view, eye, dt); for (const o of s.unseen?.(view) ?? []) if (o?.visible) { o.visible = false; hidden.push(o); } }
         const dim = hidden.some((o) => (o as unknown as { isLamp?: boolean }).isLamp); if (dim || dimmed) lamps(); dimmed = dim; // light that only one of the cameras sees
-        waits.push(view.record(many || hidden.length ? { ...world, solid: null } : world, eye.position, eye.quaternion, dt, this.time, rand).settled); this.drew.push(view); this.hid.push(hidden);
+        const without = (h: Head): boolean => { for (let p = h.of ?? null; p; p = p.parent) if (hidden.includes(p)) return false; return true; }; /* nobody hides a face that is not there */
+        waits.push(view.record(many || hidden.length ? { ...world, solid: null, heads: hidden.length ? world.heads.filter(without) : world.heads } : world, eye.position, eye.quaternion, dt, this.time, rand).settled); this.drew.push(view); this.hid.push(hidden);
       } finally { for (const o of hidden) o.visible = true; }
     };
     if (!many && this.apart) shot(this.view, this.eye, dt, false);
@@ -513,8 +517,8 @@ export class Engine {
    * rays need of him is made with everything else, as if he were there. Gives back what hides him again.
    */
   private comes(): () => void {
-    const all: Object3D[] = []; this.scene.traverse((o) => { if (!o.visible && o.userData.person) { o.visible = true; all.push(o); } });
-    if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
+    const all: Object3D[] = []; this.scene.traverse((o) => { if (!o.visible && (o.userData.person || o.userData.comes /* the murk before a lens that gets under water */)) { o.visible = true; o.userData.comes?.(true); all.push(o); } });
+    if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) { o.visible = false; o.userData.comes?.(false); } };
   }
   /** The world stands, or could not be made: nothing is hurried on any more. */
   /** Things are still being unpacked beside the game: helpers stay until `relieve`, also where a machine has room for only one of them. */
@@ -527,6 +531,7 @@ export class Engine {
   /** Empties the world for a new run. Loaded library things stay loaded. `off` says when nobody wants that one any more. */
   reset(seed: number, off: Off = null): void {
     this.off = off; for (const x of this.coming.splice(0)) x.done(); // whoever was still expected in the old world has nobody to wait for him
+    if (this.stood) { this.wary ||= !!this.refused; this.refused = null; } // what the last world had no room for went with it, and if it was the camera's the pictures say so; what was refused before the first one stood is still missing in it
     for (const s of [...this.systems.values()].reverse()) s.end?.();
     this.systems.clear(); this.order.clear(); this.lamps.begin();
     this.scripts.clear();

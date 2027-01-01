@@ -14,6 +14,7 @@ export function vehicleAt(g: Game, x: number, y: number, z: number, room = 0): {
 /** Is this the top of a thing, a table, a crate, somebody's car? Then the height of the ground it stands on: there is ground below, and on nearly all sides that are free it goes down to it. */
 export function onThing(w: World, p: Vector3): number | null {
   const below = w.ground(p.x, p.z, p.y - 0.05), low = below.y; if (below.none || p.y - low < 0.3 || p.y - low > 3.4) return null;
+  { let down = 0; for (let i = 0; i < 8; i++) { const x = p.x + Math.sin(i * 0.785) * 0.6, z = p.z - Math.cos(i * 0.785) * 0.6, g = w.ground(x, z, p.y + 0.3); if (!g.none && p.y - g.y > 0.28 && g.y - low > -0.6) down++; } if (down >= 6) return low; } // the back of a bench, a wall between two gardens: narrow, and tables stand on both sides of it
   for (const r of [1.2, 1.8, 2.4, 3]) {
     let all = 0, down = 0; for (let i = 0; i < 8; i++) {
       const x = p.x + Math.sin(i * 0.785) * r, z = p.z - Math.cos(i * 0.785) * r; if (!w.sees(a.set(p.x, p.y + 0.3, p.z), b.set(x, p.y + 0.3, z))) continue; // a wall, the next step up
@@ -27,11 +28,12 @@ export function onThing(w: World, p: Vector3): number | null {
  * and where nobody else is yet. Landings before doors are no things: steps lead down from them.
  */
 export function footing(g: Game, w: World, p: Vector3, taken: (x: number, y: number, z: number) => boolean): Vector3 {
-  const car = vehicleAt(g, p.x, p.y, p.z), low = car ? w.ground(p.x, p.z, car.position.y + 0.3).y : onThing(w, p); if (low === null) return p; const top = Math.max(p.y, low + (car ? 0.6 : 0)) + 0.35;
-  const free = (x: number, y: number, z: number): boolean => { for (const h of [0.4, 0.95]) if (!w.sees(a.set(x - 0.32, y + h, z), b.set(x + 0.32, y + h, z)) || !w.sees(a.set(x, y + h, z - 0.32), b.set(x, y + h, z + 0.32))) return false; return w.sees(a.set(x, y + 0.3, z), b.set(x, y + 1.7, z)); };
-  for (let r = 0.6; r < 7; r += 0.2) for (let i = 0; i < 16; i++) {
-    const x = p.x + Math.sin(i * 0.3927) * r, z = p.z - Math.cos(i * 0.3927) * r, q = w.ground(x, z, low + 0.6); if (q.none || Math.abs(q.y - low) > 0.35 || q.normal.y < 0.7 || taken(x, q.y, z) || vehicleAt(g, x, q.y, z, 0.35) || !free(x, q.y, z)) continue;
-    if (!w.sees(a.set(p.x, top, p.z), b.set(x, top, z))) continue; const to = new Vector3(x, q.y, z); if (car) return to; const way = w.path(p, to), end = way[way.length - 1]; return end && Math.hypot(end.x - x, end.z - z) < 0.5 && Math.abs(end.y - q.y) < 0.5 ? p : to;
+  const car = vehicleAt(g, p.x, p.y, p.z), room = (x: number, y: number, z: number, d: number): boolean => { for (const h of [0.4, 0.95]) if (!w.sees(a.set(x - d, y + h, z), b.set(x + d, y + h, z)) || !w.sees(a.set(x, y + h, z - d), b.set(x, y + h, z + d))) return false; return true; }; let low = car ? w.ground(p.x, p.z, car.position.y + 0.3).y : onThing(w, p), seen = p, close = false;
+  if (low === null) { const out = w.beside(new Vector3(p.x, p.y + 0.5, p.z)); if (!out && room(p.x, p.y, p.z, 0.12)) return p; low = p.y; seen = out ?? p; close = true; } // on the floor, but inside a jukebox or with a shoulder in it: beside it as well
+  const top = Math.max(p.y, low + (car ? 0.6 : 0)) + 0.35, wide = close ? 0.24 : 0.32;
+  for (let r = close ? 0.15 : 0.6; r < 7; r += close ? 0.1 : 0.2) for (let i = 0; i < 16; i++) {
+    const x = p.x + Math.sin(i * 0.3927) * r, z = p.z - Math.cos(i * 0.3927) * r, q = w.ground(x, z, low + 0.6); if (q.none || Math.abs(q.y - low) > 0.35 || q.normal.y < 0.7 || taken(x, q.y, z) || vehicleAt(g, x, q.y, z, 0.35) || !room(x, q.y, z, wide) || !w.sees(a.set(x, q.y + 0.3, z), b.set(x, q.y + 1.7, z))) continue;
+    if (!w.sees(a.set(seen.x, top, seen.z), b.set(x, top, z))) continue; const to = new Vector3(x, q.y, z); if (car || close) return to; const way = w.path(p, to), end = way[way.length - 1]; return end && Math.hypot(end.x - x, end.z - z) < 0.5 && Math.abs(end.y - q.y) < 0.5 ? p : to;
   }
   return p;
 }

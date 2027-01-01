@@ -1,15 +1,15 @@
 import { game } from 'gecam';
 
-/** At night on the expressway with a camera beside your head: catch three rivals before dawn. */
+/** At night on the expressway with a camera beside your head: catch three rivals before the tape runs out. */
 export default game({
   title: 'BAYSHORE',
   subtitle: 'Tokyo, 1993',
   camera: 'hi8', date: '1993-08-07 00:43', where: [35.6, 139.8], controls: 'drive',
   help: ['Flash your lights behind a rival to start a duel.', 'Get 200 metres ahead to win it.'],
   hub: { about: 'Three rivals on the Tokyo expressway, one night, and a camera beside your head.' },
-  words: {                                                 // for whoever translates it one day; the game itself stays in English
+  words: {                                                 // for whoever translates it; the game itself is written in English
     brief: 'A Japanese street-racing video of 1993: few words, loud capitals. The player drives and never speaks. A duel is a race between two cars, decided by the gap between them. "GT JP" and the like are the names of the rivals\' cars.',
-    names: ['Bayshore', 'Tokyo'], notes: { gap: 'metres between the two cars', SUNRISE: 'the night is over, and with it the game' },
+    names: ['Bayshore', 'Tokyo'], notes: { gap: 'metres between the two cars', 'OUT OF TAPE': 'the cassette in the camcorder is full, and with it the game is over' },
   },
 
   build(g) {
@@ -39,7 +39,7 @@ export default game({
     if (s.duel && d > 200) { s.duel = false; s.now++; g.log('won duel', s.now); if (s.now === s.rivals.length) return g.end({ won: true, title: 'NOBODY LEFT', lines: [g.sky.time.slice(11)] }); g.ui.goal('Find the next one'); }
     if (s.duel && d < -300) { s.duel = false; g.ui.tell('Lost them. Catch up and flash again.'); }
     if (s.car.wrecked) g.end({ won: false, title: 'INTO THE WALL', lines: [`${s.now} of 3 duels`] });
-    if (g.time > 600) g.end({ won: false, title: 'SUNRISE', lines: [`${s.now} of 3 duels`] });
+    if (g.time > 600) g.end({ won: false, title: 'OUT OF TAPE', lines: [`${s.now} of 3 duels`] });
   },
 
   autopilot(g, s, pad) {

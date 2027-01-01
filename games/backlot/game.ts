@@ -27,8 +27,8 @@ export default game({
   hub: { about: 'A film studio in 1993, and everybody is rehearsing. Get the six pictures on the list, wherever they happen.', genre: 'Simulation', tags: ['exploration', 'comedy', 'first-person'], color: '#b0452a', goal: 'Get the six wanted pictures on tape', howto: 'Walk, hold the camera on a scene until it is over' },
   words: { brief: 'The back lot of an invented film studio in 1993. Dry, kind humour; the wishes on the list are written by an editor who has seen everything. Signs in the world are pictures and stay as they are.', signs: 'stay', names: ['Canvasback Pictures', 'The Martini', 'Duck One', 'The Bijou'] },
   actions: {
-    again: { type: 'button', mode: 'foot', pad: 'L1', keys: 'R', label: 'Once more' }, next: { type: 'button', mode: 'foot', pad: 'R1', keys: 'Q', label: 'Next' }, slow: { type: 'button', mode: 'foot', pad: 'down', keys: 'X', label: 'Slow motion' },
-    recast: { type: 'button', mode: 'foot', pad: 'left', keys: 'T', label: 'Somebody else' }, mood: { type: 'button', mode: 'foot', pad: 'right', keys: 'G', label: 'Another mood', phone: false },
+    again: { type: 'button', mode: 'foot', pad: 'L1', keys: 'R', label: 'Once more', phone: { icon: 'reload' } }, next: { type: 'button', mode: 'foot', pad: 'R1', keys: 'Q', label: 'Next', phone: { icon: 'M6 5L15.5 12L6 19ZM18.5 5V19' } }, slow: { type: 'button', mode: 'foot', pad: 'down', keys: 'X', label: 'Slow motion', phone: { icon: 'M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4ZM12 8V12L15 14' } },
+    recast: { type: 'button', mode: 'foot', pad: 'left', keys: 'T', label: 'Somebody else', phone: { icon: 'M12 4A4 4 0 1 0 12 12A4 4 0 1 0 12 4ZM4.5 21C5 16.5 8 15 12 15C16 15 19 16.5 19.5 21' } }, mood: { type: 'button', mode: 'foot', pad: 'right', keys: 'G', label: 'Another mood', phone: false },
   },
   *build(g): Generator<void, State, void> {
     const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, pool: null, tour: null, man: null };
@@ -49,7 +49,7 @@ export default game({
     const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
     if (s.man) { const v = d.live.get(s.man.spot), m = v && MOVES[v.take.scene.moves.split(' ')[0]!]; if (g.demo || !s.man.step(1 / 60, g.player as any, v, !!m && bound(v.take.spot, m))) s.man = null; } // until he turns or walks himself
     const plays = d.current?.state === 'action'; if (plays !== s.quiet) { s.quiet = plays; wanted(g, s); } // while a scene plays nothing stands in the picture that is not needed
-    if (d.current && !s.sheet && !g.demo && (!plays || (s.takes < 2 && !!s.slate && g.time - s.slate.at < 5))) { g.ui.offer('again', 'Again'); if (d.current.take.programme.scenes.length > 1) g.ui.offer('next', 'Next'); g.ui.offer('slow', s.slow ? 'Full speed' : 'Slow'); }
+    if (d.current && !s.sheet && !g.demo && g.input.device !== 'touch' /* there they lie under the thumb all the time */ && (!plays || (s.takes < 2 && !!s.slate && g.time - s.slate.at < 5))) { g.ui.offer('again', 'Again'); if (d.current.take.programme.scenes.length > 1) g.ui.offer('next', 'Next'); g.ui.offer('slow', s.slow ? 'Full speed' : 'Slow'); }
     if (g.input.consume('again')) d.again(); if (g.input.consume('next')) d.next(); if (g.input.consume('recast')) d.recast(); if (g.input.consume('mood')) feels(g, d); if (g.input.consume('slow')) { s.slow = !s.slow; g.pace = s.slow ? SLOW : 1; }
     if (g.input.consume('notes') && !s.sheet) g.run(sheet(g, s)); g.standing(s.shots.done * 10 + s.takes, 'points');
   },
@@ -68,7 +68,7 @@ function bell(ears: Hearing, d: Director, l: Lot, what: string, live: Live): voi
 function wanted(g: Game, s: State): void { g.ui.goal(null); for (const [i, w] of WISHES.entries()) if (i === s.shots.next && !s.quiet && !s.d.only) g.ui.goal(w.text); }
 /** A take is on his tape, from beginning to end. */
 function taken(g: Game, s: State, moves: readonly string[]): void {
-  s.takes++; const fresh = moves.filter((m) => !s.d.filmed.has(m)).length; if (!g.demo && fresh) g.saved.set('tape', [...new Set([...s.d.filmed, ...moves])].join(' ')); if (s.d.only) return; const n = s.shots.takes(moves); if (n === null) return;
+  s.takes++; const fresh = moves.filter((m) => !s.d.filmed.has(m)).length; if (!g.demo && fresh) g.saved.set('tape', [...new Set([...g.saved.get('tape', '').split(' ').filter(Boolean), ...s.d.filmed, ...moves])].join(' ')); /* what a second window has filmed meanwhile is on it too */ if (s.d.only) return; const n = s.shots.takes(moves); if (n === null) return;
   g.sound.play('camcorder_beep', { gain: 0.6 }); for (const [i, w] of WISHES.entries()) if (i === n) { g.log('on tape', w.text); g.ui.tell(w.text, { title: 'On tape' }); } wanted(g, s); if (s.shots.next === null && !s.wrapped) { s.wrapped = true; g.run(wrap(g, s)); }
 }
 /** The last picture is in the can: everybody who is about comes and claps, and nobody has to go home yet. */
@@ -81,11 +81,11 @@ function* wrap(g: Game, s: State): Generator<any, void, any> {
 /** So long it is held into the picture, seconds: after that one wants to see faces, and it hung before them. */
 const SLATE = 6;
 /** Black board and chalk: what is being shot, and the line of code that does it. In the picture, so it is on the tape as well. */
-function board(s: State, c: OffscreenCanvasRenderingContext2D, p: { width: number; left: number; right: number; top: number }): void {
-  const b = s.slate, off = b ? Math.max(0, (s.d.g.time - b.at - SLATE) / 0.4) : 1; if (!b || off >= 1 || !s.d.current || s.d.current.take.scene.title !== b.title) return; const code = b.code.replace(/^yield /, ''), most = Math.min(p.right - p.left - (p.width < 500 ? 0 : 175), 460), t = `Take ${b.take}`; c.font = `22px ${FACE.typewriter}`; const w = Math.min(most, Math.max(230, c.measureText(code).width + 22)), h = code ? 78 : 50, x = p.left, y = p.top - off * off * (p.top + h);
+function board(s: State, c: OffscreenCanvasRenderingContext2D, p: { width: number; left: number; right: number; top: number }): void { // on a phone held upright where there is room for it, below REC and what is wanted
+  const b = s.slate, off = b ? Math.max(0, (s.d.g.time - b.at - SLATE) / 0.4) : 1; if (!b || off >= 1 || !s.d.current || s.d.current.take.scene.title !== b.title) return; const code = b.code.replace(/^yield /, ''), most = Math.min(p.right - p.left - (p.width < 500 ? 0 : 175), 460), t = `Take ${b.take}`; c.font = `22px ${FACE.typewriter}`; const w = Math.min(most, Math.max(230, c.measureText(code).width + 22)), h = code ? 78 : 50, at = p.width < 500 ? s.d.g.ui.room(w, h, 'tl') : null, x = at?.x ?? p.left, y = at?.y ?? p.top - off * off * (p.top + h); if (at) c.globalAlpha = 1 - off;
   c.fillStyle = '#14161ae0'; c.fillRect(x, y, w, h); for (let i = 0; i < 9; i += 2) { c.fillStyle = '#e9e6dc'; c.beginPath(); const u = w / 9, v = x + i * u; c.moveTo(v, y); c.lineTo(v + u, y); c.lineTo(v + u - 7, y + 10); c.lineTo(Math.max(x, v - 7), y + 10); c.fill(); }
   const chalk = (t: string, u: number, v: number, font: string, color: string, wide: number, right = false): void => { c.font = font; c.fillStyle = color; c.textAlign = right ? 'right' : 'left'; c.fillText(t, u, v, wide); }; // by hand on a board: it is part of the picture, like every sign here
-  chalk(b.title, x + 10, y + 36, `24px ${FACE.hand}`, '#f3f0e6', w - 96); chalk(t, x + w - 10, y + 36, `22px ${FACE.hand}`, '#f3f0e6', 80, true); if (code) chalk(code, x + 10, y + 65, `22px ${FACE.typewriter}`, '#e8c55a', w - 20); c.textAlign = 'left';
+  chalk(b.title, x + 10, y + 36, `24px ${FACE.hand}`, '#f3f0e6', w - 96); chalk(t, x + w - 10, y + 36, `22px ${FACE.hand}`, '#f3f0e6', 80, true); if (code) chalk(code, x + 10, y + 65, `22px ${FACE.typewriter}`, '#e8c55a', w - 20); c.textAlign = 'left'; c.globalAlpha = 1;
 }
 
 /** Another mood for those who play before him, and which. */

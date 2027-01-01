@@ -7,6 +7,8 @@ import { actionsOf, game } from '../engine/src/core/game.ts';
 import { actionGlyphs, createInput, FakePad, glyph, inputSettings, presets, promptHTML, say, wayOf } from '../engine/src/input/index.ts';
 import { actionsFor, actionsIn, bothSets, FEET, fittings, type Genre, MODE, SEATS, setIn, setsOf } from '../engine/src/input/sets.ts';
 import { checkActions, spoken } from '../engine/src/ui/hud.ts';
+import { deafInput } from '../engine/src/input/deaf.ts';
+import { Presses } from '../engine/src/input/presses.ts';
 import { styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
 import { AIRFRAMES, ROTORCRAFT } from '../engine/src/vehicles/flight-types.ts';
@@ -24,6 +26,11 @@ const hands = (controls: Genre | [Genre, Genre], own: any = {}, storage = new Ma
 const spec = (controls: unknown, more = {}) => ({ title: 'T', controls, build: () => ({}), autopilot() {}, ...more }) as any;
 
 describe('two sets of controls', () => {
+  test('what somebody far away does with a name that is a button in one set and a lever in the other arrives as what it is there', () => {
+    const [his, here] = [0, 1].map(() => deafInput({ controls: ['fly', 'walk'] })) as [any, any], a = new Presses(his), b = new Presses(here), step = (): [number, boolean] => { his.update(1 / 60); const count = a.count(), held = a.held(), sticks = a.sticks(); assert.equal(sticks.length, b.wide); b.learn(count, held); b.lean(sticks); b.goes(); here.update(1 / 60); return [here.value('zoom'), here.mode === 'plane' && here.held('zoom')]; }, both = (mode: string): void => { his.setMode(mode); here.setMode(mode); };
+    step(); his.bot.set('zoom', 1); step(); assert.deepEqual(step(), [1, true], 'the button of the cockpit'); both('foot'); his.bot.set('zoom', 0); step(); his.bot.set('zoom', 0.5); for (let i = 0; i < 9; i++) step(); assert.deepEqual(step(), [0.5, false], 'on foot it is the rocker of the camera'); his.bot.set('zoom', -1); step(); assert.equal(step()[0], -1);
+    both('plane'); his.bot.set('zoom', 0); step(); assert.deepEqual(step(), [0, false], 'nothing of it stays in the cockpit'); his.bot.set('zoom', 1); step(); assert.deepEqual(step(), [1, true]); assert.ok(a.names.includes('fire') && a.names.filter((n) => n === 'zoom').length === 1);
+  });
   test('one set is what it always was', () => { for (const g of [...FEET, ...SEATS]) { assert.deepEqual(actionsOf(spec(g)), presets[g]()); assert.deepEqual(actionsOf(spec([g])), presets[g]()); } assert.deepEqual(Object.keys(hands('walk').input.askedIn('foot')), []); assert.equal(hands('walk').input.mode, null, 'no mode where there was none'); });
   test('every pair has every button of both, none twice in one mode, and begins with its first', () => {
     for (const pair of PAIRS) {
@@ -94,6 +101,9 @@ describe('one way of a stick or a lever in a text', () => {
   test('on the glass it is where the thumb goes, or an end of the rocker', () => {
     const glass = (genre: Genre) => Object.assign(Object.create(hands(genre).input), {}) as any, on = (genre: Genre, text: string) => { const i = glass(genre); Object.defineProperty(i, 'device', { value: 'touch' }); return seen(i, text, spoken).filter((n) => !/^(Throttle|Accelerate|Zoom|Pitch and roll|Steer)$/.test(n)); };
     assert.deepEqual(on('fly', '{throttle+} {throttle-} {stick.back} {stick.left}'), ['rocker up', 'rocker down', 'swipe up', 'swipe left']); assert.deepEqual(on('drive', '{steer-}'), ['swipe left']); assert.deepEqual(on('drive', '{throttle+}'), [], 'the pedal goes one way: its own picture'); assert.deepEqual(on('walk', '{zoom+}'), ['rocker up']);
+  });
+  test('a text that was told on foot still stands when he has got in, also where the lever it names is a button there', () => {
+    for (const device of ['pad', 'kbm', 'touch']) { const { input } = hands(['walk', 'fly']); input.signal(device, 1, true); const says = (): string => { checkActions(input, 'Closer: {zoom+}', 'ui.goal'); return spoken(input, 'Closer: {zoom+}'); }, was = says(); input.setMode('plane'); assert.equal(says(), was, device); assert.notEqual(spoken(input, '{zoom}'), was); assert.throws(() => spoken(input, '{fire+}'), /names one way of "fire", and that is a button/); }
   });
   test('mistakes are explained before anybody sees them', () => {
     const fly = hands('fly').input, car = hands('drive').input, check = (i: any, t: string) => () => checkActions(i, t, 'ui.tell');

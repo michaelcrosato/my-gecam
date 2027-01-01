@@ -14,6 +14,7 @@ export interface Reach {
   /** Help for thumbs that means something in this game. */ assists: readonly Assist[];
   /** He flies an aircraft, and it helps him now. */ flying?: boolean;
   /** What he does for a while in this game, and may hold or press: crouching, aiming, running. */ holds: readonly string[];
+  /** Two share the keyboard, a side for each. */ halves?: boolean;
   /** Another list, with every button. */ changeButtons(): void;
   /** Full screen, or back out of it. */ fullscreen(on: boolean): void;
   /** Something changed by itself: draw the page again, or, with `anew`, make it again. */ repaint(anew?: boolean): void;
@@ -47,7 +48,7 @@ export function pagesOf(r: Reach): Page[] {
 
   // Where nobody plays, the hands have nothing to set but whether they feel it, and what the buttons of the menus look like.
   const plays = input.actionNames().some((n) => n !== 'pause'), controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying, holds: touch ? r.holds.filter((n) => input.touch.steady !== n) : r.holds }).filter((i) => plays || i.id === 'rumble' || i.id === 'glyphs');
-  if (!touch && plays) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
+  if (!touch && plays) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons, ...(r.halves && input.device === 'kbm' ? { locked: 'Two share this keyboard. Each side has its own keys.' } : {}) });
   // The extras of a DualSense where one is in hand; or where the page itself would open it, for which it needs a click.
   const ds = input.dualsense, extras: MenuItem[] = !touch && (ds.asks || ds.on || (input.device === 'pad' && input.pad?.brand === 'playstation')) ? dualSenseSettings(input, { triggers: [...(s.assets.source.made?.extras ?? []), ...input.extras, ...(s.run?.input?.extras ?? [])].includes('adaptive triggers') }) : []; // as the test run has found it, and as it has shown since
   ds.onChange = () => r.repaint(true);

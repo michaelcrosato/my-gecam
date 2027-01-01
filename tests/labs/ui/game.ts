@@ -1,5 +1,5 @@
 import { game, THREE, write } from 'gecam';
-import type { Game } from 'gecam';
+import type { Game, GameSpec } from 'gecam';
 import type { Board, Ui } from 'gecam/ui/index.ts';
 import { plate } from 'gecam/ui/keys.ts';
 
@@ -25,6 +25,7 @@ const spec = game({
   ...(query('buttons') ? { actions: Object.fromEntries(BUTTONS.map(([pad, keys]) => [`b${pad[0].toUpperCase()}${pad.slice(1)}`, { type: 'button' as const, pad: /^(touchpad|mic|fn|paddle)/.test(pad) ? [pad as 'mic', 'create'] as const : pad as 'cross', keys, shared: true, label: pad }])) } : {}),
   ...(query('gone') ? { actions: Object.fromEntries(query('gone').split(',').map((n: string) => [n, { type: 'button' as const, pad: null, keys: null, label: `No ${n}` }])) } : {}), // ?gone=jump,nightShot: this game has no such thing
   ...(query('own') ? { actions: { shout: { type: 'button' as const, pad: 'down' as const, keys: 'H', label: 'Shout' }, map: { type: 'button' as const, pad: ['touchpad', 'create'] as const, keys: ['Tab', 'M'] as const, label: 'What is left' } } } : {}), // ?own=yes: two buttons no other game has, the second in the place of one that others have
+  ...(query('levers') ? { actions: { turn: { type: 'axis' as const, pad: 'leftStick.x' as const, keys: { minus: 'A', plus: 'D' } as const, label: 'Turn' }, winch: { type: 'axis' as const, pad: { minus: 'L2', plus: 'R2' } as const, keys: { minus: 'S', plus: 'W' } as const, label: 'Winch' } } } : {}), // ?controls=none&levers=yes: a crane with two of them
   help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.', ...(query('words') ? ['Not everybody in there wants to be found. Whoever is startled runs, and whoever runs is gone for the night.', 'Two falls and you are done. Twelve batteries, no more, and what you have not found yet is on the back of your map.'] : [])], // ?words=many: so many that the keys would lie below the foot of the page
   credits: ['Written and built for the test bench'],
   ...(query('about') ? { about: {
@@ -33,6 +34,20 @@ const spec = game({
     feedback: { testing: ['The first shot was black until the lamp beside the door had more light.', 'A run of ten seeds found two places where the autopilot could not get out of the cellar again.'], engine: ['Rooms with a seed of their own made building the house a matter of minutes.', 'I missed a way to ask which lamp somebody stands under.'], prompt: ['The size of the game was not said: I took twenty minutes of play.'] },
   } } : {}),
   ...(query('choices') ? { choices: { wood: ['What is out there', { calm: 'Keeps away', real: 'As it comes', hard: 'Knows you are here' }, 'real'], map: ['The way is marked', { off: 'Off', on: 'On' }, 'off', { live: true, hint: 'Rags in the trees, for whoever loses his way in the dark.' }] } as const } : {}),
+  // ?dev=own: a place, a switch and a challenge of its own for whoever tries it out.
+  ...(query('dev') ? { dev: { places: { 'Behind the car': { car: 1 } }, toggles: { paths: 'Paths they walk' } }, challenges: { box: { kind: 'moment' as const, seconds: 12, verb: 'reach', goal: 'Reach the box', label: 'metres', target: 3, watch: () => ({ score: 0 }) } } } : {}),
+  // ?pages=own: a title and results that it draws itself, and rows of its own in the menus. What the painters were given lies in __page; with __drop one of them makes a mistake.
+  ...(query('pages') ? { screens: {
+    behind: { args: { shot: 'poster' } },
+    title(c, p, g) { const b = globalThis as any; if (b.__drop) throw new Error('the painter has dropped his brush'); b.__page = { ...p, args: g.args }; c.fillStyle = '#7a1f1a'; c.fillRect(p.left, p.top, p.width / 4, p.height / 5); write(c, 'OWN TITLE', p.left, p.top + 40, { size: 40 }); return p.time < 0.5; },
+    pause(c, p) { (globalThis as any).__page = p; c.fillStyle = '#2a5a3a'; c.fillRect(p.free.left, p.free.top, p.width / 4, p.height / 5); },
+    results(c, p) { (globalThis as any).__page = p; c.fillStyle = '#1f3a7a'; c.fillRect(p.left, p.top, p.width / 4, p.height / 5); write(c, p.end!.title, p.left, p.top + 40, { size: 40 }); },
+    rows: {
+      title: { nights: { label: (g) => (g.saved.get('nights', 0) ? 'Nights so far' : null), read: (g) => [`${g.saved.get('nights', 0)} nights`, 'Hold {crouch} in the dark'] } },
+      pause: { map: { label: 'The map', draw(c, p) { (globalThis as any).__page = p; c.fillStyle = '#c8b98a'; c.fillRect(0, 0, p.width, p.height); } }, early: { label: 'Give it up', sure: true, go: (g) => { g.log('given up'); } }, again: { label: 'This room again', go: () => ({ from: { room: 3 } }) } },
+      results: { tapes: { label: 'All that is on these tapes', read: ['One', 'Two'] } },
+    },
+  } as GameSpec<any>['screens'] } : {}),
   tune: { patience: [0.7, 0, 1, 'Its patience'], drain: [0.01, 0, 0.1, 'Battery used in a second', 0.005], far: [3.4, 1, 9, 'Metres to the box', 0.2] },
   build(g) {
     const ui = g.ui as Ui, std = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -43,6 +58,7 @@ const spec = game({
     box(-4.2, -5, 0.9, 2.3, 0.9, std(0x9a2a22, 0.4)); const crate = box(-1.6, -g.tune.far, 0.7, 0.6, 0.6, std(0x7a6a4a));
     for (const x of [-7, 1.2, 9]) { box(x, -8.6, 0.12, 5, 0.12, std(0x30343a, 0.5, 0.6)); g.light.lamp({ kind: 'bulb', lm: 5200, kelvin: 2100, radius: 0.12, at: [x, 5.1, -8.4] }); }
     if (query('note')) paper(g, ui, crate);
+    else if (query('levers')) g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); // nobody walks about there
     else if (g.auto && query('reel', 'yes') !== 'no') { g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); g.run(() => reel(g, ui)); }
     else play(g, ui, crate);
     return { crate };

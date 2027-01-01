@@ -46,7 +46,7 @@ export interface SensorSpec {
 }
 
 export interface ElectronicsSpec {
-  /** Exposure loop: target level, seconds to settle, how much it cares about bright spots. */
+  /** Exposure loop: target level, seconds to settle (0: at once), how much it cares about bright spots. */
   aeTarget: number;
   aeSeconds: number;
   aePeak: number;

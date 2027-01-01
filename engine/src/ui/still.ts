@@ -46,9 +46,11 @@ export class Still {
     this.u = e.gpu.uniforms('still', { frame: 0, k: 0, bar: 0, high: 30, hop: 0, pad: 0 });
     this.pass = e.gpu.pass('still', STILL(this.u.wgsl('StillU')));
   }
+  /** How far down the bar of noise comes to rest, of the height of the picture. */
+  private foot = 0.86;
   /** Keeps the picture on the screen as it is now. */
-  start(): void {
-    const { e, frozen } = this, views = e.panes.map((p) => p.view); for (const [v, f] of frozen) if (!views.includes(v)) { f.anew(() => undefined); frozen.delete(v); }
+  start(foot = 0.86): void {
+    this.foot = foot; const { e, frozen } = this, views = e.panes.map((p) => p.view); for (const [v, f] of frozen) if (!views.includes(v)) { f.anew(() => undefined); frozen.delete(v); }
     for (const v of views) {
       const p = v.recorder.picture, enc = e.device.createCommandEncoder(); let f = frozen.get(v); if (!f) frozen.set(v, (f = { texture: null as unknown as GPUTexture, anew: e.gpu.renewable() }));
       if (f.texture?.width !== p.width || f.texture.height !== p.height) f.anew(() => { f.texture = e.gpu.texture('frozen', p.width, p.height, 'rgba16float'); });
@@ -65,7 +67,7 @@ export class Still {
     this.n = (this.n + 1) % 4096; const in_ = Math.min(1, this.t / 0.25), settle = 1 - Math.exp(-this.t * 1.6);
     for (const { view } of e.panes) {
       const p = view.recorder.picture, enc = e.device.createCommandEncoder({ label: 'still' });
-      this.u.set({ frame: this.n, k: 0.55 + 0.45 * in_, bar: -20 + settle * (p.height * 0.86) + 5 * Math.sin(this.t * 0.9), high: 13 + 22 * Math.exp(-this.t * 1.4), hop: this.n & 1 }).upload();
+      this.u.set({ frame: this.n, k: 0.55 + 0.45 * in_, bar: -20 + settle * (p.height * this.foot) + 5 * Math.sin(this.t * 0.9), high: 13 + 22 * Math.exp(-this.t * 1.4), hop: this.n & 1 }).upload();
       this.pass.run(enc, { U: this.u.buffer, frozen: this.frozen.get(view)!.texture, dst: p }, [p.width, p.height]);
       e.device.queue.submit([enc.finish()]);
     }

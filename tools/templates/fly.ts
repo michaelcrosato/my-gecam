@@ -7,7 +7,7 @@ export default game({
   camera: 'film16color', date: '1988-10-14 17:20', where: [61, -153], weather: 'broken', controls: 'fly',
   help: ['The orange needle leads to the next strip: turn until it stands straight up.', 'Full {throttle+}, then pull {stick.back}. In line with the strip hold {throttle-} and let it sink.', 'Land, let the mail be unloaded, take off again.'],
   hub: { about: 'Mail for three mountain strips, and less weather at every one of them.' },
-  words: {                             // for whoever translates it one day; the game itself stays in English
+  words: {                             // for whoever translates it; the game itself is written in English
     brief: 'A quiet documentary film of 1988 about a mail pilot in the mountains of Alaska. Nobody speaks; the messages are what an experienced pilot beside the player would say, short and calm. A strip is a landing strip, a bar is a bank of gravel in a river.',
     names: ['Alaska'],                 // the names of the strips come along by themselves
   },
@@ -30,8 +30,9 @@ export default game({
     if (word !== s.said) { s.said = word; if (word && !g.auto) g.ui.tell(CALLS[word], { seconds: 4 }); }
     if (p.wrecked) return g.end({ won: false, title: 'THEY FOUND THE CAMERA', lines: [p.cause!, `${s.next} of ${s.stops.length} delivered`] });
     if (p.fuel <= 0 && p.onGround && p.speed < 1) return g.end({ won: false, title: 'OUT OF FUEL' });
-    s.wait = p.onGround && p.speed < 1 && p.position.distanceTo(stop.position) < stop.length ? s.wait + dt : 0;
-    if (s.wait > 3) { s.wait = 0; s.next++; g.log('delivered', s.next); if (s.next === s.stops.length) return g.end({ won: true, title: 'ALL THE MAIL' }); g.checkpoint(stop.name, { next: s.next }); p.homing = s.stops[s.next]; g.cam.cut(() => p.lineUp()); g.ui.goal(`${s.stops[s.next].name}, ${s.stops[s.next].hint}`); }
+    const off = p.position.distanceTo(stop.route.at(stop.route.nearest(p.position).distance).point); // metres to the strip: who has never flown rolls out far beyond its end, and has landed all the same
+    s.wait = p.onGround && p.speed < 1 && off < 250 ? s.wait + dt : 0;
+    if (s.wait > 3) { s.wait = 0; s.next++; g.log('delivered', s.next); if (s.next === s.stops.length) return g.end({ won: true, title: 'ALL THE MAIL' }); g.checkpoint(stop.name, { next: s.next }); p.homing = s.stops[s.next]; g.cam.cut(() => p.lineUp(stop)); g.ui.goal(`${s.stops[s.next].name}, ${s.stops[s.next].hint}`); }
   },
 
   // `--set stranger=1`: somebody who has never flown, to see whether he can play it.

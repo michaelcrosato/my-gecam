@@ -17,11 +17,12 @@ import { STANDING } from './standing.ts';
 import { TALKING } from './talking.ts';
 import { TOGETHER } from './together.ts';
 import { TRAFFIC } from './traffic.ts';
+import { WATER } from './water.ts';
 import { WILD } from './wild.ts';
 import { WORK } from './work.ts';
 
 /** Everything our people can do, by name. */
-export const MOVES: Moves = { ...GOING, ...CYCLING, ...STANDING, ...TALKING, ...DOORS, ...HOUSE, ...KITCHEN, ...WORK, ...CARS, ...TRAFFIC, ...TOGETHER, ...DANCE, ...SPORT, ...FEAR, ...FIGHT, ...POLICE, ...WILD, ...CROWD, ...MUSIC, ...DRAMA };
+export const MOVES: Moves = { ...GOING, ...CYCLING, ...STANDING, ...TALKING, ...DOORS, ...HOUSE, ...KITCHEN, ...WORK, ...CARS, ...TRAFFIC, ...TOGETHER, ...DANCE, ...SPORT, ...FEAR, ...FIGHT, ...POLICE, ...WILD, ...CROWD, ...MUSIC, ...DRAMA, ...WATER };
 /** Those that are one movement of the body, for `person.act(name)`. The others are ways to walk (GAITS) or have a call of their own (`order`). */
 export const ACTS: Record<string, Act> = Object.fromEntries(Object.entries(MOVES).filter(([, m]) => !m.gait && !m.order));
 /** Walks with a character, for `person.gait(name)` and moods. */

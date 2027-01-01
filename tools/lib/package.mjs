@@ -1,7 +1,7 @@
 // ./gecam package <game>: the finished game the way 52in1's catalogue wants it handed in (https://52in1.com/lib/hub/catalogue.md, "The package"): one page and three pictures, and
 // nothing else beside them. Then 52in1's own checker reads it.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { author, buildGame, kb } from './more.mjs'; import { ROOT } from './library.mjs';
+import { asks, author, buildGame, kb } from './more.mjs'; import { ROOT } from './library.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Letters that are Latin and do not come apart into one and its accent. */
@@ -61,8 +61,9 @@ export async function takeCovers(browser, file, { covers = [], seconds = null, c
 
 /** The command. */
 export async function pack(c) {
+  const newer = c.flags.checker === undefined ? null : path.resolve(String(c.flags.checker)); if (newer && !fs.statSync(newer, { throwIfNoEntry: false })?.isFile()) c.oops(`--checker is "${c.flags.checker}", and there is no such file`, 'the way to a newer catalogue-check.mjs of 52in1, with the files it reads beside it: --checker ../hub/catalogue-check.mjs');
   const dir = c.gameDir(), who = author(c), was = path.join(dir, 'PACKAGE/games'), old = [path.join(dir, 'game.html'), ...(fs.existsSync(was) ? fs.readdirSync(was).filter((f) => /\.html$/.test(f)).map((f) => path.join(was, f)).sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs) : [])]; // translations are put into the page that is handed in, too, and there they count
-  const { html, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, old, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); }, who }), name = fileNameOf(offer.name, path.basename(dir)), out = path.join(dir, 'PACKAGE'), { slugOf } = await import('../hub/catalogue-check.mjs'), { slug } = slugOf(name);
+  const { html, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, key: asks(c), seconds: c.flags.seconds === undefined ? 900 : c.num('seconds'), old, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); }, who }), name = fileNameOf(offer.name, path.basename(dir)), out = path.join(dir, 'PACKAGE'), { slugOf } = await import('../hub/catalogue-check.mjs'), { slug } = slugOf(name);
   if (!name) c.oops(`"${offer.name}" and the folder "${path.basename(dir)}" have no letter that an address can hold`, 'give the folder a name in small letters and digits: games/night-shift. The page on 52in1 is called after it, whatever the title is written in.');
   if (!fileNameOf(offer.name, '')) console.log(`"${offer.name}" has hardly a letter that an address can hold: the file, and with it the page on 52in1, is called after the game's folder, ${name}. No two games there have the same.`);
   for (const n of offer.notes) console.log(`For 52in1: ${n}`); for (const n of notes) console.log(`${n.what}\n  Fix: ${n.fix}`);
@@ -78,6 +79,6 @@ export async function pack(c) {
   const file = path.join(out, 'games', `${name}.html`), covers = path.join(out, 'covers', slug); for (const d of [path.dirname(file), covers]) fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(file, html); [title, ...play.map((p) => p.jpeg)].forEach((b, i) => fs.writeFileSync(path.join(covers, `${i}.jpg`), b));
   console.log(`${c.rel(file)}   ${kb(html.length)}\n${c.rel(covers)}/0.jpg 1.jpg 2.jpg   (${chosen ? 'the three hub.covers names, in their order' : `the title, ${play.map((p) => (p.clip ? `"${p.clip}"` : `${p.at.toFixed(0)} s into the run`)).join(', ')}`}; others: hub: { covers: [12, 'the name of a clip'] })`);
   // Its own checker has the last word. It also compares with the games that are there already: a plain download, and nothing of this game leaves this machine.
-  const code = await new Promise((r) => { const p = spawn(process.execPath, [path.join(ROOT, 'tools/hub/catalogue-check.mjs'), out, ...(c.flags.offline ? ['--offline'] : [])], { stdio: 'inherit' }); p.once('exit', (n) => r(n ?? 1)); }); if (code) process.exitCode = code;
+  const code = await new Promise((r) => { const p = spawn(process.execPath, [newer ?? path.join(ROOT, 'tools/hub/catalogue-check.mjs'), out, ...(c.flags.offline ? ['--offline'] : [])], { stdio: 'inherit' }); p.once('exit', (n) => r(n ?? 1)); }); if (code) process.exitCode = code;
   else console.log(`Next: ./gecam hub ${c.rel(dir)}   (every round 52in1 tries before friends may play it together)`);
 }

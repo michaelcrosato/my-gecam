@@ -63,7 +63,8 @@ People and motion: sources and licences
       talking_search_for_words, talking_shake_head_f, talking_shake_head_m2, talking_show_board_f, talking_show_board_f2, talking_show_board_m2, talking_show_side_f, talking_show_side_m,
       talking_shrug_big_f, talking_shrug_big_m, talking_so_high, talking_stressed, talking_sure_f, talking_sure_f2, talking_sure_m, talking_think_f, talking_think_m, talking_throw_up_hands_f,
       talking_throw_up_hands_m, talking_up_to_here_f, talking_up_to_here_m, talking_wave_help_f, talking_wave_off_f, talking_wave_off_m, talking_weigh, talking_welcome, talking_what_f, talking_what_m,
-      talking_whistle, talking_who_me_f, talking_who_me_m, wild_take_picture_f, work_fuel_car, work_open_box, work_pretend, work_type_two_fingers
+      talking_whistle, talking_who_me_f, talking_who_me_m, water_dead, water_drown, water_help, water_rest, water_tread, wild_take_picture_f, work_fuel_car, work_open_box, work_pretend,
+      work_type_two_fingers
 
 2. 100STYLE dataset, Ian Mason, Sebastian Starke, Taku Komura, https://zenodo.org/records/8127870, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut, looped, retargeted.
    Clips: idle_swat, walk_swat, idle_in_the_dark, walk_followed, walk_in_the_dark, walk_zombie, walk_limp, idle_hands_in_pockets, idle_old, jog_relaxed, walk_crouched, march_loop, walk_backwards, walk_depressed, walk_hands_in_pockets, walk_heavy, walk_old, walk_phone, walk_proud, walk_relaxed, walk_rushed
@@ -112,10 +113,11 @@ People and motion: sources and licences
       together_low_five_b, together_pass_bottle_a, together_pass_bottle_b, together_pull_a, together_pull_b, together_quarrel_a, together_quarrel_b, together_rub_a, together_rub_b,
       together_shake_hands_a, together_shake_hands_b, together_shake_hands_part_a, together_shake_hands_part_b, together_shield_a, together_shield_b, together_shield_low_a, together_shield_low_b,
       together_shoulder_a, together_shoulder_b, together_shoulders_a, together_shoulders_b, together_stare_a, together_stare_b, together_talk_a, together_talk_b, together_thump_a, together_thump_b,
-      together_up_seat_a, together_up_seat_b, together_wrestle_a, together_wrestle_b, wild_aeroplane, wild_alien, wild_ape_play, wild_ape_scratch, wild_ape_stand, wild_bear, wild_chicken, wild_creep,
-      wild_dead, wild_dragon, wild_ghost, wild_golem, wild_gorilla, wild_loom, wild_monkey, wild_monster, wild_mummy, wild_penguin, wild_rage, wild_sit_down, wild_sit_ground, wild_sit_up, wild_spell,
-      work_box_fetch, work_box_heavy, work_box_lift, work_box_put, work_box_turn, work_chop, work_coil_rope, work_dig, work_drag, work_fish, work_hammer, work_hit_thumb, work_ladder, work_paint_wall,
-      work_plant, work_push_car, work_push_crate, work_push_wall, work_rake, work_sand, work_saw, work_screw, work_toolbox, work_under_bonnet, work_wipe_hands_rag, work_wrench
+      together_up_seat_a, together_up_seat_b, together_wrestle_a, together_wrestle_b, water_back, water_breast, water_crawl, water_dive, water_jump, wild_aeroplane, wild_alien, wild_ape_play,
+      wild_ape_scratch, wild_ape_stand, wild_bear, wild_chicken, wild_creep, wild_dead, wild_dragon, wild_ghost, wild_golem, wild_gorilla, wild_loom, wild_monkey, wild_monster, wild_mummy,
+      wild_penguin, wild_rage, wild_sit_down, wild_sit_ground, wild_sit_up, wild_spell, work_box_fetch, work_box_heavy, work_box_lift, work_box_put, work_box_turn, work_chop, work_coil_rope, work_dig,
+      work_drag, work_fish, work_hammer, work_hit_thumb, work_ladder, work_paint_wall, work_plant, work_push_car, work_push_crate, work_push_wall, work_rake, work_sand, work_saw, work_screw,
+      work_toolbox, work_under_bonnet, work_wipe_hands_rag, work_wrench
 
 4. Universal Animation Library 1 and 2, Quaternius, https://quaternius.com, CC0 1.0
    Clips: pistol_aim, pistol_aim_down, pistol_aim_up, pistol_fire, pistol_idle, pistol_reload, throw_overhand, death_back, punch_cross, punch_jab, zombie_scratch, hit_chest, hit_head, hit_knockback, idle_arms_folded, idle_rail, climb_1m, drive_loop, crouch_walk_loop, torch_idle, idle_phone, kneel_fix, pickup_table, push_loop, use_object, walk_carry
@@ -199,4 +201,4 @@ People and motion: sources and licences
 
 15. hhtools Parkour Mocap by Yaojie Shen, https://huggingface.co/datasets/YaojieShen/hhtools_parkour_mocap, Apache License 2.0 (its text is LICENSE at the top of this repository). Changed: only the motion, cut, retargeted.
    Clips: fear_crawl_belly, going_climb_over, going_vault_dive, going_vault_leap, going_vault_side, going_vault_speed, going_vault_step, sport_back_flip, sport_front_flip, sport_roundoff_flip,
-      sport_side_flip, sport_wall_flip, work_climb_fence
+      sport_side_flip, sport_wall_flip, water_aboard, water_out, work_climb_fence

@@ -4,6 +4,9 @@ import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
 import type { Group } from './group.ts';
 import { BodyMotion, type Carrier, HOLDS, type HoldId, MountMotion, type Shake, Spring } from './motion.ts';
+import type { Pool } from '../action/player.ts';
+import { Moved, turnOf } from '../world/carry.ts';
+import type { World } from '../world/index.ts';
 
 /** How much the ground shakes whoever walks on it. */
 const ROUGH: Record<string, number> = { carpet: 0.05, tile: 0.1, wood: 0.15, metal: 0.2, concrete: 0.2, asphalt: 0.25, ice: 0.5, grass: 0.6, dirt: 0.7, sand: 0.8, snow: 0.85, gravel: 0.85, mud: 0.95, leaves: 1, water: 1 };
@@ -180,6 +183,14 @@ export class Mounted implements Holder {
 const AIR = 0.09;
 /** The body of whoever is filmed, if it is somebody. */
 const bodyOf = (t: Target): Person | null => { const p = t as unknown as { joint?: unknown; person?: { joint?: unknown } | null }; return typeof p.joint === 'function' ? (t as Person) : typeof p.person?.joint === 'function' ? (p.person as unknown as Person) : null; };
+/** How far a camera has been turned away from where it looks by itself: degrees to the right and up. A game may read it and set it. */
+export interface Turned { right: number; up: number }
+/** What is said of one that a player turns to the copy with the rules: which of his it is, and how far to the right and up. */
+export type Eyes = readonly [n: number, right: number, up: number];
+/** It can be turned away from there, by the player (`his`) or by the game: which of all it is, what his device says, in radians to the left and up, how far it goes to each side and up and down, and where it has been left. */
+export interface Steered { his: boolean; n: number; look: () => { yaw: number; pitch: number }; pan: number; tilt: number; left: Turned }
+/** Degrees a second that the motor under a security camera makes. */
+const MOTOR = 80;
 /** On a stand, in a corner, or anywhere fixed; follows with a heavy fluid head. */
 export class Stand implements Holder {
   readonly motion: BodyMotion;
@@ -195,28 +206,43 @@ export class Stand implements Holder {
   private was: [number, number] | null = null;
   /** Half of what the lens takes in from top to bottom, one metre away: for whoever frames people by it. */
   private readonly sees: (() => number) | null;
-  constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number; aim?: [number, number]; sees?: () => number }, seed: number) {
-    this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD; this.sees = o.sees ?? null;
-    this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? (o.aim ? { aim: o.aim } : {}) : { aim: [2.4, 1] as [number, number], reframe: [0, 9] as [number, number], still: QUIET, walking: QUIET }) }, seed);
+  private readonly hand: Steered | null; private to: Turned = { right: 0, up: 0 }; private put: Turned = { right: 0, up: 0 };
+  /** What it stands on, if that is a thing, and how high over it: a deck, a lift, a cart. It goes along with that, and leans as that does. */
+  private readonly on: { o: Object3D; up: number } | null;
+  constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number; aim?: [number, number]; sees?: () => number; steer?: Steered; on?: { o: Object3D; up: number } | null }, seed: number) {
+    this.at = at; this.look = look; this.sweep = o.steer?.his ? 0 : (o.sweep ?? 0) * RAD; this.sees = o.sees ?? null; this.on = o.on ?? null; this.hand = o.steer ?? null; if (this.hand) { this.to = { ...this.hand.left }; this.put = { ...this.to }; }
+    this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? (o.aim ? { aim: o.aim } : {}) : { aim: (o.steer?.his ? [11, 1] : [2.4, 1]) as [number, number], reframe: [0, 9] as [number, number], still: QUIET, walking: QUIET }) }, seed);
     this.c = { position: at, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
   }
   get shake() { return this.motion.shake; }
   set shake(x: number) { this.motion.shake = x; }
   get handling() { return this.motion.handling * 0.3; }
   fresh(): void { this.motion.restart(); this.was = null; this.rate = [0, 0]; }
+  /** What it stands on and what it films: neither is in its way. */
+  get films(): readonly unknown[] { return [this.on?.o, this.look, (this.look as { object?: unknown }).object].filter(Boolean); }
   private notice: { what: Target | Vector3; from: number; until: number } | null = null;
   attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.t) { old.until = this.t + o.delay + o.seconds; return; } this.notice = { what, from: this.t + o.delay, until: this.t + o.delay + o.seconds }; }
+  /** How far a player has turned it, for the copy of the run that has the rules; and there it is said. @internal */
+  get steered(): Eyes | null { const h = this.hand; return h?.his ? [h.n, Math.round(h.left.right * 10) / 10, Math.round(h.left.up * 10) / 10] : null; }
+  steers([n, right, up]: Eyes): void { const h = this.hand; if (!h?.his || h.n !== n) return; /* said of the one before, a moment ago */ h.left.right = this.put.right = this.to.right = right; h.left.up = this.put.up = this.to.up = up; }
+  /** Where the player has turned it: his hand is quicker than the motor. */
+  private turns(dt: number): void {
+    const { look, pan, tilt, left } = this.hand!, { to, put } = this, { yaw, pitch } = look(), most = MOTOR * dt, in_ = (x: number, far: number): number => Math.max(-far, Math.min(far, x)); if (left.right !== put.right) to.right = left.right; if (left.up !== put.up) to.up = left.up; // the game has set it
+    to.right = in_(to.right - yaw / RAD, pan); to.up = in_(to.up + pitch / RAD, tilt); left.right = put.right = put.right + in_(to.right - put.right, most); left.up = put.up = put.up + in_(to.up - put.up, most);
+  }
+  /** It leans as what it stands on does: then the horizon is not level. */
+  private leans(eye: Eye): void { const q0 = eye.quaternion, up = v.set(0, 1, 0).transformDirection(this.on!.o.matrixWorld), a = Math.atan2(up.dot(w.set(1, 0, 0).applyQuaternion(q0)), up.dot(w.set(0, 1, 0).applyQuaternion(q0))); if (Math.abs(a) > 1e-5) q0.multiply(q.setFromAxisAngle(w.set(0, 0, 1), -a)); }
   step(dt: number, eye: Eye): void {
-    this.t += dt;
+    this.t += dt; if (this.on) { this.on.o.updateWorldMatrix(true, false); this.at.setFromMatrixPosition(this.on.o.matrixWorld).y += this.on.up; } if (this.hand) this.turns(dt);
     if (this.notice && this.t > this.notice.until) this.notice = null; const look = this.notice && this.t > this.notice.from ? this.notice.what : this.look;
     const man = look instanceof Vector3 ? null : bodyOf(look), p = look instanceof Vector3 ? v.copy(look) : man && this.sees ? this.framed(man, v) : placeOf(look, v).add(w.set(0, this.middle(look), 0)); (this.subject ??= new Vector3()).copy(p); this.face = man?.joint('head').getWorldPosition(new Vector3()) ?? null;
     const h = headingTo(this.at, p), e = pitchTo(this.at, p), [w0, z0] = this.motion.spec.aim, lag = (2 * z0) / w0, k = 1 - Math.exp(-dt * 10);
     if (this.was) { let d = h - this.was[0]; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const u = d / dt, up = (e - this.was[1]) / dt; if (Math.abs(u) > 7) this.rate = [0, 0]; else { this.rate[0] += (u - this.rate[0]) * k; this.rate[1] += (up - this.rate[1]) * k; } }
     this.was = [h, e];
-    this.c.heading = h + this.rate[0] * lag * 0.96 + (this.sweep ? this.sweep * Math.max(-1, Math.min(1, 1.6 * Math.sin(this.t * 0.35))) : 0);
-    this.c.pitch = e + this.rate[1] * lag * 0.96;
+    this.c.heading = h + this.rate[0] * lag * 0.96 + (this.sweep ? this.sweep * Math.max(-1, Math.min(1, 1.6 * Math.sin(this.t * 0.35))) : 0) + (this.hand ? this.hand.left.right * RAD : 0);
+    this.c.pitch = e + this.rate[1] * lag * 0.96 + (this.hand ? this.hand.left.up * RAD : 0);
     this.motion.step(dt, this.c);
-    eye.position.copy(this.at).add(w.copy(this.motion.position).sub(this.at)); eye.quaternion.copy(this.motion.quaternion);
+    eye.position.copy(this.at).add(w.copy(this.motion.position).sub(this.at)); eye.quaternion.copy(this.motion.quaternion); if (this.on) this.leans(eye);
   }
   hit(s: number): void { this.motion.hit(s * 1.2); }
   /**
@@ -241,28 +267,31 @@ export class Walker implements Holder {
   /** Has arrived. He stands there and goes on filming. */
   done = false;
   subject: Vector3 | null = null;
-  private g: Game; private way: Vector3[]; private at: number[] = [0]; private look: Target | Vector3 | null; private seconds: number; private stress: number; private lower: number; private t = 0; private began = false; private was = new Vector3(); private aim = new Vector3();
+  private g: Game; private way: Vector3[]; private at: number[] = [0]; private look: Target | Vector3 | null; private looks: { way: Vector3[]; at: number[] } | null = null; private seconds: number; private stress: number; private lower: number; private t = 0;
+  /** On a crane or a dolly: the way is that of the lens itself, up and down as well, and no step is to be felt. */
+  private glides: boolean; private began = false; private was = new Vector3(); private aim = new Vector3();
   private c: Carrier = { position: new Vector3(), speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
-  constructor(g: Game, way: Vector3[], look: Target | Vector3 | null, o: { hold: HoldId; seconds?: number; height?: number; stress: number }, seed: number) {
-    this.g = g; this.way = way; this.look = look; this.stress = o.stress; this.motion = new BodyMotion(HOLDS[o.hold], seed); this.lower = (o.height ?? HOLDS[o.hold].height) - HOLDS[o.hold].height;
-    for (let i = 1; i < way.length; i++) this.at.push(this.at[i - 1] + Math.hypot(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z)); this.seconds = o.seconds ?? Math.max(0.5, this.at[this.at.length - 1] / 1.2);
+  constructor(g: Game, way: Vector3[], look: Target | Vector3 | readonly Vector3[] | null, o: { hold: HoldId | 'crane'; seconds?: number; height?: number; stress: number }, seed: number) {
+    const glides = (this.glides = o.hold === 'crane'), hold = glides ? { ...HOLDS.tripod, height: 0, aim: [7, 1] as [number, number] } : HOLDS[o.hold as HoldId], far = (W: readonly Vector3[], flat: boolean): number[] => { const at = [0]; for (let i = 1; i < W.length; i++) at.push(at[i - 1]! + Math.hypot(W[i]!.x - W[i - 1]!.x, W[i]!.z - W[i - 1]!.z, flat ? 0 : W[i]!.y - W[i - 1]!.y)); return at; };
+    this.g = g; this.way = way; this.look = Array.isArray(look) ? null : (look as Target | Vector3 | null); if (Array.isArray(look)) this.looks = { way: [...look], at: far(look, false) }; this.stress = o.stress; this.motion = new BodyMotion(hold, seed); this.lower = glides ? 0 : (o.height ?? hold.height) - hold.height;
+    this.at = far(way, !glides); this.seconds = o.seconds ?? Math.max(0.5, this.at[this.at.length - 1] / 1.2);
   }
   get shake() { return this.motion.shake; }
   set shake(x: number) { this.motion.shake = x; }
   get handling() { return this.motion.handling; }
   get body() { return { position: this.c.position, speed: this.c.speed, stepped: this.motion.stepped }; }
   fresh(): void { this.motion.restart(); }
-  /** So many metres on, round the corners and not across them. */
-  private spot(d: number, out: Vector3): Vector3 {
-    const W = this.way, A = this.at; let i = 1; while (i < A.length - 1 && A[i] < d) i++; if (W.length < 2) return out.copy(W[0]);
-    const k = Math.min(1, Math.max(0, (d - A[i - 1]) / (A[i] - A[i - 1] || 1))), a = W[Math.max(0, i - 2)], b = W[i - 1], c = W[i], e = W[Math.min(W.length - 1, i + 1)], f = (p: number, q: number, r: number, s: number) => 0.5 * (2 * q + (r - p) * k + (2 * p - 5 * q + 4 * r - s) * k * k + (3 * q - p - 3 * r + s) * k * k * k);
+  /** So many metres on, round the corners and not across them. Each point is passed in the direction from the one before it to the one after it, and as fast as the two are apart for the way between them: so a short piece beside a long one is not run backwards first, and does not swing the long one metres aside, or under the floor. */
+  private spot(d: number, out: Vector3, W = this.way, A = this.at): Vector3 {
+    let i = 1; while (i < A.length - 1 && A[i] < d) i++; if (W.length < 2) return out.copy(W[0]); const own = A[i] - A[i - 1] || 1, before = i > 1 ? A[i - 1] - A[i - 2] || own : own, after = i < A.length - 1 ? A[i + 1] - A[i] || own : own;
+    const k = Math.min(1, Math.max(0, (d - A[i - 1]) / own)), a = W[Math.max(0, i - 2)], b = W[i - 1], c = W[i], e = W[Math.min(W.length - 1, i + 1)], x = own / before, y = own / after, f = (p: number, q: number, r: number, s: number) => { const m = ((r - p) * x) / (1 + x), n = ((s - q) * y) / (1 + y); return q + m * k + (3 * (r - q) - 2 * m - n) * k * k + (2 * (q - r) + m + n) * k * k * k; };
     return out.set(f(a.x, b.x, c.x, e.x), f(a.y, b.y, c.y, e.y), f(a.z, b.z, c.z, e.z));
   }
   step(dt: number, eye: Eye): void {
     this.t += dt; const c = this.c, L = this.at[this.at.length - 1], k = Math.min(1, this.t / this.seconds), soft = Math.min(0.2, 0.7 / this.seconds), go = (x: number) => (x < soft ? (x * x) / (2 * soft) : x > 1 - soft ? 1 - soft - ((1 - x) * (1 - x)) / (2 * soft) + soft / 2 - soft / 2 : x - soft / 2) / (1 - soft); // starts and stops as legs do
-    const p = this.spot(L * Math.min(1, Math.max(0, go(k))), v), y = this.g.world.ground(p.x, p.z, p.y + 1).y; p.y = Number.isFinite(y) && Math.abs(y - p.y) < 2.5 ? y : p.y;
-    c.speed = this.began ? Math.min(6, Math.hypot(p.x - this.was.x, p.z - this.was.z) / dt) : 0; this.was.copy(p); c.position.copy(p); c.stress = this.stress; if (k >= 1) this.done = true;
-    const lens = w.set(p.x, p.y + this.motion.spec.height + this.lower, p.z), to = this.aim; if (this.look instanceof Vector3) to.copy(this.look); else if (this.look) { placeOf(this.look, to); const m = this.look as Person; if (typeof m.joint === 'function') m.joint('chest').getWorldPosition(to); else to.y += 0.5; } else { this.spot(Math.min(L, L * k + 2.5), to); to.y = lens.y - 0.15; if (k >= 1 || Math.hypot(to.x - p.x, to.z - p.z) < 0.4) to.set(p.x + Math.sin(c.heading), lens.y - 0.1, p.z - Math.cos(c.heading)); } // without anything to look at he looks where he goes
+    const gone = Math.min(1, Math.max(0, go(k))), p = this.spot(L * gone, v), y = this.glides ? p.y : this.g.world.ground(p.x, p.z, p.y + 1).y; p.y = Number.isFinite(y) && Math.abs(y - p.y) < 2.5 ? y : p.y;
+    c.speed = this.began && !this.glides ? Math.min(6, Math.hypot(p.x - this.was.x, p.z - this.was.z) / dt) : 0; this.was.copy(p); c.position.copy(p); c.stress = this.stress; if (k >= 1) this.done = true;
+    const lens = w.set(p.x, p.y + this.motion.spec.height + this.lower, p.z), to = this.aim; if (this.looks) this.spot(this.looks.at.at(-1)! * gone, to, this.looks.way, this.looks.at); else if (this.look instanceof Vector3) to.copy(this.look); else if (this.look) { placeOf(this.look, to); const m = this.look as Person; if (typeof m.joint === 'function') m.joint('chest').getWorldPosition(to); else to.y += 0.5; } else { this.spot(Math.min(L, L * gone + 2.5) /* from where he is: ahead of where he would be without his soft start and stop a fast one is there first, and looks back */, to); to.y = lens.y - 0.15; if (k >= 1 || Math.hypot(to.x - p.x, to.z - p.z) < 0.4) to.set(p.x + Math.sin(c.heading), lens.y - 0.1, p.z - Math.cos(c.heading)); } // without anything to look at he looks where he goes
     (this.subject ??= new Vector3()).copy(to); c.heading = headingTo(lens, to); c.pitch = pitchTo(lens, to); if (!this.began) { this.began = true; this.motion.restart(); }
     this.motion.step(dt, c); eye.position.copy(this.motion.position); eye.position.y += this.lower; eye.quaternion.copy(this.motion.quaternion);
   }
@@ -328,6 +357,33 @@ export const ROUND = [0, 60, 120, 180, 240, 300].map((a) => [Math.sin(a * RAD), 
 export const TRIES = [0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120, 150, -150, 180].flatMap((a) => [1, 0.75, 1.3, 0.52].map((k) => [a, k] as const)).sort((a, b) => Math.abs(a[0]) / 55 + Math.abs(Math.log(a[1])) * 2 - Math.abs(b[0]) / 55 - Math.abs(Math.log(b[1])) * 2);
 
 /**
+ * What carries somebody with a camera where there is no firm ground. A deck takes him along, as it does everybody who stands on it. Over open water nobody stands: there he films from a boat of the crew's, which nobody sees, half a metre over the surface;
+ * and it stays beside the boat on which those are whom he films, for no legs keep up with that.
+ */
+export class Legs {
+  private readonly g: Game; private readonly at: Vector3; private readonly vel: Vector3; /** How high that boat rides, which takes the waves softly; null while he stands on something. */ private level: number | null = null; private readonly deck = new Moved();
+  constructor(g: Game, at: Vector3, vel: Vector3) { this.g = g; this.at = at; this.vel = vel; }
+  get afloat(): boolean { return this.level !== null; }
+  private get seas(): (Iterable<Pool> & { size?: number }) | undefined { return ((this.g as any).root ?? this.g).seas; }
+  /** How high he is at a place whose ground, at `y`, lies under water. Null on dry ground, on a deck, and where it would reach no higher than to his shins. */
+  water(x: number, y: number, z: number): number | null { let top: number | null = null; for (const s of this.seas ?? []) if (s.covers(x, z) && s.wet(w.set(x, y + 0.35, z))) top = Math.max(top ?? -Infinity, s.height(x, z) + 0.5); return top; }
+  /** He stands somewhere else now. */
+  lands(): void { this.level = null; }
+  /** After his legs have gone a step. */
+  floats(dt: number): void {
+    const p = this.at, floor = this.seas?.size ? this.g.world.ground(p.x, p.z, p.y + 0.5) : null, y = floor && this.water(p.x, floor.y, p.z); if (!floor || (y === null && (this.level === null || floor.none || floor.y > this.level - 0.03))) { this.level = null; return; }
+    const from = this.level ?? p.y; /* up from a beach and down to it again as softly as down from a quay */ this.level = from + ((y ?? floor.y) - from) * (1 - Math.exp(-dt * 1.5)); p.y = Math.max(this.level, y === null ? floor.y : y - 0.9); this.vel.y = 0;
+  }
+  /** What he stands on has gone on, or the boat of those whom he films, of several the first one's: he goes along, with every place he has in mind. Says by how much it has turned, radians clockwise. */
+  along(who: readonly unknown[], places: () => readonly (Vector3 | null | undefined)[], goes: Vector3): number {
+    const W = this.g.world as World, c = W.carry; if (!c) return 0; let on = c.within(W.below(w.copy(this.at).setY(this.at.y + 0.35), 0.7)?.owner ?? null);
+    if (!on && this.afloat) for (const t of who) { const his = c.bears(t); if (!his) { on = null; break; } on ??= his; }
+    const m = this.deck.since(on); if (!m || v.copy(this.at).applyMatrix4(m).distanceToSquared(this.at) > 9 /* it has been put somewhere else */) return 0; const turn = turnOf(m) * RAD;
+    for (const p of [this.at, ...places()]) p?.applyMatrix4(m); for (const u of [this.vel, goes]) u.applyAxisAngle(UP, -turn); return turn;
+  }
+}
+
+/**
  * A person with a camera on somebody. They have legs, eyes and habits: they keep a distance, run to keep up, look where the
  * subject was a moment ago, leave room in front of a moving subject, close in when somebody talks, swing over to whoever else
  * is speaking, zoom when it gets interesting (often late), and search when a wall gets in the way. The player steers the subject; nobody steers the operator.
@@ -345,7 +401,7 @@ export class Operator implements Holder {
   private s: FilmStyle;
   private rng: Random;
   private vel = new Vector3();
-  private feet: any;
+  private feet: any; private readonly legs: Legs; /** The place he has just looked at lies over water. */ private wet = false;
   private c: Carrier;
   private past: { p: Vector3; t: number }[] = [];
   private seen = new Vector3();
@@ -373,7 +429,7 @@ export class Operator implements Holder {
   constructor(g: Game, who: Target, style: FilmStyle, seed: number, rng: Random, onCut: () => void = () => {}) {
     this.g = g; this.who = who; this.s = style; this.rng = rng; this.onCut = onCut;
     this.motion = new BodyMotion(HOLDS[style.hold], seed);
-    this.feet = { position: this.position, velocity: this.vel, radius: 0.28, height: 1.75 };
+    this.feet = { position: this.position, velocity: this.vel, radius: 0.28, height: 1.75 }; this.legs = new Legs(g, this.position, this.vel);
     this.c = { position: this.position, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
   }
   get shake() { return this.motion.shake; }
@@ -436,7 +492,7 @@ export class Operator implements Holder {
     const now = headingTo(of, this.position), sun = this.sunward(now); if (sun === null || Math.abs(sun) < 0.12) return null; const by = Math.max(-0.5, Math.min(0.5, sun)), d = Math.max(this.reach * 0.8, Math.min(this.reach * 1.2, Math.hypot(of.x - this.position.x, of.z - this.position.z))), face = (a: number): number => (typeof (this.who as any).heading === 'number' ? Math.cos(this.front() - a) : 0);
     if (face(now + sun) < Math.min(face(now) - 0.2, -0.1)) return null; const p = new Vector3(), lens = new Vector3(), to = new Vector3();
     const open = (at: Vector3): number => { let n = 0; lens.set(at.x, at.y + 1.55, at.z); for (let i = 0; i < 6; i++) if (inView(this.g, lens, to.set(of.x + Math.sin(i * 1.047) * 3, of.y + 1.2, of.z - Math.cos(i * 1.047) * 3), 0.5, this.who)) n++; return n; }, before = open(this.position);
-    for (const k of [0.5, 1]) { const a = now + by * k; if (!this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of) || !inView(this.g, lens.set(p.x, p.y + 1.55, p.z), to.set(of.x, of.y + 1.45, of.z), 0.5, this.who) || this.crossed(lens, to, 0.14) || (this.notice && !this.shown(lens))) return null; } return open(p) >= before ? p : null;
+    for (const k of [0.5, 1]) { const a = now + by * k; if (!this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of) || (this.wet && !this.legs.afloat) || !inView(this.g, lens.set(p.x, p.y + 1.55, p.z), to.set(of.x, of.y + 1.45, of.z), 0.5, this.who) || this.crossed(lens, to, 0.14) || (this.notice && !this.shown(lens))) return null; } return open(p) >= before ? p : null;
   }
   /** Is somebody else in the way of a look from the lens to a face: a head, a shoulder? `room` widens him, for whoever still has the choice. */
   private crossed(from: Vector3, to: Vector3, room = 0.05, whose: Target = this.who): boolean {
@@ -451,8 +507,8 @@ export class Operator implements Holder {
   /** Room for a person with a camera, on the subject's floor, with a free view of face and hips? Puts `p` on the ground. */
   private good(p: Vector3, of: Vector3): boolean {
     const W = this.g.world, q = W.ground(p.x, p.z, of.y + 1.2), a = new Vector3(), b = new Vector3(), all = this.all, at = all.map((t) => (all.length > 1 ? placeOf(t, new Vector3()) : of));
-    if ((q as any).none || Math.abs(q.y - of.y) > 1.4) return false;
-    p.y = q.y; a.set(p.x, p.y + 1.5, p.z);
+    const sea = this.legs.water(p.x, q.y, p.z), y = sea ?? q.y; this.wet = sea !== null; if (((q as any).none && !this.wet) || Math.abs(y - of.y) > (this.wet ? 2.6 : 1.4)) return false;
+    p.y = y; a.set(p.x, p.y + 1.5, p.z);
     for (const [x, z] of ROUND) if (!W.sees(a, b.set(p.x + x * 0.45, p.y + 1.35, p.z + z * 0.45))) return false;
     if (!all.every((t, i) => { const c = at[i], skip = [(t as any).object ?? t, t, (t as any).riding]; return W.sees(a, b.set(c.x, c.y + 1.5, c.z), skip) && W.sees(a, b.set(c.x, c.y + 0.8, c.z), skip); })) return false;
     return this.asked++ > 12 || all.every((t, i) => inView(this.g, a, b.set(at[i].x, at[i].y + 1.45, at[i].z), 0.5, t)); // nor through branches, as long as there is choice
@@ -461,11 +517,11 @@ export class Operator implements Holder {
   private shows(p: Person): boolean { return Math.abs(wrap(headingTo(p.position, this.position) - p.heading * RAD)) < 1.75; }
   /** The best place to film from: near the wanted angle and distance, with a free view. Null where there is none. */
   private place(of: Vector3): Vector3 | null {
-    const a0 = this.wanted(), p = new Vector3(), lens = new Vector3(), all = this.all, faces = all.map((t) => { const c = all.length > 1 ? placeOf(t, new Vector3()) : of; return new Vector3(c.x, c.y + 1.5, c.z); }); let second: Vector3 | null = null;
+    const a0 = this.wanted(), p = new Vector3(), lens = new Vector3(), all = this.all, faces = all.map((t) => { const c = all.length > 1 ? placeOf(t, new Vector3()) : of; return new Vector3(c.x, c.y + 1.5, c.z); }); let second: Vector3 | null = null, third: Vector3 | null = null; // over water only where nothing dry will do
     // Free of other people as well, if there is such a place: past the shoulder of whoever talks to him, not through her hair.
     // And with a view of what he is asked to look at.
-    for (const [off, k] of TRIES) { if (this.gap && k < 0.9) continue; const a = a0 + off * RAD, d = this.reach * k; if (!this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of)) continue; lens.set(p.x, p.y + 1.55, p.z); if (all.every((t, i) => !this.crossed(lens, faces[i], 0.14, t)) && this.shown(lens)) return p; second ??= p.clone(); }
-    return second;
+    for (const [off, k] of TRIES) { if (this.gap && k < 0.9) continue; const a = a0 + off * RAD, d = this.reach * k; if (!this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of)) continue; if (this.wet) { third ??= p.clone(); continue; } lens.set(p.x, p.y + 1.55, p.z); if (all.every((t, i) => !this.crossed(lens, faces[i], 0.14, t)) && this.shown(lens)) return p; second ??= p.clone(); }
+    return second ?? third;
   }
   /** Is what he has been asked to look at to be seen from there? */
   private shown(lens: Vector3): boolean {
@@ -479,10 +535,11 @@ export class Operator implements Holder {
   private hidden = 0; private look = 0;
 
   step(dt: number, eye: Eye): void {
-    this.time += dt; this.asked = 0;
+    this.time += dt; this.asked = 0; this.facing += this.legs.along(this.all, () => [this.last, this.seen, this.goal, this.stroll, ...this.route, ...this.past.map((q) => q.p)], this.seenV);
     placeOf(this.who, v); if (this.mate) { const p = placeOf(this.mate, w), d = Math.hypot(p.x - v.x, p.z - v.z), both = d < (this.gap ? 7 : 5.5) && Math.abs(p.y - v.y) < 1.2, was = this.gap; this.gap = both ? Math.max(0.3, d) : 0; this.deep = !both && d < 45 && Math.abs(p.y - v.y) < 8 ? d : 0; if (both) v.lerp(p, 0.5); if (!was !== !both) { this.goal = null; this.scout = 0; this.seen.copy(v); this.last.copy(v); this.past = []; } }
     if (!this.started) { this.seen.copy(v); this.last.copy(v); this.angle = 0.35 * (this.rng.chance(0.5) ? 1 : -1); const at = this.place(v), a = this.wanted();
-      if (at) this.position.copy(at); else { this.position.set(v.x + Math.sin(a) * 0.9, v.y, v.z - Math.cos(a) * 0.9); this.position.y = this.g.world.ground(this.position.x, this.position.z, v.y + 1.2).y; } // nowhere to stand: as close as it gets
+      if (at) this.position.copy(at); else { this.position.set(v.x + Math.sin(a) * 0.9, v.y, v.z - Math.cos(a) * 0.9); const p = this.position; p.y = this.g.world.ground(p.x, p.z, v.y + 1.2).y; p.y = this.legs.water(p.x, p.y, p.z) ?? p.y; } // nowhere to stand: as close as it gets
+      this.legs.lands();
       this.vel.setScalar(0); this.goal = at?.clone() ?? null; this.scout = 1; this.lost = 0; this.past = []; this.route = []; this.started = true; }
     const moved = new Vector3().subVectors(v, this.last).divideScalar(dt); // his own: w is written to again before this is read for the last time
     this.last.copy(v);
@@ -525,7 +582,7 @@ export class Operator implements Holder {
     // Legs. Looks round for a better place when the subject moves or something is in the way, and only now and then otherwise.
     if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = this.sent.angle !== null ? 0.2 : speed > 1.2 || !visible || this.veiled > 0.5 || this.hidden > 0.3 ? 0.3 : this.calm < 2 ? 0.4 : 1; const of = this.lost > 0.8 ? v.clone() : this.seen, at = this.place(of); if (at) { if (!this.goal || at.distanceTo(this.goal) > 0.5 || !visible || this.veiled > 0.5 || this.hidden > 0.3) this.goal = at.clone(); } else if (!this.goal) this.goal = this.position.clone();
       this.covered = !!this.g.world.ray(new Vector3(of.x, of.y + 1.9, of.z), UP, 15, { people: false }); this.stroll = this.calm > (this.vel.length() > 0.6 ? 0.1 : 1.5) && visible && !this.veiled && !this.hidden && this.sent.angle === null && !this.gap && !this.deep ? this.round(of) : null; if (this.stroll) this.goal = this.stroll.clone(); }
-    const goal = this.goal!, off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = far < this.reach * 0.55;
+    const goal = this.goal!, off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = (this.legs.afloat ? Math.hypot(this.seen.x - this.position.x, this.seen.z - this.position.z) /* two metres over a swimmer's feet he is never near them */ : far) < this.reach * 0.55;
     const must = !visible || ((this.veiled > 0.5 || this.hidden > 0.3) && off > 0.3) || (this.sent.angle !== null && off > 0.35) || off > this.s.slack + this.reach * 0.35 || near || speed > 1.2;
     let want = 0;
     const dir = new Vector3();
@@ -543,11 +600,11 @@ export class Operator implements Holder {
     } else if (this.stroll && !must && off > 0.15) dir.subVectors(goal, this.position).setY(0).normalize().multiplyScalar(this.calm < 2.5 ? 1.2 : 0.7);
     const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? (this.sent.angle !== null ? 7 : 3.2) : 5));
     this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt;
-    this.g.world.walk(this.feet, dt);
+    this.g.world.walk(this.feet, dt); this.legs.floats(dt);
     if (far > 40 || this.lost > this.s.wait || (this.veiled > this.s.wait + 1 && off < 0.7 && this.place(v)?.distanceTo(this.position)! > 1)) { this.started = false; this.lost = this.veiled = 0; this.onCut(); } // left hopelessly behind, or walled in: the programme cuts to where the crew caught up
 
     // Aim: chest or face, a little ahead of somebody who moves.
-    const person = eyes ? typeof (eyes.what as Person).joint === 'function' : true, tall = person ? ((this.who as any).height ?? 1.75) * (shot === 2 ? 0.87 : shot === 1 ? 0.78 : 0.68) : eyes!.what instanceof Vector3 ? 0 : 0.2, aim = w.set(on.x, on.y + tall, on.z), body = (eyes ? eyes.what : this.other ?? this.who) as Person; this.face = null; if (typeof body.joint === 'function') { this.face = body.joint('head').getWorldPosition(new Vector3()); const h = this.face.y - on.y, c = body.joint('chest').getWorldPosition(new Vector3()); aim.set(on.x + (c.x - body.position.x), on.y + Math.max(0.15, h * (shot === 2 ? 0.96 : shot === 1 ? 0.86 : 0.75)), on.z + (c.z - body.position.z)); } // whoever sits, lies or has been shot is filmed where he is
+    const person = eyes ? typeof (eyes.what as Person).joint === 'function' : true, tall = person ? ((this.who as any).height ?? 1.75) * (shot === 2 ? 0.87 : shot === 1 ? 0.78 : 0.68) : eyes!.what instanceof Vector3 ? 0 : 0.2, aim = w.set(on.x, on.y + tall, on.z), body = (eyes ? eyes.what : this.other ?? this.who) as Person; this.face = null; if (typeof body.joint === 'function') { this.face = body.joint('head').getWorldPosition(new Vector3()); const h = this.face.y - on.y, c = this.legs.afloat && shot ? this.face /* a swimmer lies there, and close up his back would be all there is */ : body.joint('chest').getWorldPosition(new Vector3()); aim.set(on.x + (c.x - body.position.x), on.y + Math.max(0.15, h * (shot === 2 ? 0.96 : shot === 1 ? 0.86 : 0.75)), on.z + (c.z - body.position.z)); } // whoever sits, lies or has been shot is filmed where he is
     if (this.gap && !eyes) { // between the two of them, a little below their faces
       const faces = this.all.map((t) => (typeof (t as Person).joint === 'function' ? (t as Person).joint('head').getWorldPosition(new Vector3()) : placeOf(t, new Vector3()).add(new Vector3(0, 0.6, 0)))), speaks = Math.max(0, this.all.findIndex((t) => (t as any).talking)); this.face = faces[speaks];
       aim.addVectors(faces[0], faces[1]).multiplyScalar(0.5); aim.y -= [0.42, 0.26, 0.14][shot];
@@ -685,7 +742,7 @@ export class Dropped implements Holder {
   step(dt: number, eye: Eye): void {
     this.handling = Math.max(0, this.handling - dt * 3);
     if (!this.rest) {
-      this.v.y -= 9.81 * dt; const far = this.v.length() * dt, W = this.g.world;
+      const seas = (((this.g as unknown as { root?: object }).root ?? this.g) as { seas?: Iterable<{ wet(p: Vector3): boolean }> }).seas; let wet = false; if (seas) for (const s of seas) if (s.wet(this.at)) wet = true; if (wet) { this.v.y -= 1.2 * dt; this.v.multiplyScalar(Math.exp(-dt * 2)); this.spin.multiplyScalar(Math.exp(-dt * 1.5)); } /* it sinks, and does not fall: half a metre a second */ else this.v.y -= 9.81 * dt; const far = this.v.length() * dt, W = this.g.world;
       const wall = Math.hypot(this.v.x, this.v.z) > 0.05 ? W.ray(this.at, w.copy(this.v).setY(0), far + 0.09, { people: false }) : null; if (wall) { const into = this.v.dot(wall.normal); if (into < 0) { this.v.addScaledVector(wall.normal, -1.35 * into); this.knock(-into); } }
       const from = this.at.y; this.at.addScaledVector(this.v, dt); const floor = W.ground(this.at.x, this.at.z, Math.max(from, this.at.y + 0.35)); // from where it was: out of a helicopter it falls further in one step than a floor is thick; and no higher, or a ceiling just above it would be a floor
       if (!floor.none && this.at.y < floor.y + 0.07) {
@@ -696,6 +753,8 @@ export class Dropped implements Holder {
     }
     eye.position.copy(this.at); eye.quaternion.copy(this.turn);
   }
+  /** The deck it lies on has moved, and takes it along (`Player.carried`). @internal */
+  carried(m: Matrix4): void { this.at.applyMatrix4(m); q.setFromRotationMatrix(m); this.turn.premultiply(q); this.lies?.premultiply(q); }
   private knock(strength: number): void { this.handling = 1; this.onHit(strength); }
   hit(s: number): void { if (this.rest) { this.turn.multiply(q.setFromAxisAngle(w.set(0, 0, 1), s * 0.6 * RAD)); this.handling = Math.min(1, s * 0.5); } }
 }

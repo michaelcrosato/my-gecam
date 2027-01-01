@@ -6,7 +6,7 @@ import { MARK_CSS } from './marks.ts';
 /** Puts the style sheet into the page, once. The input module's own comes first; ours goes on top. */
 export function sheetOfStyles(): void {
   if (document.getElementById('gecam-ui')) return;
-  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE + SERVICE + MARK_CSS + JOIN_CSS + OTHERS;
+  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE + NARROW + SERVICE + MARK_CSS + JOIN_CSS + OTHERS;
   document.head.append(s);
 }
 
@@ -23,8 +23,8 @@ const SERVICE = `
 .free-camera button{all:unset;position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));min-width:92px;min-height:48px;display:grid;place-items:center;background:#22252bd9;box-shadow:inset 0 0 0 1px #eceae355;color:var(--ink);font:400 17px var(--sans)}
 .words.dev p{font-size:max(calc(var(--u)*3.4),15px);line-height:1.4;max-width:none;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 /* "Go on from Moose Bar", for whoever has been here before: a row of its own below the first one. */
-.title-menu [data-id=on]{grid-column:1/-1;justify-self:start}.title-menu [data-id=on] .menu-label{white-space:normal;text-wrap:balance}
-#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on] .menu-label{flex:0 1 auto;min-width:0}
+.title-menu [data-id=new]{grid-column:1/-1;justify-self:start}.title-menu [data-id=play] .press{white-space:normal;text-wrap:balance}#stage:is([data-shape=portrait],[data-shape=landscape]) .title-menu [data-id=play] .press{flex:1;justify-content:center;text-align:center;line-height:1.1}
+#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=new]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=new] .menu-label{flex:0 1 auto;min-width:0}
 .pause .deck p.why{color:var(--hot)}
 /* Written into the picture: on the page it is only there for those who have it read to them. */
 .over[data-inside] :is(.message,.offers,.look){opacity:0!important;pointer-events:none!important}.over[data-inside] :is(.goal,.notice){pointer-events:none}
@@ -54,6 +54,7 @@ const BASE = `
 .wait{position:absolute;left:calc(var(--px) + var(--u)*8);top:calc(var(--py) + var(--ph) - var(--u)*8);transform:translateY(-100%);width:calc(var(--pw) - var(--u)*16);font-size:max(calc(var(--u)*3.6),15px);color:#d9d6cc}
 .standby{padding:calc(var(--u)*7) calc(var(--u)*8);font-size:calc(var(--u)*7.2);color:#d9d6cc}.standby .rom{margin-left:auto;animation:gc-blink 1s steps(1) infinite}
 @keyframes gc-blink{60%{opacity:0}}
+.glass{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);z-index:9;pointer-events:none}
 .look{position:absolute;left:50%;top:24%;width:max-content;pointer-events:none;background:#08090be6;padding:calc(var(--u)*1.2) calc(var(--u)*2.4) calc(var(--u)*1.2) calc(var(--u)*1.2)}
 `;
 
@@ -117,9 +118,9 @@ const MENUS = `
 .key{display:flex;align-items:center;gap:.7em}.key .g{display:flex;gap:.12em;flex:none}.key .glyph{height:1.85em}.key .touch-pic{width:1.85em;height:1.85em}
 .how{background:#060709d9}#stage[data-shape=wide] .how{--wide:calc(var(--u)*160)}#stage[data-shape=wide] .how .words p{font-size:1.05em;max-width:none}#stage[data-shape=wide] .how .keys{grid-template-columns:repeat(2,auto);justify-content:start}.how .words:empty{display:none}
 /* On a television the rules stand beside the buttons, and all one has to know is seen at once. No column is narrower than its longest word. */
-@media (min-aspect-ratio:3/2){#stage[data-shape=wide] .how .body{display:grid;grid-template-columns:minmax(34%,1fr) fit-content(50%);gap:0 1.9em;align-items:start}#stage[data-shape=wide] .how .keys{margin-top:0;column-gap:1.5em}#stage[data-shape=wide] .how .words:empty+.keys:not(.two){grid-template-columns:repeat(3,auto)}
+@media (min-aspect-ratio:3/2){#stage[data-shape=wide] .how .body{display:grid;grid-template-columns:minmax(34%,1fr) fit-content(58%);gap:0 1.9em;align-items:start}#stage[data-shape=wide] .how .keys{margin-top:0;column-gap:1.5em}#stage[data-shape=wide] .how .words:empty+.keys:not(.two){grid-template-columns:repeat(3,auto)}
 #stage[data-shape=wide] .how .two .key .glyph{height:1.6em}#stage[data-shape=wide] .how .two section{gap:.28em}}
-.credits{background:#060709eb}
+.credits{background:#060709eb}.credits .body p{overflow-wrap:anywhere}
 .roll p{margin:0 0 .75em;max-width:30em;line-height:1.25}.roll small{display:block;font-size:.8em;color:var(--dim)}
 .pause{justify-content:flex-end}
 /* The head of it stands above the rows and never under them: they are as high as it leaves them room for. */
@@ -129,6 +130,7 @@ const MENUS = `
 .pause .menu-hint{display:none}
 .over:has(>.ask) :is(.message,.offers){visibility:hidden}
 .menu.ask{justify-content:flex-end;align-items:center;text-align:center;padding:0 6% 8%;gap:calc(var(--u)*2.4);background:linear-gradient(0deg,#060709f0,#060709c0 26%,#06070900 58%);pointer-events:auto}
+#stage:not([data-shape=portrait]) .menu.ask.up{justify-content:flex-start;padding:calc(var(--u)*17) 6% 0;background:linear-gradient(180deg,#060709f0,#060709c0 30%,#06070900 62%)}
 .ask h2{font-size:1.25em;max-width:22em;text-shadow:0 .05em .2em #000}
 .ask .menu-list{width:auto;margin:0;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:.5em;overflow:visible}
 .ask .menu-item{background:#1b1d22;box-shadow:inset 0 0 0 1px #eceae32b;padding:0 1.1em;min-width:7em;justify-content:center}.ask .menu-item.focus{background:var(--ink)}.ask .menu-item.focus::before{display:none}
@@ -143,7 +145,7 @@ const MENUS = `
 .foot{position:absolute;left:calc(var(--zx) - var(--px));right:calc(var(--zx) - var(--px));bottom:0;padding:0 calc(var(--u)*9) calc(var(--u)*8)}
 .menu.title-menu,.menu.end-menu{position:static;padding:0;background:none;gap:0}
 .title-menu .menu-hint,.title-menu .menu-help,.end-menu .menu-hint,.end-menu .menu-help{display:none}
-.title-menu .menu-list,.end-menu .menu-list{display:grid;grid-template-columns:repeat(4,max-content);justify-content:start;width:auto;margin:0 0 0 -.6em;gap:0 .3em;overflow:visible}
+.title-menu .menu-list,.end-menu .menu-list{display:grid;grid-template-columns:repeat(4,max-content) minmax(0,1fr);/* what a long line needs goes into the last column, and it breaks where the window ends */justify-content:start;width:auto;margin:0 0 0 -.6em;gap:0 .3em;overflow:visible}
 .title-menu .menu-item,.end-menu .menu-item{padding:0 .6em;min-height:1.75em;text-shadow:0 0 .12em #000,0 .05em .3em #000}
 .title-menu .menu-item.focus,.end-menu .menu-item.focus{text-shadow:none}.title-menu .menu-item::before,.end-menu .menu-item::before{display:none}
 .title-menu [data-id=play]{grid-column:1/-1;justify-self:start;font-size:1.3em;margin-bottom:.28em;padding-left:.425em}.title-menu [data-id=play] .menu-label{display:none}
@@ -183,6 +185,11 @@ const ART = `
 #stage[data-shape=wide] .title{overflow:hidden}
 #stage:has(.title.away:not(.covered)),#stage.alone{cursor:none}
 #stage.alone .touch>.small{opacity:0;pointer-events:none;transition:opacity .35s}
+/* A card that the game draws has the whole window; the footage shows through where it leaves it free. It fades, like film. */
+#stage .screen .art.drawn{transform:none;background:none;transition:opacity .4s}#stage .title.away .art.drawn{opacity:0;transition:opacity .5s,visibility 0s .5s}.results.own::before{display:none}
+.sheet.drawn{isolation:isolate;justify-content:flex-end;background:#060709}:is(.sheet.drawn,.pause.own)>canvas{z-index:-1}:is(.sheet.drawn,.pause.own) .menu-help button{padding:0 .8em 0 .5em;background:#08090be6;color:var(--ink)}
+#stage .screens>.menu.pause.own{isolation:isolate;background:none}.pause.own .menu-item:not(.focus){background:#08090bd9}#stage .screens>.menu.pause.own .deck{position:static;align-self:flex-start;max-width:none;margin:0 0 8px;padding:.3em .6em;font-size:1em;background:#08090be6}#stage .screens>.menu.pause.own .deck p{margin:0}
+#stage[data-shape=portrait] .pause.own .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#stage[data-shape=portrait] .pause.own .menu-item{min-height:50px;padding-block:6px}#stage[data-shape=portrait] .pause.own .menu-item:first-child:nth-last-child(odd){grid-column:1/-1}#stage[data-shape=portrait] .pause.own .menu-label{white-space:normal;line-height:1.1}
 .results::before{content:"";position:absolute;left:0;top:0;width:100%;height:100%;background:#000000a6}#stage:is([data-shape=portrait],[data-shape=landscape]) .results::before{left:var(--px);top:var(--py);width:var(--pw);height:var(--ph)}
 /* The card has the left of a wide window, and the footage the rest; what comes in bands runs across all of it, and film stands in the middle. Upright it lies in the upper part. */
 .art{position:absolute;left:calc(var(--zx) - var(--px));top:calc((var(--ph) - var(--ah))*.36);width:min(100%,var(--ah)*1.33333);height:var(--ah);--u:calc(var(--ah)/100)}
@@ -190,7 +197,7 @@ const ART = `
 .art h1,.art p,.art ul,.art dl,.art dd{margin:0;padding:0;font-weight:400}.art ul{list-style:none}
 .art h1{--k:1}.row{display:block;white-space:nowrap}.broken .row{white-space:normal;overflow-wrap:anywhere}
 /* Score and best stand in two columns; a new best is written the way each programme would shout. */
-.art li b{font-weight:400}.art :is(.score,.best) span{display:inline-block;min-width:3.1em}
+.art li b{font-weight:400}.art :is(.score,.best) span{display:inline-block;min-width:3.1em}.art li .prompt{--glyph:1.35em;margin:-.2em .06em;vertical-align:-.3em}.art :is(p,li){text-wrap:balance}
 .paper{position:absolute;box-sizing:border-box;color:#1a1c22;background:${GRAIN},#ebe5d5;box-shadow:0 calc(var(--u)*.3) calc(var(--u)*.6) #0009,0 calc(var(--u)*1.2) calc(var(--u)*4) #0008}
 
 .tape .paper{left:7%;top:17%;width:78%;padding:0 calc(var(--u)*4) calc(var(--u)*2.4);border-radius:calc(var(--u)*1.1);transform:rotate(-1.3deg)}
@@ -237,13 +244,13 @@ const ART = `
 .film .new{font-style:italic}
 .film h1::after{content:"";display:block;width:calc(var(--u)*17);height:calc(var(--u)*.35);margin:calc(var(--u)*2.8) auto calc(var(--u)*2.6);background:#f3ecdbcc}
 @keyframes gc-rise{from{opacity:0}}
-#stage[data-style=film] .foot .menu-list{justify-content:center;margin:0}#stage[data-style=film] .foot [data-id=play]{justify-self:center}#stage[data-style=film] .foot .menu{font-family:${FACE.film}}
+#stage[data-style=film] .foot .menu-list{grid-template-columns:repeat(4,max-content);justify-content:center;margin:0}#stage[data-style=film] .foot :is([data-id=play],[data-id=new]){justify-self:center}#stage[data-style=film][data-shape=wide] .title-menu [data-id=play]{margin-inline:-40em;max-width:calc(var(--pw) - var(--u)*12)}/* a long line does not push the short ones below it apart */#stage[data-style=film] .foot .menu{font-family:${FACE.film}}
 #stage[data-style=film] .foot .press{justify-content:center;font-family:${FACE.film}}
 
 .station .group{position:absolute;left:0;right:0;bottom:29%}
 .results .station .group{bottom:23%}
 /* Every row more in the title's menu, for two players or to go on from where one was, lifts the band: the line below it would lie under "Press Enter". */
-#stage[data-shape=wide] .title:is(:has([data-id^=way]),:has([data-id=on])) .station .group{bottom:35.5%}#stage[data-shape=wide] .title:has([data-id^=way]):has([data-id=on]) .station .group{bottom:42%}
+#stage[data-shape=wide] .title:is(:has([data-id^=way]),:has([data-id=new])) :is(.station,.network) .group{bottom:35.5%}#stage[data-shape=wide] .title:has([data-id^=way]):has([data-id=new]) :is(.station,.network) .group{bottom:42%}
 .station .band{position:relative;padding:calc(var(--u)*2.2) calc(var(--in) + var(--u)*39) calc(var(--u)*2.4) calc(var(--in) + var(--u)*9);background:linear-gradient(#2c4fc0,#13247a 70%,#0d1859);border-bottom:calc(var(--u)*1.7) solid #cf1f44;box-shadow:0 calc(var(--u)*1.1) 0 #000b}
 .station h1{font-size:calc(var(--u)*10*var(--k));line-height:1.12;text-transform:uppercase;letter-spacing:.02em;word-spacing:.1em;color:#f4f3ee;text-shadow:.012em .014em 0 #050508,.024em .028em 0 #050508,.036em .042em 0 #050508,.048em .056em 0 #050508,.06em .07em 0 #050508}
 .station p,.station ul{margin:calc(var(--u)*3) calc(var(--in) + var(--u)*9) 0;font-size:calc(var(--u)*5);line-height:1.25;color:#f0cb30;text-shadow:.02em .025em 0 #050508,.04em .05em 0 #050508,.06em .075em 0 #050508,.08em .1em 0 #050508}
@@ -266,7 +273,7 @@ const PHONE = `
 .touch.resting{opacity:1}.touch.resting>:not(.touch-body){display:none}
 .touch-offer{border-radius:0;color:var(--coal)}.touch-run{top:-31%}
 .rocker{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:space-between;box-sizing:border-box;padding:calc(var(--r)*.32) 0;border-radius:var(--r);background:#1e2025d9;box-shadow:0 0 0 2px #eceae359,0 3px 8px #0007;touch-action:none;--v:0;font-size:calc(var(--r)*.62);line-height:1}
-.rocker b{font-weight:400}.rocker i{width:62%;height:26%;border-radius:calc(var(--r)*.22);background:linear-gradient(#54565e,#33353b);box-shadow:0 2px 6px #000a,inset 0 0 0 1.5px #eceae366;transform:translateY(calc(var(--v)*-70%))}
+.rocker b{font-weight:400}.rocker span{max-width:92%;overflow:hidden;font-size:min(10.5px,calc(var(--r)*.34));line-height:1.1;text-align:center;white-space:nowrap}.rocker i{width:62%;height:26%;border-radius:calc(var(--r)*.22);background:linear-gradient(#54565e,#33353b);box-shadow:0 2px 6px #000a,inset 0 0 0 1.5px #eceae366;transform:translateY(calc(var(--v)*-70%))}
 .touch.resting .rocker{display:none}
 
 /* Fingers: rows are buttons, nothing is marked until it is touched. */
@@ -286,7 +293,7 @@ const PHONE = `
 #stage[data-shape=portrait] .screen{left:0;top:0;width:100%;height:100%;background:none}
 #stage[data-shape=portrait] .screen .art{inset:auto;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph)}
 #stage[data-shape=portrait] .title .art{background:linear-gradient(0deg,#0008,#0000 40%)}
-#stage[data-shape=portrait] .title .paper{top:19%;width:86%}#stage[data-shape=portrait] :is(.station,.network) .group{bottom:12%}#stage[data-shape=portrait] .film{padding-bottom:0}#stage[data-shape=portrait] .race .group{top:23%}
+#stage[data-shape=portrait] .title .paper{top:19%;width:86%}#stage[data-shape=portrait] .station .sign{top:auto;bottom:calc(var(--u)*-2.5);transform:none}#stage[data-shape=portrait] :is(.station,.network) .group{bottom:12%}#stage[data-shape=portrait] .film{padding-bottom:0}#stage[data-shape=portrait] .race .group{top:23%}
 #stage[data-shape=portrait] .foot{top:var(--deck);bottom:0;box-sizing:border-box;padding:0 22px max(5vh,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center}
 #stage[data-shape=portrait] .foot .menu-list{grid-template-columns:repeat(3,1fr);justify-content:stretch;gap:12px}
 #stage[data-shape=portrait] .foot .menu-item{justify-content:center;min-height:62px;padding:0 6px;background:#22252b;box-shadow:inset 0 0 0 1px #eceae32b;font-size:17px;text-shadow:none;opacity:1}
@@ -330,7 +337,7 @@ const PHONE = `
 #stage[data-shape=landscape] .pause .deck{margin-left:0}#stage[data-shape=landscape] .pause .deck p{margin-top:.5em;max-width:min(66vw,34em)}
 /* Held sideways seven rows are too many for one column: two beside each other, and the first one across both. */
 #stage[data-shape=landscape] .screens>.menu.pause{background:linear-gradient(90deg,#060709fa 0,#060709ec 62%,#06070900 94%)}
-#stage[data-shape=landscape] .screens>.menu.pause .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(min-content,50px);width:min(66vw,34em);gap:8px}#stage[data-shape=landscape] .pause .menu-item{min-height:auto;padding-block:9px}#stage[data-shape=landscape] .pause .menu-item:first-child{grid-column:1/-1}#stage[data-shape=landscape] .pause .menu-label{white-space:normal;line-height:1.1}
+#stage[data-shape=landscape] .screens>.menu.pause .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(min-content,50px);width:min(66vw,34em);gap:8px}#stage[data-shape=landscape] .pause .menu-item{min-height:auto;padding-block:9px}#stage[data-shape=landscape] .pause .menu-item:first-child{grid-column:1/-1}#stage[data-shape=landscape] .pause .menu-item:first-child:nth-last-child(2n+8){grid-column:auto}#stage[data-shape=landscape] .pause .menu-label{white-space:normal;line-height:1.1}
 /* On a short deck a slider keeps to one line, or four of them would not fit. */
 #stage[data-shape=portrait][data-deck=short] .kind-slider{flex-wrap:nowrap;padding:0 1em}#stage[data-shape=portrait][data-deck=short] .kind-slider .menu-track{order:0;flex:0 1 32vw;width:auto;height:1em}
 /* Held sideways a phone has room for four rows, and most pages have more: two beside each other. */
@@ -344,6 +351,7 @@ const WHOLE = `
 #stage[data-fill=whole] :is(.touch-stick:not(.flat),.touch-stick.flat::before,.touch-button,.rocker){background:#08090b6b;box-shadow:var(--rim)}
 #stage[data-fill=whole] .touch-stick{opacity:1}#stage[data-fill=whole] :is(.touch-knob,.rocker i){background:#f1eee466;box-shadow:0 0 0 1px #08090b80}
 #stage[data-fill=whole] .touch-button.down{background:#f1eee4e6;color:#17181b;box-shadow:0 0 0 1.5px #f1eee4,0 0 0 3px #08090b80}
+#stage[data-fill=whole] .touch-button.on:not(.down){box-shadow:0 0 0 2.5px var(--hot),0 0 0 4px #08090b80}
 #stage[data-fill=whole] :is(.touch-button:not(.down),.rocker,.touch-run) :is(svg,span,b){filter:drop-shadow(0 0 1.2px #000d)}
 #stage[data-fill=whole] .touch-run{top:3%;width:21%;opacity:.8}#stage[data-fill=whole] .touch-offers{transform:translateY(calc(var(--raised,0px)*-1))}
 
@@ -369,6 +377,20 @@ const WHOLE = `
 #stage[data-fill=whole][data-shape=landscape] .sheet{--wide:100vw}#stage[data-fill=whole][data-shape=landscape] .words p{max-width:none}#stage[data-fill=whole][data-shape=landscape] .keys:not(.two){grid-template-columns:repeat(3,auto);justify-content:start}
 `;
 
+/** A controller or a keyboard at a narrow window, a phone held upright for one: rows are as wide as the window, tabs take two lines if they have to, and a slider gives way to its name and its number. */
+const NARROW = `
+@media (max-width:600px){
+#stage[data-shape=wide] .screens>.menu{--side:max(20px,env(safe-area-inset-left),env(safe-area-inset-right));padding-left:var(--side);padding-right:var(--side)}
+#stage[data-shape=wide] .screens>.menu .menu-list{width:100%;margin-left:0}
+#stage[data-shape=wide] .tabs{flex-wrap:wrap;margin:0 -4px;font-size:.8em}#stage[data-shape=wide] .tabs button{padding-inline:.35em}
+#stage[data-shape=wide] .menu-track{flex:0 1 8.26em;width:auto;min-width:3.2em}
+#stage[data-shape=wide] .page .menu-label{white-space:normal;line-height:1.1}#stage[data-shape=wide]:not([data-words=told]) .page .kind-slider .menu-label{white-space:nowrap;flex:1 0 auto}#stage[data-shape=wide] .page .menu-value{text-align:end}
+#stage[data-shape=wide] .foot{padding-left:20px;padding-right:20px}#stage[data-shape=wide] .foot .menu-list{display:flex;flex-flow:row wrap}#stage[data-shape=wide] .foot :is([data-id=play],[data-id=new],[data-id=from],[data-id^=way]){flex:0 0 100%}
+#stage[data-shape=wide] .attract{max-width:76%}
+#stage[data-fill=whole][data-shape=wide]{--ah:min(var(--pw),var(--ph)*.6)}#stage[data-shape=wide] :is(.title,.results) .paper{left:5%;width:88%}
+}
+`;
+
 /**
  * Other languages. `plain`: a title card with a letter its hand does not have, all of it in the device's own font. `[dir=rtl]`: from right to left, what stands beside the words changes sides with
  * them; the picture, the controls under the thumbs and the boards in the picture stay where they are. `data-words=told`: what one reads is no longer what the game was laid out with, longer
@@ -383,8 +405,9 @@ const OTHERS = `
 .station.plain :is(h1,p,li),#stage[data-style=station] .attract.plain b{font-family:"Helvetica Neue",Arial,sans-serif;font-weight:700}
 :is(.network,#stage[data-style=network] .attract).plain :is(h1,p,li,b,i){font-family:"Helvetica Neue Condensed","Arial Narrow",Arial,sans-serif;font-weight:700}
 #stage:is(:lang(ar),:lang(fa),:lang(ur),:lang(hi),:lang(mr),:lang(ne),:lang(bn),:lang(ta),:lang(te),:lang(th),:lang(my),:lang(km),:lang(lo)) *{letter-spacing:0!important}
-#stage[data-shape=portrait] .title-menu .menu-list:is(:has([data-id=language]),:has([data-id=how]):has([data-id=home])){grid-template-columns:repeat(2,minmax(0,1fr))}#stage[data-shape=portrait] .title-menu .menu-list:has([data-id=language]) [data-id=home]{grid-column:1/-1}
-#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language],[data-id=home]) .menu-item{min-height:44px}#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language],[data-id=home]) .menu-item:first-child{min-height:68px}
+#stage[data-shape=portrait] .title-menu .menu-list:is(:has([data-id=language]),:has([data-id^=own-]),:has([data-id=how]):has([data-id=home])){grid-template-columns:repeat(2,minmax(0,1fr))}#stage[data-shape=portrait] .title-menu .menu-list:has([data-id=language]) [data-id=home]{grid-column:1/-1}
+#stage[data-shape=portrait] :is(.title-menu,.end-menu) [data-id^=own-] .menu-label{flex:0 1 auto;min-width:0;white-space:normal;line-height:1.15;text-align:center;text-wrap:balance}
+#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language],[data-id=home],[data-id^=own-]) .menu-item{min-height:44px}#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language],[data-id=home],[data-id^=own-]) .menu-item:first-child{min-height:68px}
 #stage[data-words=told][data-shape=portrait] .title-menu .menu-list:not(:has([data-id=language])){grid-template-columns:repeat(3,minmax(0,1fr))}
 #stage[data-words=told]:is([data-shape=portrait],[data-shape=landscape]) .foot .menu-label{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.15}
 #stage[data-words=told] .menu-label{white-space:normal;overflow-wrap:anywhere}

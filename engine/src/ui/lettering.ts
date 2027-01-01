@@ -83,6 +83,9 @@ export const romWide = (s: Size, text: string, line = text): number => wideOf(s.
 /** Draws a line of generator lettering with its hard black edge. `x` is the left or right end. Returns the width. */
 export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: { fill?: Paint; edge?: string | null; right?: boolean; centre?: boolean; /** The whole line, where `text` is only a word of it. */ line?: string } = {}): number {
   const t = spell(s.rom, text), away = foreign(s.rom, o.line ?? text), w = wideOf(s.rom, t, s.dx, s.dy, away), left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
+  if (Math.abs(m.d - 1) > 0.01) { // no tape has lines as fine as this: it is a sheet of glass before the picture, and each dot is a small square on it
+    c.save(); c.setTransform(1, 0, 0, m.d, 0, m.f); c.imageSmoothingEnabled = false; c.drawImage(lineOf(s, t, o.fill ?? WHITE, o.edge === undefined ? '#050505' : o.edge, m.a, away), Math.round(left * m.a + m.e) - 3, y - s.dy); c.restore(); return w;
+  }
   // On whole samples and even lines, or the two fields would differ.
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
   c.drawImage(lineOf(s, t, o.fill ?? WHITE, o.edge === undefined ? '#050505' : o.edge, m.a > 0.8 ? m.a : SHEET / W, away), Math.round(left * m.a + m.e) - 3, 2 * Math.round((y + m.f) / 2) - s.dy);

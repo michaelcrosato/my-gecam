@@ -2,6 +2,7 @@
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { key, padAxis, padButton, padVector } from './controls.ts';
 import type { PadAxis, PadButton, PadVector } from './controls.ts';
+import { drawn, ICONS } from './icons.ts';
 
 interface Common {
   /** Text next to the glyph, for example 'Open door'. */
@@ -27,12 +28,15 @@ export interface ButtonDef extends Common {
    */
   on?: PressKind | { pad?: PressKind; keys?: PressKind };
   holdSeconds?: number;
-  /** Press once for on, again for off. 'pad': only on the controller, and there a press that lasts holds it for as long as the button is down. Players can change it: input.set({ toggles: { crouch: true } }). */
+  /** Press once for on, again for off. 'pad': on a controller and on a phone, not on a keyboard, and there a press that lasts holds it for as long as the button is down. Players can change it: input.set({ toggles: { crouch: true } }). */
   toggle?: boolean | 'pad';
   /** How far L2 / R2 must travel, 0..1. Default 0.3. */
   pressPoint?: number;
-  /** `false`: no button on a phone, whose glass has room for a few only. The game offers it there in another way, in a list for example. */
-  phone?: false;
+  /**
+   * Its button on a phone. `icon`: the picture on it, called like the ready-made actions ('record', 'horn', 'light', 'map', ...) or a line of your own on a grid of 24 x 24 ('M4 12H20M12 4V20'); without one the label stands
+   * there. `first: true`: the large one right under the thumb. `false`: none, for the glass has room for a few only: the game offers it there in another way, in a list for example.
+   */
+  phone?: false | { readonly icon?: string; readonly first?: boolean };
 }
 /** One number, -1..1, or 0..1 when it only has a plus side. Read with value(). */
 export interface AxisDef extends Common {
@@ -127,7 +131,12 @@ export function compileAction(name: string, def: ActionDef): Action {
     for (const v of typeof def.on === 'object' ? Object.entries(def.on) : [['pad', def.on ?? 'press']]) {
       if (!['pad', 'keys'].includes(v[0]!) || !['press', 'tap', 'hold'].includes(v[1]!)) throw new InputError(`${at} has on: ${JSON.stringify(def.on)}.`, `Use 'press', 'tap' or 'hold', or per device: on: { pad: 'hold' }.`);
     }
-    if (![undefined, true, false, 'pad'].includes(def.toggle)) throw new InputError(`${at} has toggle: ${JSON.stringify(def.toggle)}.`, `Use true, or 'pad' for a controller only: there a tap switches it, and a longer press holds it.`);
+    if (![undefined, true, false, 'pad'].includes(def.toggle)) throw new InputError(`${at} has toggle: ${JSON.stringify(def.toggle)}.`, `Use true, or 'pad' for controllers and phones only: there a tap switches it, and a longer press holds it.`);
+    const { phone } = def as { phone?: unknown }; if (phone !== undefined && phone !== false) {
+      const odd = !phone || typeof phone !== 'object' ? 'phone' : Object.keys(phone).find((k) => k !== 'icon' && k !== 'first'), { icon, first } = (phone ?? {}) as { icon?: unknown; first?: unknown };
+      if (odd !== undefined || (first !== undefined && typeof first !== 'boolean')) throw new InputError(`${at} has phone: ${JSON.stringify(phone)}.`, `Write phone: { icon: 'record', first: true }, or phone: false for no button there.`);
+      if (icon !== undefined && (typeof icon !== 'string' || !(drawn(icon) || ICONS.includes(icon)))) throw new InputError(`${at} has the icon ${JSON.stringify(icon)}, and there is none of that name.`, `${typeof icon === 'string' && nearest(icon, ICONS) ? `Write '${nearest(icon, ICONS)}'. ` : ''}There are: ${ICONS.join(' ')}. Or draw a line on a grid of 24 x 24: icon: 'M4 12H20M12 4V20'.`);
+    }
     if (def.holdSeconds !== undefined) needNumber(`${at} holdSeconds`, def.holdSeconds, 0.1, 5, ' seconds');
     if (def.pressPoint !== undefined) needNumber(`${at} pressPoint`, def.pressPoint, 0.05, 0.95);
   }

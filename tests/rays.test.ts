@@ -59,6 +59,21 @@ test('what cameras ask is what stood there at the start and stands there still, 
   hut.removeFromParent(); assert.ok(free(s, 20, 5), 'taken away'); assert.ok(crate);
   const late = add(30); draw(); assert.ok(free(s, 30, 6), 'a new one is not known'); const more = rays.freeze(sync.owners(), scene, s); assert.equal(free(more, 30, 7), false, 'until it has looked again'); assert.equal(free(more, 0, 7), false, 'and what it knew before it knows still'); assert.ok(late);
 });
+test('what had a hidden material when they looked first, or another one in its list, they see when they look again, whether or not pictures were taken', () => {
+  const seen = [false, true].map((filmed) => {
+    const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: (m: THREE.Material) => m.id } as any), scene = new THREE.Scene(), look = (but?: any) => { scene.updateMatrixWorld(); sync.update(scene); return rays.freeze(sync.owners(), scene, but); }, walls = Array.from({ length: 10 }, (_, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.1), i % 2 ? Array.from({ length: 6 }, () => new THREE.MeshStandardMaterial({ visible: false })) : new THREE.MeshStandardMaterial({ visible: false })); m.position.x = i * 3; scene.add(m); return m; }), first = look();
+    const free = (s: any) => walls.map((m) => s.clear(p(m.position.x, 0, 5), p(m.position.x, 0, -5), 1)); assert.ok(free(first).every((x) => x), 'nothing is drawn there'); for (const m of walls) if (Array.isArray(m.material)) m.material.fill(new THREE.MeshStandardMaterial()); else m.material.visible = true; if (filmed) for (let k = 0; k < 9; k++) { scene.updateMatrixWorld(); sync.update(scene, true); rays.commit(); } return free(look(first));
+  });
+  assert.deepEqual(seen[1], seen[0].map(() => false)); assert.deepEqual(seen[0], seen[1], 'filmed and not filmed');
+});
+test('of something whose corners move they know where those are when they look again, whether or not pictures were taken', () => {
+  const seen = [false, true].map((filmed) => {
+    const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(), brick = new THREE.MeshStandardMaterial(), g = new THREE.PlaneGeometry(2, 2, 3, 3), P = g.attributes.position as THREE.BufferAttribute, draw = () => { scene.updateMatrixWorld(); sync.update(scene); rays.commit(); }, look = (but?: any) => { scene.updateMatrixWorld(); sync.update(scene); return rays.freeze(sync.owners(), scene, but); }, first = look();
+    for (const z of [0, -2]) { const m = new THREE.Mesh(g, brick); m.position.z = z; scene.add(m); } const pull = (x: number) => { for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) + x); P.needsUpdate = true; if (filmed) draw(); }; for (let k = 0; k < 10; k++) pull(0.5); const then = look(first), free = (s: any) => [0, 5, 9].map((x) => s.clear(p(x, 0, 5), p(x, 0, -5), 1)), answers = free(then);
+    for (let k = 0; k < 8; k++) pull(0.5); assert.deepEqual(free(then), answers, 'what was remembered stays as it was'); return [...answers, ...free(look())];
+  });
+  assert.deepEqual(seen[0], [true, false, true, true, true, false]); assert.deepEqual(seen[1], seen[0], 'filmed and not filmed');
+});
 test('places that a game takes away are forgotten, with everything they held', () => {
   const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(), brick = new THREE.MeshStandardMaterial(), house = (x: number, parent: THREE.Object3D) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2), brick); m.position.x = x; parent.add(m); return m; };
   const draw = () => { scene.updateMatrixWorld(); sync.update(scene); rays.commit(); }, look = (but?: any): any => { draw(); return rays.freeze(sync.owners(), scene, but); }, free = (s: any, x: number, tick: number) => s.clear(p(x, 0, 5), p(x, 0, -5), tick);

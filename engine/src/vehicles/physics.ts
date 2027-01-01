@@ -17,7 +17,7 @@ export class Wheel {
   /** Share of the engine's pull, and turning inertia. */
   share = 0; inertia = 1;
   /** The ground under it, looked up once per step: a point and a normal. */
-  hit = false; gx = 0; gy = 0; gz = 0; nx = 0; ny = 1; nz = 0;
+  hit = false; gx = 0; gy = 0; gz = 0; nx = 0; ny = 1; nz = 0; /** What that is, as the world has it: a floor that moves takes the car along (world/carry.ts). */ on: unknown = null;
   surface: Surface = 'asphalt'; foot: Footing = FOOTING.asphalt; mu = 1;
   /** Suspension travel from rest (up is positive), its absolute speed, load in N. */
   up = 0; vup = 0; w = 0; load = 0;

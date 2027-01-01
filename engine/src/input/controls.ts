@@ -18,6 +18,11 @@ export type PadAxis = (typeof PAD_AXES)[number];
 export type PadVector = (typeof PAD_VECTORS)[number];
 
 /** The controllers this browser tells of. A page that may not look at them (`Permissions-Policy: gamepad=()`, in many a list of recommended headers) gets an error for asking: there are none then, and keyboard and glass play on. */
+/**
+ * Do its buttons and sticks lie where they lie on every other? Android's Chrome puts those of any controller there, and leaves out only the word for it where it has no table for that one: many an 8BitDo or GameSir on a
+ * phone or a television. On other systems a browser that does not say so has not done it.
+ */
+export const inOrder = (p: { readonly mapping: string; readonly buttons: ArrayLike<unknown>; readonly axes: ArrayLike<unknown> }, agent = globalThis.navigator?.userAgent ?? ''): boolean => p.mapping === 'standard' || (p.mapping === '' && p.buttons.length > 16 && p.axes.length > 3 && /\bAndroid\b.*\bChrome\//.test(agent));
 export const gamepads = (): ArrayLike<Gamepad | null> => { try { return globalThis.navigator?.getGamepads?.() ?? []; } catch { return []; } };
 /** All of them in the order in which their values stand, those of a DualSense's own reports last. */
 export const ALL_PAD_BUTTONS: readonly string[] = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS];

@@ -2,9 +2,10 @@ import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
 import { type Kind, show, tongue } from '../core/tongue.ts';
 import { glyph } from '../input/glyphs.ts';
-import { icon } from '../input/icons.ts';
+import { iconOf } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, padStyle, Prompts, pressWord, say, swipeAway, wayOf } from '../input/index.ts';
-import { escape } from '../input/prompts.ts';
+import { escape, onGlass } from '../input/prompts.ts';
+import { turned } from '../input/input.ts';
 import type { Held, Touch } from '../input/touch.ts';
 import { scoresOf } from '../input/touch-layout.ts';
 import { sheetOfStyles } from './css.ts';
@@ -33,13 +34,7 @@ interface Asked extends Question { left: number; menu: Menu | null; seconds: num
 /** Text for the player, in his language already, with {actions} shown as what they hold: a button, a key, or the picture on the touch control. For several who share a screen and read it together the button of each. */
 export function spoken(who: Input<any> | readonly Input<any>[], text: string): string {
   const [input] = [who].flat() as [Input<any>]; if (input.device !== 'touch') return say(who, text);
-  return escape(text).replace(NAMED, (_, name: string, way = '') => { const a = input.need(name, null, 'ui.tell'), label = show('action', a.def.label ?? a.name), pic = (way && onGlass(input, name, way)) || icon(a.name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
-}
-/** One way of a stick or a lever on the glass: where the thumb goes, or which end of the rocker. '' where there is only one. */
-function onGlass(input: Input<any>, id: string, way: string): string {
-  const { a, x, y } = wayOf(input, id, way, 'ui.tell'), { padAxis, padSide, keySide } = a.bind;
-  if (a.type !== 'axis' || padAxis?.endsWith('.x')) return glyph(`swipe${x ? (x > 0 ? 'Right' : 'Left') : (a.type === 'look' && input.settings.invertY ? -y : y) > 0 ? 'Up' : 'Down'}`);
-  return !padAxis?.includes('.') && !padSide?.minus.length && !keySide?.minus.length ? '' : glyph(`rocker${a.name === 'zoom' ? (x > 0 ? 'T' : 'W') : x > 0 ? '+' : '-'}`);
+  return escape(text).replace(NAMED, (_, name: string, way = '') => { const a = input.need(name, null, 'ui.tell'), label = show('action', a.def.label ?? a.name), to = way && onGlass(input, name, way, 'ui.tell'), pic = to ? glyph(to) : iconOf(a.name, a.def); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
 }
 /**
  * Makes a box as narrow as its longest line: a browser leaves it as wide as the unbroken text would have been. Measured from the edge
@@ -192,7 +187,7 @@ export class Hud {
   }
   private readonly gone = new AbortController();
   /** Its part of the screen is no more. */
-  drop(): void { this.clear(); this.mates = () => []; if (!this.above) return; this.above.parts.delete(this); this.gone.abort(); this.root.remove(); }
+  drop(): void { this.clear(); this.mates = () => []; if (!this.above) return; this.above.parts.delete(this); this.gone.abort(); this.sheet?.remove(); this.root.remove(); }
 
   /** Puts everything on the picture's place. `reach`: what notch and controls take from its edges, in pixels. */
   place(b: Box, shape: Shape, whole: boolean, reach: Insets = CLEAR): void {
@@ -283,8 +278,8 @@ export class Hud {
   private get alone(): boolean { return !!this.root.hidden || !!this.leaf || !!this.open; }
   /** In a narrow column a key and its words may part rather than stick out of their box. */
   private refit(width: number): void { for (const t of this.texts) if (t.el.isConnected && this.column.contains(t.el)) { for (const k of t.el.querySelectorAll<HTMLElement>('.kept')) { k.style.whiteSpace = ''; if (k.offsetWidth > width * 0.56) k.style.whiteSpace = 'normal'; } this.fit(t.el); } }
-  /** The mouse looks around, or flies the aircraft one sits in, only after a click: says so, where nobody speaks. */
-  set clicks(on: boolean) { const say = !on ? '' : this.input.mouseFlies ? 'Click to fly with the mouse' : 'Click to look around'; if (say === this.says) return; this.says = say; this.pointer.hidden = !on; if (on) this.pointer.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">${escape(show('engine', say))}</span></span>`; this.dirty = true; }
+  /** The mouse looks around, or flies the aircraft one sits in, only after a click, or, where the browser keeps it to itself, with a button held down: says so, where nobody speaks. */
+  set clicks(on: boolean | 'drag') { const flies = on && this.input.mouseFlies, say = !on ? '' : on === 'drag' ? (flies ? 'Drag to fly with the mouse' : 'Drag to look around') : flies ? 'Click to fly with the mouse' : 'Click to look around'; if (say === this.says) return; this.says = say; this.pointer.hidden = !on; if (on) this.pointer.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">${escape(show('engine', say))}</span></span>`; this.dirty = true; }
   private says = '';
 
   /** The title screen's small line while it stands on the running demo; null under the card and while playing. */
@@ -301,7 +296,7 @@ export class Hud {
     this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
     if (to) { const edge = `${((to.right ? on.W - on.right + 1 : on.left + 1) / on.W) * 100}%`; Object.assign(el.style, { top: `${(to.y / on.H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
   }
-  show(on: boolean): void { for (const p of this.parts) p.show(on); this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on); }
+  show(on: boolean): void { for (const p of this.parts) p.show(on); this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.opens(); this.useOnPaper(on); }
 
   /** What to do next, in the game's own language: it is compared and timed by that, and shown in the player's. */
   goal(text: string | null): void {
@@ -344,19 +339,23 @@ export class Hud {
     let p = this.each.get(who.n); if (p && p.input !== who.input) { p.el.remove(); p = undefined; }
     if (!p) { const el = document.createElement('div'); el.className = 'whose'; el.style.setProperty('--who', who.color); this.each.set(who.n, (p = { el, input: who.input, prompts: new Prompts(who.input, el) })); } if (!p.el.isConnected) this.offersEl.append(p.el); return p;
   }
-  /** Shows a question. Every device can answer; `seconds` lets the moment pass. */
-  ask(question: string, choices: Record<string, string>, seconds: number | undefined): Question {
+  /** Shows a question. Every device can answer; `seconds` lets the moment pass. `up`: in the upper half, for below is the face of whoever is asked. */
+  ask(question: string, choices: Record<string, string>, seconds: number | undefined, up = false): Question {
     if (this.open) fail('ui.ask', `"${question}" came while another question is still open`, 'wait for the first one: const pick = g.ui.ask(...); yield pick; then ask the next.');
     const state = { value: null as string | null, done: false }, hud = this;
     const asked: Asked = {
       get done() { return state.done; }, get value() { return state.value; }, left: seconds ?? Infinity, seconds: seconds ?? 0, menu: null,
       settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; hud.dirty = true; if (this.menu?.isOpen) this.menu.close(); },
     };
-    const menu = ownPress(createMenu(this.input, { title: question, kind: 'answer', className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(this.input); return false; }, onSound: (w) => this.onSound?.(w) }));
+    const menu = ownPress(createMenu(this.input, { title: question, kind: 'answer', className: up ? 'ask up' : 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(this.input); return false; }, onSound: (w) => this.onSound?.(w) }));
     this.dropOffers();
     const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
-    asked.menu = menu; this.open = asked; menu.open(); this.dirty = true;
+    asked.menu = menu; this.open = asked; this.opens(); this.dirty = true;
     return asked;
+  }
+  /** What has been asked comes up, unless a menu lies over the picture: in a round the world goes on behind that, and the question waits under it until he is back. Nobody would see either of them, and his next press would answer. */
+  private opens(): void {
+    const m = this.open?.menu; if (!m || m.isOpen || this.root.hidden) return; m.open(); const find = m.el.querySelector<HTMLInputElement>('.menu-find'); if (find && this.input.device === 'kbm') setTimeout(() => find.focus({ preventScroll: true }), 30); // not the letter that opened it
   }
   /** A long list on a page of its own. Whoever has a keyboard types what he looks for; arrows, Enter and Esc go to the list meanwhile. */
   list(title: string, rows: readonly ListRow[], o: { at?: string; search?: ((words: string) => readonly string[]) | null; hint?: string }): Question {
@@ -368,9 +367,9 @@ export class Hud {
     if (o.search) {
       const f = document.createElement('input'); f.className = 'menu-find'; f.type = 'text'; f.autocomplete = 'off'; f.spellcheck = false; f.enterKeyHint = 'go'; f.placeholder = show('answer', o.hint ?? 'Type what you are looking for'); listEl.before(f);
       f.addEventListener('input', () => { const t = f.value.trim(); menu.only(t ? o.search!(t) : null); }); f.addEventListener('keydown', (e) => { if (e.isComposing) return; const way = { ArrowDown: 'down', ArrowUp: 'up' }[e.key] as 'down' | 'up' | undefined; if (way) menu.model.move(way); else if (e.key === 'Enter') menu.select(); else if (e.key === 'Escape') { if (f.value) { f.value = ''; menu.only(null); } else menu.back(); } else return; e.preventDefault(); });
-      f.addEventListener('pointerdown', (e) => e.stopPropagation()); if (this.input.device === 'kbm') setTimeout(() => f.focus({ preventScroll: true }), 30); // not the letter that opened it
+      f.addEventListener('pointerdown', (e) => e.stopPropagation());
     }
-    menu.open(); if (o.at && rows.some((r) => r.id === o.at)) menu.model.focus(o.at); this.dirty = true; return asked;
+    this.opens(); if (o.at && rows.some((r) => r.id === o.at)) menu.model.focus(o.at); this.dirty = true; return asked;
   }
   /** While a sheet is read the whole screen is one button that turns it over and puts the last one away; the game's own actions rest. Null ends it. */
   read(o: Reads | null): void {
@@ -473,6 +472,15 @@ export class Hud {
   /** The hands of all who share this screen, when there are several: what is said to nobody by name is said to all of them, with the button of each. */
   mates: () => readonly Input<any>[] = () => [];
   private get hands(): Input<any> | readonly Input<any>[] { const all = this.mates(); return all.length > 1 ? all : this.input; }
+  /** The same as a list, for whoever lets the game draw. */
+  get readers(): readonly Input<any>[] { const all = this.mates(); return all.length > 1 ? all : (this.reader ??= [this.input]); }
+  private reader: readonly Input<any>[] | null = null;
+  /** What a game wants to be read sharply lies on this, right before the picture and behind everything else: it has as many dots as the screen, up to two for each of its points. */
+  get glass(): HTMLCanvasElement {
+    let g = this.sheet; if (!g) { g = this.sheet = document.createElement('canvas'); g.className = 'glass'; this.root.before(g); } const k = Math.min(2, globalThis.devicePixelRatio || 1), w = Math.max(1, Math.round(this.box.w * k)), h = Math.max(1, Math.round(this.box.h * k));
+    if (g.width !== w) g.width = w; if (g.height !== h) g.height = h; return g;
+  }
+  private sheet: HTMLCanvasElement | null = null;
   /** What finds no place in this picture, not even in pieces: whoever steps this one notes it down for the maker of the game, and takes it away. */
   homeless = '';
   /** Where in the picture the goal or tip stands that is being read right now. */
@@ -482,7 +490,7 @@ export class Hud {
   /** Between runs nothing of the old one may stay. */
   clear(): void {
     this.answer(null); this.read(null); this.notices.clear(); this.goal(null); this.texts = []; this.messages = []; this.clicks = false;
-    this.dropOffers(); this.each.clear(); this.told.move(); this.said = null; this.scene = 0;
+    this.dropOffers(); this.each.clear(); this.told.move(); this.said = null; this.scene = 0; this.up = null; this.seen = 0; this.given = false; this.entire(); this.homeless = '';
     this.stage.style.setProperty('--held', '0');
   }
 

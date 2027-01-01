@@ -34,6 +34,9 @@ ${Object.entries(DRESS).map(([k, [back, ink, bar]]) => `.gc-screen[data-dress=${
 .gc-screen p,.gc-line p{margin:0}
 .gc-name{margin-top:auto!important;opacity:.78}
 .gc-line .gc-stage{display:flex;gap:.7em;margin:.35em 0 .7em;font-size:1.18em}
+.gc-done,.gc-next{list-style:none;margin:0;padding:0;line-height:1.5}.gc-next{margin:-.35em 0 .8em;opacity:.55}.gc-done{margin-top:.5em;opacity:.78}.gc-done li,.gc-next li{padding-inline-start:1.5em;position:relative}
+.gc-done li::before{content:"";position:absolute;inset-inline-start:.3em;top:.32em;width:.26em;height:.56em;border:solid;border-width:0 .15em .15em 0;transform:rotate(42deg)}.gc-next li::before{content:"";position:absolute;inset-inline-start:.28em;top:.62em;width:.3em;height:.3em;background:currentColor}
+@media (max-height:330px){.gc-done,.gc-next{display:none}}
 .gc-stage i{font-style:normal;margin-inline-start:auto;opacity:.78;font-variant-numeric:tabular-nums}
 .gc-bar{height:max(calc(var(--u)*4),16px);background:#ffffff40;--s:max(calc(var(--u)*2.4),10px);--g:max(calc(var(--u)*.8),3px);-webkit-mask:repeating-linear-gradient(90deg,#000 0 var(--s),#0000 0 calc(var(--s) + var(--g)));mask:repeating-linear-gradient(90deg,#000 0 var(--s),#0000 0 calc(var(--s) + var(--g)))}
 .gc-bar b{display:block;height:100%;background:var(--bar,#f1eee4);transform:scaleX(0);transform-origin:0 0;will-change:transform}
@@ -48,7 +51,7 @@ export function loadingScreen({ title, style = 'tape', text, stages, id, build =
   const word = (t) => romSVG(t.toUpperCase(), { edge: '#000' });
   return {
     css: CSS,
-    html: `<div id="gc-load" class="gc-screen" data-dress="${DRESS[style] ? style : 'tape'}" role="status"><div class="gc-word">${word(TEXT.loading)}</div><p class="gc-name"><bdi>${esc(title)}</bdi></p><div class="gc-line"><p class="gc-stage"><span>1/${stages.length} ${esc(text.tape)}</span><i aria-hidden="true"></i></p><div class="gc-bar"><b></b></div><p class="gc-long">${esc(text.long)}</p></div></div>`,
+    html: `<div id="gc-load" class="gc-screen" data-dress="${DRESS[style] ? style : 'tape'}" role="status"><div class="gc-word">${word(TEXT.loading)}</div><p class="gc-name"><bdi>${esc(title)}</bdi></p><div class="gc-line"><ul class="gc-done" aria-hidden="true"></ul><p class="gc-stage"><span>1/${stages.length} ${esc(text.tape)}</span><i aria-hidden="true"></i></p><ul class="gc-next" aria-hidden="true">${stages.slice(1).map(([k]) => `<li>${esc(text[k])}</li>`).join('')}</ul><div class="gc-bar"><b></b></div><p class="gc-long">${esc(text.long)}</p></div></div>`,
     config: { stages, id, build, title, drawn: [TEXT.loading, TEXT.error, word(TEXT.error)] },
   };
 }
@@ -65,11 +68,12 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
   box.dir = dir; box.querySelector('.gc-name bdi').textContent = title; if (text.loading !== loading) box.querySelector('.gc-word').textContent = text.loading.toUpperCase(); box.querySelector('.gc-long').textContent = text.long; // the deck's own letters are drawn for its own two words only
   // A page that nobody looks at gets no pictures, and must not wait for one.
   const frames = () => (document.hidden ? Promise.resolve() : Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 150))]));
-  let kept = null; try { const v = JSON.parse(localStorage.getItem(key)); if (v && typeof v === 'object') kept = v; } catch { /* a page that may keep nothing */ }
+  let kept = null, store = null; try { store = localStorage; const v = JSON.parse(store.getItem(key)); if (v && typeof v === 'object') kept = v; } catch { /* a page that may keep nothing */ }
   const known = (from) => stages.map(([k, ms]) => [k, clamp(+from?.[k] || ms, 60, 120000)]);
 
-  /** Words and a bar in `host`, for stages that take about so many milliseconds each. `sure`: these are times of this very machine. */
+  /** Words and a bar in `host`, for stages that take about so many milliseconds each. `sure`: these are times of this very machine. Where it has lists for them, what is behind and what is still to come stand round the line that says what happens now. */
   const track = (host, list, sure) => {
+    const lists = ['.gc-done', '.gc-next'].map((q) => host.querySelector(q)), round = (n) => { for (const [i, el] of lists.entries()) el?.replaceChildren(...list.slice(i ? n : 0, i ? undefined : n - 1).map(([k]) => Object.assign(document.createElement('li'), { textContent: text[k] }))); }; round(1);
     const bar = host.querySelector('.gc-bar b'), say = host.querySelector('.gc-stage span'), count = host.querySelector('.gc-stage i'), all = list.reduce((s, [, ms]) => s + ms, 0), took = {}, plan = {};
     if (getComputedStyle(host).direction === 'rtl') bar.style.transformOrigin = '100% 0'; // it fills the way one reads, here as well as below the veil of a restart
     let at = 0; list.forEach(([k, ms], n) => { plan[k] = { n: n + 1, from: at / all, to: (at + ms) / all, ms }; at += ms; });
@@ -87,7 +91,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
       const p = plan[k]; if (!p || (now && plan[now].n > p.n)) return; const t = performance.now();
       if (now !== k) {
         if (now) took[now] = Math.round(t - since); if (!sure && took.things && now === 'things') pace = clamp(took.things / plan.things.ms, 0.5, 12); // a slower machine than the one that packed the game
-        now = k; since = t; say.textContent = `${p.n}/${list.length} ${text[k]}`; count.textContent = ''; last = 0; if (n === undefined) move([[part(p, 0.85), 1 / 12], [part(p, 0.97), 3 / 12], [part(p, 0.995), 1]], p.ms * pace * 12);
+        now = k; since = t; say.textContent = `${p.n}/${list.length} ${text[k]}`; count.textContent = ''; round(p.n); last = 0; if (n === undefined) move([[part(p, 0.85), 1 / 12], [part(p, 0.97), 3 / 12], [part(p, 0.995), 1]], p.ms * pace * 12);
       }
       if (n === undefined) return frames();
       if (n < whole && t - last < 60) return; last = t; // things come by the dozen
@@ -123,7 +127,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
     /** Where a start is, or a restart: see `stage` above. */
     stage: (...a) => { if (a[0] === 'tape') arrives = a[1] < a[2] ? a : null; return (dead ? Promise.resolve() : (again ?? start)?.stage(...a) ?? Promise.resolve()); },
     /** The title stands. What this start took is what the next one goes by. */
-    done() { if (dead || !start) return; times = start.end(); start = null; try { localStorage.setItem(key, JSON.stringify({ v: 2, ...times })); } catch { /* then the packer's times will do again */ } box.classList.add('gone'); setTimeout(() => { if (!dead) box.remove(); }, 350); },
+    done() { if (dead || !start) return; times = start.end(); start = null; try { store.setItem(key, JSON.stringify({ v: 2, ...times })); } catch { /* then the packer's times will do again */ } box.classList.add('gone'); setTimeout(() => { if (!dead) box.remove(); }, 350); },
     /** A restart: words and bar appear below whatever `host` shows, once it has taken longer than one likes to wait. `more`: stages it has beyond the usual ones, for whoever is quick may press Play before everything is unpacked, or before all of the page is here. */
     again(host, more = []) {
       again?.end(); const line = document.createElement('div'); line.className = 'gc-line late'; line.innerHTML = '<p class="gc-stage"><span></span><i aria-hidden="true"></i></p><div class="gc-bar"><b></b></div>'; host.append(line);

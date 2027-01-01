@@ -3,7 +3,7 @@ import type { Body, Held, Layer, Worker } from './body.ts';
 import { swing } from './keys.ts';
 import { Meets } from './level.ts';
 import type { Keys, Touch } from './moves/kinds.ts';
-import { hand as blank, recorded } from './place.ts';
+import { hand as blank, recorded, Rounds } from './place.ts';
 import { axisOf, J } from './rig.ts';
 import { bring, facingOf, HAND, hold, type Hold, type Laid, laid, lay, theirs, turned } from './touch.ts';
 
@@ -62,7 +62,7 @@ export class InHand implements Worker {
   }
   /** Pockets and heads are places on himself: there the recording, or the keys, know the way. */
   private get outside(): readonly Moment[] { return (this.outside_ ??= this.moments.filter((m) => m.does === 'takes' || m.does === 'lays')); } private outside_: readonly Moment[] | null = null;
-  busy(side: Side): boolean { const t = this.layer.t; return this.gone > 0.3 && (this.tips.some((q) => q[2] === side && t > q[0] - LEAD && t < q[1] + TAIL) || this.outside.some((m) => m.hand === side && t > m.at - REACH && t < m.at + LEAVES)); }
+  busy(side: Side): boolean { const t = this.layer.t; return this.gone > 0.3 && (this.tips.some((q) => q[2] === side && this.rounds.on(this.layer, q[0], q[1], LEAD, TAIL)) || this.outside.some((m) => m.hand === side && t > m.at - REACH && t < m.at + LEAVES)); }
 
   // ---- taking and putting down
   private takes(m: Moment): void {
@@ -122,7 +122,8 @@ export class InHand implements Worker {
       for (const m of this.outside) { if (m.hand !== s) continue; const g = this.share(m.at, m.at + 0.04, REACH, LEAVES); if (g < 0.003 || !this.grasp(b, m)) continue; this.sets(b, s, g); const open = m.does === 'takes' ? (m.done ? 0 : clamp((m.at - this.layer.t) / 0.16, 0, 1)) : m.done ? clamp((this.layer.t - m.at) / 0.14, 0, 1) : 0; if (open > 0) b.curl(s, 'open', open * g * 0.8); }
     }
   }
-  private of(q: Touch): number { return this.share(q[0], q[1], LEAD, TAIL); }
+  private of(q: Touch): number { return this.rounds.share(this.layer, q[0], q[1], LEAD, TAIL) * this.gone * this.here; }
+  private readonly rounds = new Rounds();
   private sets(b: Body, s: Side, w: number, hangs = 0): void { P.toArray(at3); T.toArray(t4); b.put(s, at3, t4, hangs ? down : none, hangs, w); }
   /**
    * Turns the hand about its hollow, until what it holds lies as it should: a knife level over the board, a spoon down into the bowl; and what is full stands upright, or leans over at the lips. Then it brings the tip of it to its place.

@@ -150,8 +150,18 @@ TABLE = {
  "mosquito": (44, "loop 5", "One mosquito, thin and high, close to an ear", "insect summer night buzz whine", "dev/188708: .5-10.5"),
  "bicycle_bell": (84, "hit", "The bell of a bicycle, one ring", "bike ring street cyclist", "eval/405572: 5.35-7.1; 9.05-10.9; 17.85-19.7"),
  "freewheel": (56, "loop 4", "The free wheel of a bicycle ticks while it coasts", "bike hub ratchet coasting cyclist", "dev/433861: 2.6-11.3"),
+ # the sea and boats
+ "water_lap": (58, "loop 18", "Water slaps against a hull, a quay or a jetty", "sea boat harbour lapping waves lake dock", "eval/364694: 0-21.5"),
+ "hull_rush": (72, "loop 2.1", "Water rushes along the side of a boat under way", "sea boat hull bow wave wake sailing", "dev/224011: .5-2.94"),
+ "swim_stroke": (62, "stroke", "One stroke through the water: somebody swims, a paddle", "swimming water sea pool oar paddle splash", "dev/316579: 0-1.45; dev/316580: 0-.98; dev/316586: 0-1.35; dev/316584: .48-1.2"),
+ "body_splash": (84, "phrase", "Somebody falls or jumps into deep water", "splash jump dive sea pool overboard", "dev/320330: 2.2-5.2; 6-9"),
+ "ship_horn": (126, "phrase", "Horn of a ship, one blast", "boat ferry harbour signal fog", "dev/377496: .7-2.45; 3.72-5.55; 7.45-8.85"),
+ "fog_horn": (128, "phrase", "Fog horn on the coast, one long low tone", "ship lighthouse signal sea fog harbour", "dev/371290: .2-4.1; 5.35-9.1; 10.6-14.1; 15.3-17.9"),
+ "boat_creak": (54, "loop 22", "A boat works in the waves: planks and ropes creak", "ship sea wood rope mooring cabin", "dev/411087: 0-29.7"),
+ "rigging": (60, "loop 8", "Lines slap against masts in the wind", "harbour marina sailing boats halyard flagpole mast", "dev/179906: 0-9.8"),
 }
-WHO = {"dev/104815": "TheWah", "dev/146977": "JWMalahy", "dev/147018": "xxqmanxx", "dev/156844": "JGrayArt", "dev/157163": "SteveOShore", "dev/157297": "husky70", "dev/164685": "Adam_N", "dev/188708": "Zywx",
+WHO = {"eval/364694": "alegemaate", "dev/224011": "soundatADM", "dev/316579": "EpicWizard", "dev/316580": "EpicWizard", "dev/316586": "EpicWizard", "dev/316584": "EpicWizard", "dev/320330": "NIkhill Kumar", "dev/377496": "13FPanska_Mokrolusky_Tomas", "dev/371290": "mlppeace", "dev/411087": "jimsim", "dev/179906": "timsc",
+ "dev/104815": "TheWah", "dev/146977": "JWMalahy", "dev/147018": "xxqmanxx", "dev/156844": "JGrayArt", "dev/157163": "SteveOShore", "dev/157297": "husky70", "dev/164685": "Adam_N", "dev/188708": "Zywx",
  "dev/202909": "Phil25", "dev/218306": "SpliceSound", "dev/218308": "SpliceSound", "dev/220295": "GabrielaUPF", "dev/221516": "AlaskaRobotics", "dev/237937": "jankooiker", "dev/240139": "DrFortyseven", "dev/240381": "dividedby.one",
  "dev/257960": "FillSoko", "dev/261336": "Stereo Surgeon", "dev/264783": "johnthewizar", "dev/264787": "johnthewizar", "dev/265311": "GreekIrish", "dev/269117": "VisualPony", "dev/271456": "bdunis4", "dev/272022": "aldenroth2",
  "dev/273979": "superEGsonic", "dev/320139": "OwlStorm", "dev/32918": "ToddBradley", "dev/329908": "jlaclare", "dev/336539": "giddster", "dev/336540": "giddster", "dev/336541": "giddster", "dev/343411": "aslamshoev",
@@ -182,7 +192,7 @@ WHO = {"dev/104815": "TheWah", "dev/146977": "JWMalahy", "dev/147018": "xxqmanxx
  "page/588625": "wilika2", "page/612769": "jb_stems", "page/613293": "birdOfTheNorth", "page/616330": "Novablox", "page/622414": "fluctuating_frequency", "page/62331": "bsumusictech", "page/624419": "GzSound", "page/624530": "John_Dagaz",
  "page/62455": "bsumusictech", "page/631968": "PDaefaul", "vsco/Keys/Upright Piano/Player_dyn2_rr1_008.wav": "Simon Dalzell, Versilian Studios (VS Chamber Orchestra: Community Edition)", "vsco/Keys/Upright Piano/Player_dyn2_rr1_012.wav": "Simon Dalzell, Versilian Studios (VS Chamber Orchestra: Community Edition)", "vsco/Keys/Upright Piano/Player_dyn2_rr1_016.wav": "Simon Dalzell, Versilian Studios (VS Chamber Orchestra: Community Edition)", "vsco/Keys/Upright Piano/Player_dyn2_rr1_020.wav": "Simon Dalzell, Versilian Studios (VS Chamber Orchestra: Community Edition)", "vsco/Keys/Upright Piano/Player_dyn2_rr1_024.wav": "Simon Dalzell, Versilian Studios (VS Chamber Orchestra: Community Edition)", "vsco/Keys/Upright Piano/Player_dyn2_rr1_028.wav": "Simon Dalzell, Versilian Studios (VS Chamber Orchestra: Community Edition)",
  "vsco/Keys/Upright Piano/Player_dyn2_rr1_032.wav": "Simon Dalzell, Versilian Studios (VS Chamber Orchestra: Community Edition)"}
-BY = {"dev/220295": "CC-BY-3.0", "dev/404539": "CC-BY-4.0", "dev/404540": "CC-BY-4.0", "dev/404543": "CC-BY-4.0", "dev/404544": "CC-BY-4.0", "dev/404545": "CC-BY-4.0", "dev/404551": "CC-BY-4.0", "dev/404553": "CC-BY-4.0",
+BY = {"dev/411087": "CC-BY-3.0", "dev/220295": "CC-BY-3.0", "dev/404539": "CC-BY-4.0", "dev/404540": "CC-BY-4.0", "dev/404543": "CC-BY-4.0", "dev/404544": "CC-BY-4.0", "dev/404545": "CC-BY-4.0", "dev/404551": "CC-BY-4.0", "dev/404553": "CC-BY-4.0",
  "dev/404554": "CC-BY-4.0", "dev/404555": "CC-BY-4.0", "page/220297": "CC-BY-3.0", "page/220299": "CC-BY-3.0"} # clips that are not CC0
 NOISY = {"page/492346", "dev/269117", "dev/336540", "dev/336539", "eval/382998", "eval/425782", "eval/340363", "page/491965", "page/577968", "dev/273979",
  "dev/336541", "eval/383734", "dev/271456", "eval/405629", "eval/249322", "dev/399184", "dev/399186", "page/631968", "page/406807", "dev/360484",

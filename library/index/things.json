@@ -5392,6 +5392,774 @@
   "author": "gecam",
   "source": "made by engine/src/props"
  },
+ "work_light": {
+  "kind": "model",
+  "about": "Two halogen work lights on a yellow tripod; they burn after dark, or with lit: true (1.9 m high)",
+  "tags": [
+   "floodlight",
+   "flood",
+   "lamp",
+   "site",
+   "construction",
+   "building",
+   "garage",
+   "night",
+   "bright",
+   "stand",
+   "light"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.942,
+    1.837,
+    1.428
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 9,
+   "lamps": [
+    {
+     "at": [
+      -0.27,
+      1.74,
+      0.075
+     ],
+     "look": [
+      -0.7,
+      1.05,
+      3
+     ],
+     "kind": "spot",
+     "lm": 4200,
+     "kelvin": 3000,
+     "angle": 105,
+     "soft": 1,
+     "radius": 0.055
+    },
+    {
+     "at": [
+      0.27,
+      1.74,
+      0.075
+     ],
+     "look": [
+      0.7,
+      1.05,
+      3
+     ],
+     "kind": "spot",
+     "lm": 4200,
+     "kelvin": 3000,
+     "angle": 105,
+     "soft": 1,
+     "radius": 0.055
+    }
+   ]
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "searchlight": {
+  "kind": "model",
+  "about": "Searchlight on a turning yoke, a narrow white beam; it burns after dark, or with lit: true (1.6 m high)",
+  "tags": [
+   "spotlight",
+   "beam",
+   "guard",
+   "tower",
+   "camp",
+   "prison",
+   "harbour",
+   "airfield",
+   "night",
+   "military",
+   "lamp",
+   "light"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.825,
+    1.605,
+    0.73
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 60,
+   "lamps": [
+    {
+     "at": [
+      0,
+      1.28,
+      0.24
+     ],
+     "look": [
+      0,
+      1.28,
+      9
+     ],
+     "kind": "spot",
+     "lm": 26000,
+     "kelvin": 5400,
+     "angle": 9,
+     "soft": 0.5,
+     "radius": 0.12,
+     "in": "head"
+    }
+   ]
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "studio_light": {
+  "kind": "model",
+  "about": "Softbox on a stand, as photographers and film crews use it; it burns after dark, or with lit: true (2.1 m high)",
+  "tags": [
+   "soft",
+   "box",
+   "photo",
+   "studio",
+   "film",
+   "set",
+   "photographer",
+   "lamp",
+   "light",
+   "flash",
+   "stand"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.821,
+    2.159,
+    1.023
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 5,
+   "lamps": [
+    {
+     "at": [
+      0,
+      1.752,
+      0.302
+     ],
+     "look": [
+      0,
+      1.15,
+      2.6
+     ],
+     "kind": "panel",
+     "lm": 3800,
+     "kelvin": 5200,
+     "size": [
+      0.62,
+      0.86
+     ]
+    }
+   ]
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "control_desk": {
+  "kind": "model",
+  "about": "Control desk of a plant or a ship: four dials, two rows of switches, buttons and warning lamps on a sloping panel (1.6 m wide)",
+  "tags": [
+   "console",
+   "panel",
+   "controls",
+   "instruments",
+   "gauges",
+   "dials",
+   "switches",
+   "buttons",
+   "bridge",
+   "reactor",
+   "laboratory",
+   "submarine",
+   "spaceship",
+   "machine",
+   "control",
+   "room"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.62,
+    1.133,
+    0.74
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 140
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "monitor_wall": {
+  "kind": "model",
+  "about": "Six small monitors in a steel rack, each with the grey picture of a watching camera (1.5 m wide, 1.8 m high)",
+  "tags": [
+   "cctv",
+   "surveillance",
+   "security",
+   "guard",
+   "screens",
+   "televisions",
+   "control",
+   "room",
+   "video",
+   "bank",
+   "rack"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.52,
+    1.8,
+    0.52
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 110,
+   "lamps": [
+    {
+     "at": [
+      0,
+      1.32,
+      0.31
+     ],
+     "look": [
+      0,
+      1.3,
+      3
+     ],
+     "kind": "panel",
+     "lm": 210,
+     "kelvin": 7600,
+     "size": [
+      1.2,
+      0.8
+     ],
+     "bare": true
+    }
+   ]
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "valve_wheel": {
+  "kind": "model",
+  "about": "Red handwheel on the valve of an upright pipe (1.7 m high)",
+  "tags": [
+   "pipe",
+   "water",
+   "gas",
+   "steam",
+   "pressure",
+   "industrial",
+   "plant",
+   "shut",
+   "turn",
+   "wheel",
+   "handwheel",
+   "tap"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.367,
+    1.7,
+    0.43
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 70
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "winch_hand": {
+  "kind": "model",
+  "about": "Hand winch: a drum with wire rope in a steel frame, a crank on its right (0.9 m high)",
+  "tags": [
+   "crank",
+   "rope",
+   "cable",
+   "drum",
+   "hoist",
+   "lift",
+   "pull",
+   "stage",
+   "drawbridge",
+   "gate",
+   "wind"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.802,
+    0.99,
+    0.843
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 45
+  },
+  "needs": [
+   "grime",
+   "plywood",
+   "ratchet"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "lever_floor": {
+  "kind": "model",
+  "about": "Big lever in an iron quadrant on the floor, as in signal boxes and power stations (1.2 m high)",
+  "tags": [
+   "switch",
+   "pull",
+   "throw",
+   "handle",
+   "signal",
+   "points",
+   "railway",
+   "machine",
+   "power",
+   "trap",
+   "door",
+   "mechanism"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.28,
+    1.168,
+    0.64
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 55
+  },
+  "needs": [
+   "grime",
+   "impact_metal"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "generator_diesel": {
+  "kind": "model",
+  "about": "Yellow diesel generator on a skid, with exhaust, sockets and dials (1.6 m long)",
+  "tags": [
+   "power",
+   "electricity",
+   "engine",
+   "motor",
+   "machine",
+   "site",
+   "camp",
+   "emergency",
+   "noise",
+   "fuel",
+   "set",
+   "genset"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.857,
+    1.321,
+    1.272
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 520
+  },
+  "needs": [
+   "generator",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "fence_chain_link": {
+  "kind": "model",
+  "about": "A field of chain-link fence between two posts, three strands of barbed wire on top; the next one stands 3 m beside it (3 m wide, 2.5 m high)",
+  "tags": [
+   "wire",
+   "mesh",
+   "security",
+   "compound",
+   "prison",
+   "airport",
+   "site",
+   "boundary",
+   "border",
+   "barbed"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    3.051,
+    2.581,
+    0.301
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 60
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "fence_barbed_wire": {
+  "kind": "model",
+  "about": "Five strands of barbed wire between two wooden posts; the next field stands 3 m beside it (3 m wide, 1.5 m high)",
+  "tags": [
+   "wire",
+   "field",
+   "pasture",
+   "trench",
+   "military",
+   "camp",
+   "border",
+   "farm",
+   "boundary"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    3.109,
+    1.752,
+    0.121
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 25
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sign_board": {
+  "kind": "model",
+  "about": "White wooden board on two posts with words of your own, on both sides (1.3 m wide, 1.7 m high)",
+  "tags": [
+   "sign",
+   "notice",
+   "words",
+   "text",
+   "own",
+   "private",
+   "property",
+   "camp",
+   "park",
+   "village",
+   "shop",
+   "information",
+   "placard"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.3,
+    2.02,
+    0.132
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "weight": 22
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sign_highway": {
+  "kind": "model",
+  "about": "Green motorway sign on two steel posts with words of your own in white; a line break in them begins a new line (3.4 m wide, 4.4 m high)",
+  "tags": [
+   "road",
+   "sign",
+   "direction",
+   "exit",
+   "highway",
+   "freeway",
+   "interstate",
+   "words",
+   "text",
+   "own",
+   "town",
+   "distance"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    3.4,
+    4.8,
+    0.173
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 160
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "chalkboard": {
+  "kind": "model",
+  "about": "School blackboard on a wooden stand with words of your own in chalk (1.6 m wide, 1.9 m high)",
+  "tags": [
+   "blackboard",
+   "school",
+   "classroom",
+   "board",
+   "chalk",
+   "words",
+   "text",
+   "own",
+   "menu",
+   "lesson",
+   "plan",
+   "briefing"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.78,
+    1.86,
+    0.6
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "weight": 30
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "candelabra": {
+  "kind": "model",
+  "about": "Brass candelabrum for the floor with five candles; they burn after dark, or with lit: true (1.6 m high)",
+  "tags": [
+   "candlestick",
+   "candles",
+   "church",
+   "chapel",
+   "castle",
+   "gothic",
+   "wedding",
+   "altar",
+   "vampire",
+   "light",
+   "lamp"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.367,
+    1.641,
+    0.367
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 8,
+   "lamps": [
+    {
+     "at": [
+      0,
+      1.66,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 62,
+     "kelvin": 1850,
+     "radius": 0.05,
+     "bare": true
+    }
+   ]
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "lectern": {
+  "kind": "model",
+  "about": "Wooden lectern with a sloping top for papers (1.2 m high)",
+  "tags": [
+   "pulpit",
+   "podium",
+   "speaker",
+   "speech",
+   "church",
+   "chapel",
+   "lecture",
+   "hall",
+   "court",
+   "conference",
+   "desk",
+   "stand"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.62,
+    1.242,
+    0.48
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "weight": 28
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "rail_track": {
+  "kind": "model",
+  "about": "Six metres of railway track along its front and back: rails, wooden sleepers, ballast; the next piece lies 6 m on (standard gauge)",
+  "tags": [
+   "railway",
+   "railroad",
+   "train",
+   "rails",
+   "sleepers",
+   "line",
+   "tracks",
+   "station",
+   "crossing",
+   "goods"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    4,
+    0.387,
+    6
+   ],
+   "surface": "gravel",
+   "solid": "mesh",
+   "weight": 900
+  },
+  "needs": [
+   "gravel_yard",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "scaffold": {
+  "kind": "model",
+  "about": "Scaffold of steel tubes with a deck of planks one can stand on, 2 m up, and a ladder at its side (2.5 m wide)",
+  "tags": [
+   "scaffolding",
+   "construction",
+   "building",
+   "site",
+   "tower",
+   "platform",
+   "film",
+   "set",
+   "painter",
+   "climb"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    2.678,
+    3.05,
+    1.292
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 180
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
  "secateurs": {
   "kind": "model",
   "about": "Garden secateurs with red handles and a hooked lower blade, worn (20 cm)",
@@ -5874,6 +6642,120 @@
    "grime",
    "impact_metal",
    "metal_corrugated_dull"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "garage_door": {
+  "kind": "model",
+  "about": "Garage door of four hinged sections that runs up on rails and back under the ceiling: from outside its front, from inside springs and rails. It stands behind an opening of `width` x `height` (2.9 x 2.5 x 2.4 m wide, high, deep): g.props.opens('garage_door')",
+  "tags": [
+   "overhead",
+   "sectional",
+   "roll",
+   "up",
+   "over",
+   "door",
+   "house",
+   "drive",
+   "car",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    2.85,
+    2.534,
+    2.365
+   ],
+   "surface": "metal",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "door_garage",
+   "door_metal_slam",
+   "grime",
+   "impact_metal"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "coffin": {
+  "kind": "model",
+  "about": "Wooden coffin with brass handles and a white lining whose lid opens; its head is at its left (2.0 m long) (2.0 x 0.43 x 0.71 m wide, high, deep): g.props.opens('coffin')",
+  "tags": [
+   "casket",
+   "funeral",
+   "grave",
+   "vampire",
+   "crypt",
+   "church",
+   "burial",
+   "dead",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    2.048,
+    0.429,
+    0.714
+   ],
+   "surface": "wood",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "creak_floor",
+   "door_handle",
+   "fabric_linen",
+   "grime",
+   "impact_wood",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "boom_gate": {
+  "kind": "model",
+  "about": "Road barrier: a red and white arm that swings up from its post, `width` metres across (5.2 x 1.2 x 0.51 m wide, high, deep): g.props.opens('boom_gate')",
+  "tags": [
+   "barrier",
+   "boom",
+   "checkpoint",
+   "border",
+   "toll",
+   "parking",
+   "gate",
+   "road",
+   "camp",
+   "guard",
+   "level",
+   "crossing",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    5.2,
+    1.18,
+    0.51
+   ],
+   "surface": "metal",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "gate_creak",
+   "grime",
+   "impact_metal"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",
@@ -6859,6 +7741,79 @@
   "author": "gecam",
   "source": "made by engine/src/props"
  },
+ "opens:garage": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('garage'): garage_door",
+  "needs": [
+   "garage_door"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "overhead_door": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for garage_door",
+  "needs": [
+   "garage_door"
+  ],
+  "files": {},
+  "data": {
+   "as": "garage_door",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:overhead_door": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('overhead_door'): garage_door",
+  "needs": [
+   "garage_door"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "roll_up_door": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for garage_door",
+  "needs": [
+   "garage_door"
+  ],
+  "files": {},
+  "data": {
+   "as": "garage_door",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:roll_up_door": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('roll_up_door'): garage_door",
+  "needs": [
+   "garage_door"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
  "breaker_box": {
   "kind": "model",
   "hidden": true,
@@ -6942,6 +7897,126 @@
   "about": "g.props.opens('letterbox'): letter_box",
   "needs": [
    "letter_box"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "casket": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for coffin",
+  "needs": [
+   "coffin"
+  ],
+  "files": {},
+  "data": {
+   "as": "coffin",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:casket": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('casket'): coffin",
+  "needs": [
+   "coffin"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "barrier_gate": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for boom_gate",
+  "needs": [
+   "boom_gate"
+  ],
+  "files": {},
+  "data": {
+   "as": "boom_gate",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:barrier_gate": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('barrier_gate'): boom_gate",
+  "needs": [
+   "boom_gate"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "boom_barrier": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for boom_gate",
+  "needs": [
+   "boom_gate"
+  ],
+  "files": {},
+  "data": {
+   "as": "boom_gate",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:boom_barrier": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('boom_barrier'): boom_gate",
+  "needs": [
+   "boom_gate"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "toll_barrier": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for boom_gate",
+  "needs": [
+   "boom_gate"
+  ],
+  "files": {},
+  "data": {
+   "as": "boom_gate",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:toll_barrier": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('toll_barrier'): boom_gate",
+  "needs": [
+   "boom_gate"
   ],
   "files": {},
   "bytes": 0,
@@ -7059,6 +8134,45 @@
   "about": "g.props.opens('stage_door')",
   "needs": [
    "stage_door"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:garage_door": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('garage_door')",
+  "needs": [
+   "garage_door"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:coffin": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('coffin')",
+  "needs": [
+   "coffin"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:boom_gate": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('boom_gate')",
+  "needs": [
+   "boom_gate"
   ],
   "files": {},
   "bytes": 0,

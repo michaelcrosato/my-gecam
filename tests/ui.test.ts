@@ -10,7 +10,7 @@ import { captionLength, captionPhase, placeCaption } from '../engine/src/ui/capt
 import { COLUMNS, Cues, pages, PRINT, PRINTED, readingTime, spokenOnly, spreadOf } from '../engine/src/ui/cues.ts';
 import { badRange, Jumps, type Range, reading } from '../engine/src/ui/gauges.ts';
 import { Robot, separateHands } from '../engine/src/ui/hands.ts';
-import { write } from '../engine/src/ui/lettering.ts';
+import { romText, write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
 import { addressRows, breakRows, KINDS, onSheets, type PaperKind, sharedOut, sheetsOf, sheetTime, sketchRoom } from '../engine/src/ui/paper.ts';
 import { plate } from '../engine/src/ui/keys.ts';
@@ -19,16 +19,25 @@ import { AIR, area, BLOCK, boxesOf, clash, corner, type Rect, Room } from '../en
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
+import { checkScreens, freeOf } from '../engine/src/ui/own-pages.ts';
 import { CARD, PAGE, type Title, Turns } from '../engine/src/ui/turns.ts';
 import { Quaternion, Vector3 } from 'three/webgpu';
 import { Cam } from '../engine/src/camera/index.ts';
+import { OWN } from '../engine/src/core/own-lines.ts';
 import { tongue, width } from '../engine/src/core/tongue.ts';
+import { presets } from '../engine/src/input/presets.ts';
+import { inputSettings } from '../engine/src/input/menu.ts';
 import { actionsFor } from '../engine/src/input/sets.ts';
 import { Hud } from '../engine/src/ui/hud.ts';
 import { Ui } from '../engine/src/ui/index.ts';
 import { Marks } from '../engine/src/ui/marks.ts';
 import { Reader } from '../engine/src/ui/reader.ts';
+import { GameScreens } from '../engine/src/ui/screens.ts';
+import { Couch } from '../engine/src/ui/join.ts';
+import * as penOf from '../engine/src/ui/pen.ts';
+import { Sheet } from '../engine/src/ui/sheet.ts';
 import { Space } from '../engine/src/ui/space.ts';
+import { Told } from '../engine/src/ui/told.ts';
 import { titleRows } from '../engine/src/ui/paper.ts';
 import { rig } from './helpers/input.ts';
 
@@ -162,6 +171,10 @@ describe('closed captions', () => {
     const c = new Cues(); c.add('Did you hear that?'); const need = readingTime(['DID YOU HEAR THAT?']);
     show(c, need - 0.1); assert.deepEqual(c.rows, ['DID YOU HEAR THAT?']); show(c, 0.3); assert.deepEqual(c.rows, []);
   });
+  test('when somebody begins to read, what has been said to the end goes at once, and whoever still speaks is written on', () => {
+    const c = new Cues(); c.add('It ran out in October. Do not tell my wife.', { who: 'Tibbs', seconds: 1.2 }); show(c, 1.3); assert.ok(c.rows.length, 'nobody can read that fast'); c.add('Abel to barrier two, do you hear me?', { seconds: 4 }); c.yields(); assert.ok(c.rows.length && !/OCTOBER|WIFE/.test(c.rows.join(' ')), c.rows.join(' / ')); show(c, 4.6); c.yields(); assert.equal(c.rows.length, 0);
+    c.add('Footsteps', { who: 'Behind', noise: true }); c.yields(); assert.deepEqual(c.rows, ['BEHIND: FOOTSTEPS'], 'what nobody says aloud stays until it can have been read'); show(c, 3); assert.equal(c.rows.length, 0);
+  });
   test('with a voice it lasts as long as the voice', () => { const c = new Cues(); c.add('Did you hear that?', { seconds: 5 }); show(c, 5); assert.equal(c.rows.length, 1); show(c, 0.7); assert.equal(c.rows.length, 0); });
   test('an unseen speaker is named once, not in every sentence', () => {
     const c = new Cues(); c.add('Over here.', { who: 'Theo', unclear: true }); assert.deepEqual(c.rows, ['THEO: OVER HERE.']); show(c, 2); c.add('Hurry up.', { who: 'Theo', unclear: true }); assert.deepEqual(c.rows, ['HURRY UP.']);
@@ -228,6 +241,12 @@ describe('running order', () => {
 describe('lettering for a game of its own', () => {
   test('everything the help page names can be imported', async () => { const api = await import('../engine/src/index.ts') as Record<string, unknown>; for (const n of ['write', 'fit', 'shadowText', 'ringText', 'thinText', 'romText']) assert.equal(typeof api[n], 'function', n); for (const n of ['FACE', 'DISPLAY', 'DECODER', 'MATRIX']) assert.equal(typeof api[n], 'object', n); });
   test('a wrong word is explained before anything is drawn', () => { const pen = null as never; assert.throws(() => write(pen, 'A', 0, 0, { face: 'netwrk' as never }), /did you mean face: "network"/); assert.throws(() => write(pen, 'A', 0, 0, { align: 'centre' as never }), /did you mean align: "center"/); assert.throws(() => write(pen, 'A', 0, 0, { colour: 'red' } as never), /did you mean "color"/); assert.throws(() => write(pen, 'A', 0, 0, { size: 0 }), /number above 0/); });
+  test('camera lettering stands where the game has put it, on a page of any height: in a window lower than the 480 lines of a tape as well', () => {
+    for (const high of [1080, 481, 480, 400, 300]) {
+      const k = high / 480, laid: number[] = []; let m = { a: k, d: k, e: 0, f: 0 }; const c: any = { save() {}, restore() {}, getTransform: () => m, setTransform: (a: number, _b: number, _c: number, d: number, e: number, f: number) => { m = { a, d, e, f }; }, drawImage: (_sheet: unknown, _x: number, y: number) => { laid.push(m.d * y + m.f); } }; romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', 40, 440);
+      assert.ok(laid.length === 1 && Math.abs(laid[0]! - 438 * k) < 2, `${high} high: at ${laid} and not at ${(438 * k).toFixed(0)}`);
+    }
+  });
 });
 
 describe('subtitles of a film', () => {
@@ -273,8 +292,11 @@ describe('the small title finds a corner', () => {
 });
 
 test('a run from a checkpoint gets through to the session with all it was given', async () => {
-  const calls: unknown[][] = [], s = { spec: { controls: 'walk' }, input: 'real', begin: async (...a: unknown[]) => { calls.push(a); } }, hands = separateHands(s as never);
-  await s.begin(false, undefined, { strip: 2 }); assert.deepEqual(calls, [[false, undefined, { strip: 2 }]]); assert.equal(s.input, 'real'); await s.begin(true); assert.deepEqual(calls[1], [true]); assert.equal(s.input, hands.robot);
+  const calls: unknown[][] = [], real = { named() {} }, s = { spec: { controls: 'walk' }, input: real as unknown, begin: async (...a: unknown[]) => { calls.push(a); } }, hands = separateHands(s as never);
+  await s.begin(false, undefined, { strip: 2 }); assert.deepEqual(calls, [[false, undefined, { strip: 2 }]]); assert.equal(s.input, real); await s.begin(true); assert.deepEqual(calls[1], [true]); assert.equal(s.input, hands.robot);
+});
+test('what a run has called its buttons is over with it: on the title they have their own names again', async () => {
+  const { input } = rig({ actions: { film: { type: 'button', pad: 'R1', keys: 'R', label: 'Record' } } as any }), s = { spec: { controls: 'none' }, input, begin: async () => {} }, { real } = separateHands(s as never), label = (): unknown => real.need('film', null, 'test').def.label; await s.begin(...([false] as unknown as [])); input.relabel('film', 'Stop'); assert.equal(label(), 'Stop'); await s.begin(...([true] as unknown as [])); assert.equal(label(), 'Record');
 });
 
 describe('banners', () => {
@@ -287,6 +309,47 @@ describe('banners', () => {
     const n = bannerLength('WRECK AHEAD - GO LOW'); assert.ok(n > 3 && n < 4.5);
     const at = (style: 'network' | 'film', t: number): number => bannerPhase(style, t, n); assert.deepEqual([0, 0.2, 0.4, 0.6, 0.9, 1.1, n - 0.01, n].map((t) => at('network', t)), [1, 1, 0, 1, 0, 1, 1, 0]);
     assert.ok(at('film', 0.05) < 0.2); assert.equal(at('film', n / 2), 1); assert.ok(at('film', n - 0.05) < 0.2);
+  });
+});
+
+describe('pages that nothing may take along', () => {
+  const g = globalThis as any, screens = (o: object): any => Object.assign(Object.create(GameScreens.prototype), o);
+  test('a line of the results that names what cannot be meant costs nobody the menu: it stays as it is written, its author hears of it, and the rest of the line is as ever', () => {
+    const was = g.reportError, said: string[] = []; g.reportError = (e: Error) => { said.push(e.message); }; try {
+      for (const device of ['kbm', 'pad', 'touch'] as const) { const u = screens({ input: rig({ actions: presets.walk() as any, device }).input, couch: { on: false } }), line = u.named('Try {jump.up} & {nobody}, hold {crouch}') as string; assert.match(line, /^Try \{jump\.up\} &amp; \{nobody\}, hold <span/); assert.equal(said.length, 1); assert.match(said.splice(0).join(), /\{jump\.up\} names one way of "jump", and that is a button/); u.named('Hold {crouch}, then {move.back}'); assert.deepEqual(said, []); }
+    } finally { g.reportError = was; }
+  });
+  test('a row of a game\'s own in which something breaks is left out or does nothing, its author hears of it, and every menu is there', () => {
+    const was = g.reportError, said: string[] = []; g.reportError = (e: Error) => { said.push(e.message); }; try {
+      const did: string[] = [], breaks = (): never => { throw new Error('there is no boat yet'); }, good = { label: (_: unknown, s: any) => `${s.found} found`, go: () => { did.push('went'); } }, rows: any = { broken: { label: breaks, read: ['x'] }, good, none: { label: (_: unknown, s: any) => s.boat && 'The boat', read: ['x'] }, reads: { label: 'The log', read: breaks }, goes: { label: 'Away', go: breaks } };
+      const u = screens({ input: {}, couch: { on: false }, sheet: (label: string) => did.push(`page ${label}`), go: () => did.push('a new run'), s: { round: null, world: [{}, { found: 2, boat: undefined }], pause: (on: boolean) => did.push(on ? 'pauses' : 'goes on') } }), of = (menu: string, ids: string[]): any[] => { u.s.spec = { screens: { rows: { [menu]: Object.fromEntries(ids.map((id) => [id, rows[id]])) } } }; return u.extra(menu); };
+      for (const menu of ['title', 'pause', 'results']) { assert.deepEqual(of(menu, ['broken', 'good', 'none']).map((i) => i.label), ['2 found'], menu); assert.deepEqual(said.splice(0), ['there is no boat yet']); }
+      for (const id of ['reads', 'goes']) { of('pause', [id])[0].onSelect(); assert.deepEqual([said.splice(0), did], [['there is no boat yet'], []], `${id}: the menu stays as it is`); } of('pause', ['good'])[0].onSelect(); assert.deepEqual(did, ['went', 'goes on']);
+    } finally { g.reportError = was; }
+  });
+  test('"From the Mill" and "Left thumb: steer" are made of lines that are in the list: nobody is sent to look for them', () => {
+    const lines: Record<string, unknown> = { 'checkpoint.mill': 'The Mill', 'action.steer': 'Steer', 'action.glance': 'Look around' }; for (const group of Object.values(OWN)) for (const [id, text] of group) lines[id] = text;
+    tongue.start((id) => (id === 'game-lines' ? JSON.stringify({ language: 'en', lines }) : null), null, null, ['en']); tongue.watch = true; try {
+      const { input } = rig({ actions: presets.drive() as any, device: 'touch' }), all: string[] = [], u = screens({ input, christen() {}, sets: [{ genre: 'drive', mode: null }], couch: { on: false }, thumbs: { plan: { stick: 'steer', look: 'glance', buttons: [] } }, s: { spec: {}, checkpoint: { name: 'The Mill', data: {} } }, stack: [] }); Object.defineProperty(u, 'further', { value: true });
+      for (const ask of [true, false]) { const [row] = u.checkpoint(ask); all.push(tongue.show('engine', row.label)); row.onSelect = ask ? row.onSelect : () => {}; input.update(1 / 60); row.onSelect(); all.push(tongue.show('engine', row.label)); } assert.deepEqual(all, ['From the Mill', 'From the Mill? Press again', 'From the Mill', 'From the Mill']);
+      for (const touchSide of ['right', 'left'] as const) { input.set({ touchSide }); assert.match(u.helps().replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '), touchSide === 'left' ? /Right thumb: steer/ : /Left thumb: steer/); } assert.deepEqual([...tongue.missing.values()].map((m) => m.text), []);
+    } finally { tongue.start(() => null, null, null, ['en']); tongue.watch = false; }
+  });
+  test('whether a button is to be held or pressed is asked of buttons only: a game may call a lever of its own "aim", and the settings open', () => {
+    const lever = { type: 'axis', pad: { minus: 'left', plus: 'right' }, keys: { minus: '1', plus: '2' }, label: 'Turret' }; for (const [aim, holds] of [[lever, []], [{ type: 'button', pad: 'down', keys: 'J', label: 'Aim' }, ['aim']]] as const) {
+      const actions = { ...presets.drive(), aim } as any, { input, frame } = rig({ actions }) as any; frame(); input.value('steer'); if (holds.length) input.held('aim'); else input.value('aim'); const u = screens({ input, sets: [{ genre: 'drive', mode: null }], s: { spec: { actions: { aim } }, run: null }, hands: { robot: rig({ actions }).input, demo: false } }); assert.deepEqual(u.holds, holds); assert.ok(inputSettings(input, { holds: u.holds }).length > 0);
+    }
+  });
+  test('whoever films a scene while others are taking their seats gets it: that page goes with its keys, and the title is made', () => {
+    const log: string[] = [], u = screens({ phase: 'title', stage: { dataset: {} }, stack: [], main: null, hud: { small: null, show() {} }, couch: Object.assign(Object.create(Couch.prototype), { page: { close: () => log.push('the seats go') } }), rest() {}, lift() {}, title: () => log.push('the title comes') });
+    u.show('title'); assert.deepEqual(log, [], 'the next demo behind it takes nobody from there'); u.closeAll(); u.show('title'); assert.deepEqual(log, ['the seats go', 'the title comes']); u.closeAll(); assert.equal(log.length, 2);
+  });
+  test('what a game writes on a page of its own says on a phone as well which way to push', () => {
+    const was = g.Path2D; g.Path2D = class { d: string; constructor(d: string) { this.d = d; } }; try {
+      const drawn = (genre: 'walk' | 'fly' | 'drive', text: string, settings = {}): string => { const { input } = rig({ actions: presets[genre]() as any, device: 'touch', settings }), c = pen(), all: string[] = [], had = penOf.readBy([input]); c.stroke = (p?: { d: string }) => { if (p && all.at(-1) !== p.d) all.push(p.d); }; c.fillText = (t: string) => { if (all.at(-1) !== t) all.push(t); }; try { penOf.write(c, text, 0, 0, { edge: 'none' }); } finally { penOf.readBy(had); } return all.join(' '); }, ways = (t: string[], ...more: [object?]): string[] => t.map((w) => drawn('walk', `{${w}}`, ...more));
+      const all = ways(['move.left', 'move.right', 'move.forward', 'move.back', 'zoom+', 'zoom-', 'move']); assert.equal(new Set(all).size, 7, all.join(' | ')); assert.deepEqual(all.slice(4), ['T', 'W', 'Move'], 'as on the rocker; and without a way its name'); const [up, down] = ways(['look.up', 'look.down']); assert.deepEqual([up, down], [all[2], all[3]]); assert.deepEqual(ways(['look.up', 'look.down'], { invertY: true }), [down, up]);
+      assert.notEqual(drawn('fly', '{throttle+}'), drawn('fly', '{throttle-}')); assert.equal(drawn('drive', '{steer.left}'), all[0]); assert.equal(drawn('walk', '{jump.up}'), '{jump.up}', 'what cannot be meant stays as it is written');
+    } finally { if (was) g.Path2D = was; else delete g.Path2D; }
   });
 });
 
@@ -303,6 +366,17 @@ describe('the title takes turns with its scenes', () => {
   });
   test('whoever moves through the menu keeps it', () => { const t = new Turns(); for (let i = 0; i < 5; i++) { assert.deepEqual(run(t, 8), []); assert.equal(t.wake(), false); } });
   test('a page has a time of its own, a minute at least, and does not close while its text still rolls', () => { assert.ok(PAGE >= 60); for (const page of [PAGE, PAGE * 2]) { const t = new Turns(); assert.deepEqual(run(t, page + 30, { page, reading: true }), []); assert.deepEqual(run(t, page - 0.1, { page }), []); assert.equal(run(t, 0.2, { page })[0]?.[0], 'close'); assert.deepEqual(run(t, 0.1), [['clip', 0]]); } });
+  test('pages and rows of a game\'s own are checked, and mistakes are explained', () => {
+    const say = (screens: unknown, what: RegExp) => assert.throws(() => checkScreens(screens), what); checkScreens(undefined); checkScreens({}); checkScreens({ title: () => true, pause: () => undefined, rows: { pause: { map: { label: 'The map', draw: () => undefined }, out: { label: () => null, go: () => undefined, sure: true } }, title: { log: { label: 'The log', read: ['One'] } } }, behind: { args: { shot: 'poster' } } });
+    const all = { left: 0, top: 0, right: 100, bottom: 100 }; assert.deepEqual(freeOf(all, { left: 0, top: 80, right: 40, bottom: 100 }, 5), { ...all, bottom: 75 }, 'above rows at the foot'); assert.deepEqual(freeOf(all, { left: 70, top: 10, right: 100, bottom: 90 }, 5), { ...all, right: 65 }, 'beside rows at the right'); assert.deepEqual(freeOf(all, { left: 0, top: 0, right: 45, bottom: 90 }, 5), { ...all, left: 50 }, 'beside rows at the left');
+    checkScreens({ behind: { skip: 15, seed: 3 } }); checkScreens({ behind: { challenge: 'last-battery' } }); for (const skip of [-1, 15.1, 1200, 1e308]) say({ behind: { skip } }, new RegExp(`behind: skip is ${String(skip).replace(/[.+]/g, '\\$&')}[^]*15 seconds`)); say({ behind: { skip: NaN } }, /skip/); say({ behind: { args: { act: 2 } } }, /behind: args\.act is a number[^]*'2'/); say({ behind: { seed: 1.5 } }, /seed/); say({ behind: { challenge: 'last-battery', from: 3 } }, /behind: it has a challenge and from/); assert.throws(() => checkScreens({ behind: { challenge: 'last-batery' } }, { challenges: { 'last-battery': {} } } as any), /no challenge "last-batery"[^]*did you mean last-battery/);
+    say({ titel: () => 1 }, /title/); say({ pause: 'yes' }, /pause/); say({ rows: { pasue: {} } }, /pause/); say({ rows: { pause: { map: { label: 'The map' } } } }, /map: it does nothing[^]*draw: \(c, p, g, s\)/); say({ rows: { pause: { map: { label: 'The map', read: ['x'], go: () => 1 } } } }, /it has read and go/); say({ rows: { pause: { map: { label: 'The map of all that lies there', read: ['x'] } } } }, /26 letters/);
+    say({ rows: { title: { a: { label: 'A', read: ['x'] }, b: { label: 'B', read: ['x'] }, c: { label: 'C', read: ['x'] } } } }, /there are 3 rows[^]*2 at most/); say({ rows: { pause: { map: { label: 'The map', read: 'x' } } } }, /read is "x"/); say({ rows: { pause: { map: () => 1 } } }, /map/); say({ behind: { arg: 1 } }, /args/);
+  });
+  test('a game may give its title another rhythm: how long the card stands at first, and between two scenes', () => {
+    const t = new Turns(4, 1); assert.deepEqual(run(t, 5), [['clip', 4]]); assert.equal(t.step(1 / 60, { ...QUIET, ended: true }), 'card'); assert.deepEqual(run(t, 2), [['clip', 1]]); const none = new Turns(4, 0); run(none, 5); none.step(1 / 60, { ...QUIET, ended: true }); assert.equal(none.step(1 / 60, { ...QUIET, ready: false }), 'build'); assert.equal(none.step(1 / 60, { ...QUIET, building: true }), null); assert.equal(none.step(1 / 60, QUIET), 'clip', 'as soon as it is there');
+    const woken = new Turns(4, 0); run(woken, 5); woken.wake(); assert.deepEqual(run(woken, 5), [['clip', 4]], 'whoever touches something has the time to read'); assert.deepEqual(run(new Turns(4), 5), [['clip', 4]]);
+  });
   test('without a card one scene follows the other, for whoever films', () => { const t = new Turns(0); assert.equal(t.step(1 / 60, QUIET), 'clip'); assert.equal(t.step(1 / 60, { ...QUIET, ended: true }), 'card'); assert.equal(t.step(1 / 60, { ...QUIET, ready: false }), 'build'); assert.equal(t.step(1 / 60, QUIET), 'clip'); });
 });
 
@@ -424,12 +498,24 @@ describe('what a player is told, without a page', () => {
     }
   }));
   test('a goal that is said anew every second leaves nothing behind', () => { const h = hudOf({ device: 'kbm' }), el: any = { isConnected: true, className: '' }; let wrote = 0; Object.assign(h, { goalEl: el, set() { wrote++; } }); for (let n = 0; n < 500; n++) h.goal(`Time left ${n}`); wrote = 0; h.reword(); assert.deepEqual([h.texts.length, wrote], [1, 1]); });
+  test('whoever begins anew while his first goal is still up has it before him as long as the first time, and nothing of the run before stays behind', () => {
+    const el = (): any => ({ className: '', dataset: {}, style: { setProperty() {} }, replaceChildren() {}, isConnected: true, querySelector: () => null, classList: { toggle() {} } }), h = hudOf({ mouseFlies: false }); Object.assign(h, { told: new Told(), over: {}, messages: [], offered: new Map(), each: new Map(), prompts: { root: el(), update() {} }, goalEl: el(), stage: el(), pointer: el(), says: '', notices: { clear() {}, show: () => () => {}, el: { lastElementChild: el() } }, word() {}, scene: 0, aims: null, aimed: null, goalLeft: 0, up: null, seen: 0, cut: 1, piece: 0, lost: 0, given: false, homeless: '' }); Object.defineProperty(h, 'inside', { value: true });
+    const begins = (): void => { h.clear(); h.goal('Find the car'); h.tell('Use a torch', {}); }, steps = (n: number): void => { for (let i = 0; i < n; i++) h.step(1 / 60); }, lasts = (): number => { let n = 0; for (; n < 600 && (!h.up || h.up === 'Find the car'); n++) steps(1); return n; };
+    begins(); const first = lasts(); assert.ok(first > 60); begins(); steps(first - 20); begins(); assert.equal(lasts(), first); h.clear(); assert.deepEqual([h.up, h.seen], [null, 0]);
+  });
+  test('of a list the autopilot takes the answer the game points at, and the first one if that is none of them', () => {
+    const rows = [{ id: 'bus', label: 'Bus' }, { id: 'car', label: 'Car' }]; for (const [at, pick] of [['car', 'car'], ['boat', 'bus'], [undefined, 'bus']] as const) { const u = Object.assign(Object.create(Ui.prototype), { hud: { asking: false }, g: { auto: true }, reader: { open: false } }); u.list('What do you take?', rows, at ? { at } : {}); assert.equal(u.robot.pick, pick, `at: ${at}`); }
+  });
   test('a second question is a mistake for the autopilot as it is for a player, and the first one still gets its answer', () => {
     const u = Object.assign(Object.create(Ui.prototype), { hud: { asking: false }, g: { auto: true }, reader: { open: false } }), a = u.ask('One?', { y: 'Yes' }); assert.throws(() => u.ask('Two?', { n: 'No' }), /another question is still open[^]*Fix/); assert.equal(u.answer('y'), true); assert.equal(a.value, 'y'); const b = u.ask('Two?', { n: 'No' }); assert.equal(u.answer(''), true); assert.deepEqual([b.done, b.value], [true, null], 'taken away: no answer');
   });
   test('a drawing that grows and shrinks asks for room every time, and only the last places are remembered', () => {
     const engine = { tick: 0 }, u = Object.assign(Object.create(Ui.prototype), { g: { engine }, on: new Space(), sheet: { origin: () => ({ x: 0, y: 0 }) }, asked: new Set(), given: new Map(), layout: { taken: [{ what: 'gauge', x0: 40, y0: 32, x1: 100, y1: 64 }] } }), first = u.room(90, 40, 'br'); for (; engine.tick < 5000; engine.tick++) { u.room(120 + Math.sin(engine.tick / 60), 40); assert.deepEqual(u.room(90, 40, 'br'), first); } assert.ok(u.given.size < 70, `${u.given.size}`);
     engine.tick = 0; u.given.clear(); u.room(80, 40, 'br'); const stays = u.room(90, 40, 'br'); for (engine.tick = 1; engine.tick < 400; engine.tick++) { u.room(120 + engine.tick, 40); u.room(70, 40, 'tr'); assert.deepEqual(u.room(90, 40, 'br'), stays, `what is up all the time jumps after ${engine.tick} drawings`); }
+  });
+  test('what a game has drawn on the glass goes with the sheet it was drawn for: a phone that is turned in the moment in which the map is put away shows no map', () => {
+    const on = (glass: boolean) => { const wiped: string[] = [], sheet = { clearRect: () => wiped.push('glass') }, old: any = Object.assign(Object.create(Sheet.prototype), { target: 'the old one', on: new Space(), now: [1], last: new Uint8Array(1), seen: new Uint8Array(1), glass, kept: { width: 9, height: 9, getContext: () => sheet } }), u: any = Object.assign(Object.create(Ui.prototype), { sheet: old, given: new Map(), stood: {}, view: { shape: { aspect: 4 / 3, samples: 720, lines: 480 }, recorder: { titles: 'the new one' } }, g: { engine: { device: {} } }, hud: { insets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), fits: () => true }, stand() {}, widest: () => ({}) }); assert.equal(u.measure(), true); assert.ok(u.sheet !== old); return wiped; };
+    assert.deepEqual(on(true), ['glass']);
   });
   test('names stand over the heads in a window of any shape', () => {
     for (const aspect of [4 / 3, 16 / 9, 21 / 9, 0.6]) for (const x of [-6, 0, 5, 8]) {

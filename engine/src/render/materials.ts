@@ -60,7 +60,7 @@ export class MaterialTable {
   private next = 1;
   private free: number[] = [];
   private dirty = true;
-  private layerOf = new Map<Texture, number>();
+  private layerOf = new Map<Texture, number>(); /** Places given out so far, those that have come back, and from how many pictures on it is asked who still shows his. */ private given = 0; private spare: number[] = []; private crowd = 64;
   private pending: { texture: Texture; layer: number }[] = [];
   private painted = new WeakMap<Texture, number>();
   private blit: ComputePass;
@@ -96,7 +96,12 @@ export class MaterialTable {
   forget(): void {
     for (const m of [...this.rows.keys()]) if (!m.userData.keep) { m.dispose(); this.rows.get(m)?.gone(); }
     // The 256 small pictures for bounced light are given out anew, to what the next world really uses.
-    this.layerOf.clear(); this.pending.length = 0; for (const r of this.rows.values()) r.key.fill(NaN);
+    this.layerOf.clear(); this.spare.length = this.given = 0; this.crowd = 64; this.pending.length = 0; for (const r of this.rows.values()) r.key.fill(NaN);
+  }
+  /** A clock or a board that gets a new picture each time it changes would keep all its old ones here, as large as they are. Whose picture no material shows any more gives its place to the next. */
+  private sweep(): void {
+    const on = new Set<unknown>(); for (const m of this.rows.keys()) on.add((m as any).map).add((m as any).emissiveMap); for (const [t, l] of this.layerOf) if (!on.has(t)) { this.layerOf.delete(t); this.spare.push(l < 0 ? 253 - l : l); }
+    this.spare.sort((a, b) => b - a); this.pending = this.pending.filter((p) => this.layerOf.get(p.texture) === p.layer); this.crowd = this.layerOf.size + 64;
   }
   /** A new picture begins: every material is looked at once more. */
   begin(): void { this.tick++; }
@@ -152,7 +157,7 @@ export class MaterialTable {
     if (!t) return -1;
     let l = this.layerOf.get(t);
     if (l === undefined) {
-      const n = this.layerOf.size; if (n >= 255 + LAYER * LAYER) return -1;
+      if (this.layerOf.size >= this.crowd) this.sweep(); if (!this.spare.length && this.given >= 255 + LAYER * LAYER) return -1; const n = this.spare.pop() ?? this.given++;
       this.layerOf.set(t, (l = n < 255 ? n : 253 - n)); this.painted.set(t, t.version);
       this.pending.push({ texture: t, layer: l });
     }

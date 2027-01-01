@@ -14,13 +14,13 @@ import { surround } from './surround.ts';
 export interface CabinOptions {
   at?: Place; facing?: Facing;
   /** 'abandoned' is the ruin; 'lived_in' or 'squalid' a hut somebody uses. */
-  state?: State; clutter?: number; lights?: 'some' | 'on' | 'off'; seed?: string | number;
+  state?: State; clutter?: number; /** What has doors and drawers opens: listed in `.opens`. */ opens?: boolean; lights?: 'some' | 'on' | 'off'; seed?: string | number;
   /** Trees within thirty metres: false none, a number so many. Left out: as many as suit it. */
   trees?: boolean | number;
 }
 /** Old two-storey house in the woods, left to rot: broken plaster and laths, a stair, sooty hands of children on the walls upstairs. */
 export function cabin(g: Game, opts: CabinOptions = {}): BuiltHouse {
-  const v = options('place.cabin', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'abandoned'], clutter: 'number?', lights: ['some|on|off', 'some'], trees: 'any?', seed: SEED }), trees = new Trees('place.cabin', v.trees);
+  const v = options('place.cabin', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'abandoned'], clutter: 'number?', opens: ['boolean', false], lights: ['some|on|off', 'some'], trees: 'any?', seed: SEED }), trees = new Trees('place.cabin', v.trees);
   const rng = seeded(g, 'cabin', v.seed), look = new Look(g), ruin = v.state === 'abandoned', H = 2.5, p = placeOf(g, v.at, v.facing), turn = ((180 - p.facing) * Math.PI) / 180;
   // It stands level on uneven ground: the floor just clears the highest point under it, stones reach down to the lowest.
   let hi = -1e9, lo = 1e9;
@@ -34,7 +34,7 @@ export function cabin(g: Game, opts: CabinOptions = {}): BuiltHouse {
   cutDoor(plan, 4, 5, 2.3, 0.82, D()); cutDoor(plan, 4, 6, 0.4, 0.82, D({ open: 0.8 })); for (const i of wardrobes) cutCloset(plan, i, { style: 'boards', color: '#a89c86', open: rng.pick([0, 0, 0.12]) });
   for (const [l, a, c, at] of [[0, 'x', 3, -2.6], [0, 'x', 3, 2.6], [0, 'z', -3.9, 0.2], [0, 'z', 3.9, 1.6], [0, 'z', 3.9, -1.7], [0, 'x', -3, -2.5], [1, 'x', 3, -2.6], [1, 'x', 3, 2.6], [1, 'x', 3, 0], [1, 'z', -3.9, -1.2], [1, 'z', 3.9, 0.8], [1, 'x', -3, 0.4]] as const) cutWindow(plan, l, a, c, at, 0.88, 0.78, l ? 1.2 : 1.35, w);
   const bare = tileOr(look, ruin ? 'siding_bare' : 'siding_old', { age: ruin ? 0.95 : 0.6, tint: '#d9cdbb' }, '#5a4c3e'), trim = tileOr(look, 'wood_paint_peeling', { age: 0.8, tint: '#c9c0b0' }, '#8f8674'), stone = tileOr(look, 'wall_stone_dark', { age: 0.7 }, '#5e594f');
-  return construct({ g, where: 'place.cabin', at: new Vector3(p.at.x, base, p.at.z), facing: p.facing, plan, state: v.state, rng, furniture: true, wooden: true, below: -drop + 0.35, clutter: v.clutter, lights: ruin ? 'off' : v.lights, windowLight: ruin ? 0.7 : 0.75,
+  return construct({ g, where: 'place.cabin', at: new Vector3(p.at.x, base, p.at.z), facing: p.facing, plan, state: v.state, rng, furniture: true, wooden: true, below: -drop + 0.35, clutter: v.clutter, opens: v.opens, lights: ruin ? 'off' : v.lights, windowLight: ruin ? 0.7 : 0.75,
     outside: { wall: bare, trim, depth: 0.13, age: 0.9, plinth: { material: stone, height: drop } },
     extra: (c) => {
       const { b, solids } = c, r = rng.fork('outside'); b.zone = 'outside';

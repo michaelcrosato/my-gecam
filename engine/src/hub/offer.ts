@@ -23,6 +23,8 @@ export interface Offer {
   /** Each way it can be played together, as `hub:multiplayer` says it: 'parallel 1-4'. None for a scene that is only watched: 52in1 deals no round of it, and nothing of a session stands in its page. */
   ways: string[]; /** For connect(): its modes, and the seats of all of them. */ modes: string[]; seats: [number, number] | []; main: string; players: string | null;
   challenges: Offered[]; clips: string[]; source: string; series: string; extras: string[]; model: string; effort: string; harness: string;
+  /** Texts of the card for one kind of round, as tags without `hub:session-`: ['goal-versus', 'Win the most points']. */
+  cards: readonly (readonly [tag: string, text: string | number])[]; /** The page is called by its name alone. */ bare: boolean;
   /** What only the author can say, and what stands there meanwhile. */
   notes: string[];
 }
@@ -113,6 +115,9 @@ export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   const about = h?.about.trim() ?? upTo(plain([spec.subtitle, ...help].filter(Boolean).map((t) => (/[.!?]$/.test(t!) ? t : `${t}.`)).join(' ')) || `A ${seen ? 'scene' : 'game in first person'} that looks like camera footage of the 1980s and 90s.`, 200);
   if (!h) notes.push(`it does not say what it is: add hub: { about: 'One or two sentences: what it is, and what one does in it.' } to game({ ... }). Until then its page says "${about}"`);
   const goal = h?.goal?.trim() ?? [...help, about].map((t) => short(t, 60)).find(Boolean) ?? GOAL[sets[0]!]!, tagline = h?.tagline?.trim() ?? (spec.subtitle ?? '').trim().replace(/\.$/, ''), asked = f.asked?.length ? f.asked : null, line = (h?.controls ?? '').trim().replace(/[;.]$/, ''), said = othersOf(spec, asked, named, line), others = said.find((o) => o.length + 2 + (line.length || 90) <= 160) ?? said.at(-1)!; if (tagline.length > 60) notes.push(`its subtitle has ${tagline.length} letters and 52in1 takes 60: give a shorter one as hub: { tagline }.`);
+  // One world for several is named by how it is played there, every other kind of round by its mode.
+  const kinds = new Set([...modes.filter((m) => m !== 'shared-world'), ...online.map((w) => w.how as string)]), cards = Object.entries(h?.cards ?? {}).flatMap(([kind, c]) => (kinds.has(kind) ? Object.entries(c!).map(([k, x]) => [`${k}-${kind}`, typeof x === 'string' ? x.trim() : x] as const) : (notes.push(`hub.cards has a card for "${kind}", and there are no such rounds of this game: it has ${[...kinds].join(', ')}.`), [])));
+  if (kinds.has('versus') && !h?.cards?.versus?.goal && h?.goal) notes.push(`its card before a round against each other says the same as alone, "${h.goal}": say how that is won with hub: { cards: { versus: { goal: '...' } } }.`);
   const outside = (f.outside ?? 0) > 0.5, view = seen || h?.tags?.some((t) => /^(first|third)-person$/.test(t)) ? [] : [outside ? 'third-person' : 'first-person'], rides = f.rides ?? sets.some((s) => s === 'drive' || s === 'fly');
   const together = named.map((w) => w.how!).filter((w) => w !== 'other'), room = 160 - (others ? others.length + 2 : 0), own = line; if (own.length > room) notes.push(`hub.controls has ${own.length} letters, and beside "${others}" there is room for ${room}: what does not fit is left out, the last first.`);
   return {
@@ -120,6 +125,6 @@ export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
     tags: [...new Set(['3d', ...view, 'gamepad', 'touch', ...(rides ? ['vehicles'] : []), ...(ghost ? ['race'] : []), ...together, ...(h?.tags ?? [])])],
     controls: [own ? whole(own, room) : controlsOf(spec, asked, room), others].filter(Boolean).join('; '), ...(seen ? { goal: '', howto: '', minutes: null } : { goal, howto: h?.howto?.trim() ?? controlsOf(spec, asked, 80), minutes: Math.max(1, Math.min(10, Math.ceil(h?.minutes ?? (f.seconds ? f.seconds / 60 : 5)))) }),
     ways, modes, seats: seen ? [] : [1, 4], main: seen ? '' : ghost ? 'ghost' : 'parallel', players: count.length ? `1-${Math.max(...count)}` : null,
-    challenges, clips: Object.keys(spec.clips ?? {}), extras: [...(f.extras ?? [])], model: h?.model?.trim() ?? '', effort: h?.effort ?? '', harness: h?.harness?.trim() ?? '', notes,
+    challenges, clips: Object.keys(spec.clips ?? {}), extras: [...(f.extras ?? [])], model: h?.model?.trim() ?? '', effort: h?.effort ?? '', harness: h?.harness?.trim() ?? '', cards, bare: h?.page === 'name', notes,
   };
 }

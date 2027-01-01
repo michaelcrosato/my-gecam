@@ -10,7 +10,7 @@ import { ROLES } from './stage.ts';
 const FOLK: Record<SetName, readonly string[]> = {
   gate: ['guard_old', 'guard_woman', 'man_grey_jacket', 'woman_wool_coat'], lot: ['man_beige_sweater', 'woman_blue_blouse', 'man_balding', 'woman_leather_jacket', 'man_waistcoat', 'woman_short_blond', 'man_diamond_sweater', 'man_afro'], street: ['man_denim_jacket', 'woman_brown_jacket', 'man_heavy_coat', 'woman_long_hair', 'man_checked_shirt', 'woman_wool_coat', 'grandfather', 'woman_skirt_suit'],
   house: ['woman_cardigan', 'man_blue_shirt', 'woman_long_cardigan', 'man_beige_sweater', 'woman_pink_blouse', 'man_diamond_sweater'], cars: ['mechanic', 'man_red_top', 'woman_leather_jacket', 'man_feed_cap', 'woman_parka', 'man_sports_jacket'], bar: ['woman_party_curls', 'man_dark_shirt', 'woman_party_blond', 'man_waistcoat', 'woman_red_blazer', 'man_afro'], gym: ['man_track_jacket', 'man_hoodie', 'woman_short_blond', 'man_red_top'],
-  workshop: ['mechanic', 'lumberjack', 'man_checked_shirt', 'woman_leather_jacket'], police: ['police_patrol', 'police_vest', 'police_blue_shirt', 'police_detective'], stunt: ['man_dark_shirt', 'man_denim_jacket', 'man_hoodie', 'man_track_jacket'], wood: ['lumberjack', 'woman_parka', 'man_down_jacket', 'man_checked_shirt'], stand: ['man_down_jacket', 'woman_wool_coat', 'man_feed_cap', 'woman_parka'],
+  workshop: ['mechanic', 'lumberjack', 'man_checked_shirt', 'woman_leather_jacket'], police: ['police_patrol', 'police_vest', 'police_blue_shirt', 'police_detective'], stunt: ['man_dark_shirt', 'man_denim_jacket', 'man_hoodie', 'man_track_jacket'], wood: ['lumberjack', 'woman_parka', 'man_down_jacket', 'man_checked_shirt'], stand: ['man_down_jacket', 'woman_wool_coat', 'man_feed_cap', 'woman_parka'], tank: ['man_down_jacket', 'woman_parka', 'man_heavy_coat', 'woman_leather_jacket', 'man_beige_sweater', 'woman_short_blond'],
 };
 /** Spots at which certain people belong. */
 const CAST: Record<string, readonly string[]> = {
@@ -20,10 +20,10 @@ const CAST: Record<string, readonly string[]> = {
 /** Where a movement is shown that no spot was made for: the first of these that has what it needs. */
 const HOME: Record<Move['set'], readonly string[]> = {
   music: ['band_stage', 'bar_piano', 'piano'], drama: ['arrest_room', 'desk', 'kitchen_table'], going: ['walk_test', 'avenue', 'sunny_pavement'], standing: ['interview', 'brick_wall'], talking: ['interview', 'speaker'], house: ['living_rug', 'sofa', 'bedroom_door'], kitchen: ['kitchen_block', 'kitchen_table'], work: ['vice', 'nail_table', 'crates'], cars: ['kerb_sedan', 'back_seat'], together: ['street_bench', 'living_rug', 'interview'], dance: ['dance_floor', 'dance_corner'], sport: ['gym_mat', 'court_catch'],
-  fear: ['blue_screen', 'thicket'], fight: ['stunt_mat', 'ring'], police: ['drill_yard', 'cover_wall'], wild: ['campfire', 'wood_path', 'blue_screen'], crowd: ['arena', 'extras'],
+  fear: ['blue_screen', 'thicket'], fight: ['stunt_mat', 'ring'], police: ['drill_yard', 'cover_wall'], wild: ['campfire', 'wood_path', 'blue_screen'], crowd: ['arena', 'extras'], water: ['tank_swim', 'tank_edge', 'tank_stern'],
 };
 /** Where people begin a single line of code at a spot whose middle is far from what they need there: by the bench, and not at the end of the table. */
-const MARKS: Record<string, readonly Mark[]> = { lunch_table: [[1.65, 2.02, -169], [0.65, 2.3, -150], [2.4, 2.9, 170]] };
+const MARKS: Record<string, readonly Mark[]> = { lunch_table: [[1.65, 2.02, -169], [0.65, 2.3, -150], [2.4, 2.9, 170]], tank_edge: [[0, -2, 0, 2.7], [1.3, -3.75, -25, 2.7]], tank_stern: [[0, 0], [1.25, 3.5, 176, 2.7]] /* on the jetty, and what the spot counts from is in the water before it */ };
 const CREATURES = ['creature_ape', 'creature_tall'];
 
 const rolesIn = (name: string): number => { const m = MOVES[name]!, code = m.code ?? (/partner/.test(m.needs ?? '') ? 'june joe' : 'joe'); return ROLES.filter((r) => new RegExp(`\\b${r}\\b`).test(code)).length || 1; };

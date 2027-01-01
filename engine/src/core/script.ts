@@ -3,14 +3,21 @@ import { fail } from './errors.ts';
 /**
  * Scripted sequences as generators, driven by the game clock, so they pause, replay and fast-forward with the game:
  *   g.run(function* () { yield 2; yield ranger.say('Did you hear that?'); yield () => door.open; yield* chase(); });
- * Yield a number to wait that many seconds, a function to wait until it is true, or anything with `done` to wait for it.
+ * Yield a number to wait that many seconds, a function to wait until it is true, or anything with `done` to wait for it; a list of these waits for all of them.
  */
-export type Wait = number | (() => unknown) | { readonly done: boolean } | null | undefined | void;
+export type Wait = number | (() => unknown) | { readonly done: boolean } | readonly Wait[] | null | undefined | void;
 export type Sequence = Generator<Wait, unknown, any> | Generator<any, any, any>;
+
+/** Several at once: over when the last of them is. What has been true once counts, as in a row of sentences each of which waits for one. */
+class All { private readonly parts: { it: Exclude<Wait, null | undefined | void>; left: number }[]; constructor(list: readonly Wait[], dt: number) { this.parts = list.flat(Infinity as 1).filter((w) => w !== null && w !== undefined).map((it) => ({ it: it as Exclude<Wait, null | undefined | void>, left: typeof it !== 'number' || it <= 0 ? 0 : Math.max(it, dt + 1e-9) /* also the shortest wait ends in the next step */ })); }
+  over(dt: number): boolean { for (let i = this.parts.length - 1; i >= 0; i--) { const p = this.parts[i]!, { it } = p; if (typeof it === 'number' ? (p.left -= dt) <= 0 : typeof it === 'function' ? !!it() : (it as { done: boolean }).done) this.parts.splice(i, 1); } return !this.parts.length; }
+}
+/** Can one wait for that, as a part of a list? */
+const waits = (w: unknown): boolean => w === null || w === undefined || (typeof w === 'number' && Number.isFinite(w)) || (typeof w === 'function' && !/Generator|Async/.test(Object.prototype.toString.call(w))) || (Array.isArray(w) ? w.every(waits) : typeof w === 'object' && 'done' in (w as object));
 
 export class Running {
   done = false;
-  private wait: Wait = null;
+  private wait: Wait | All = null;
   private left = 0;
   private seq: Sequence;
   readonly name: string;
@@ -30,7 +37,8 @@ export class Running {
       const w = this.wait;
       if (typeof w === 'number') { this.left -= dt; dt = 0; if (this.left > 0) return; }
       else if (typeof w === 'function') { if (!w()) return; }
-      else if (w && typeof w === 'object') { if (!w.done) return; }
+      else if (w instanceof All) { if (!w.over(dt)) return; dt = 0; }
+      else if (w && typeof w === 'object') { if (!(w as { done: boolean }).done) return; }
       this.inside = true; let r: IteratorResult<Wait, unknown>;
       try { r = this.seq.next(); } finally { this.inside = false; }
       if (this.done) { this.seq.return?.(undefined); return; }
@@ -41,6 +49,7 @@ export class Running {
       else if (typeof this.wait === 'string') this.refuse(`yielded the word "${this.wait}"`, 'yield seconds, a function returning true, or the result of say(), goTo(), play() and similar calls.');
       else if (/Generator(Function)?\]$/.test(kind)) { const n = (this.wait as any).name || 'chase'; this.refuse(kind.includes('Function') ? `yielded ${n} itself, which nobody has called` : 'yielded another sequence without running it', `to run another sequence inside this one write: yield* ${n}(...).`); }
       else if (kind === '[object AsyncFunction]' || kind === '[object Promise]') this.refuse('yielded something asynchronous, and promises know nothing of game time', 'yield seconds, a function returning true, or the result of say(), goTo(), play() and similar calls.');
+      else if (Array.isArray(this.wait)) { const list: readonly Wait[] = this.wait, k = list.findIndex((x) => !waits(x)); if (k >= 0) this.refuse(`yielded a list, and its ${['first', 'second', 'third'][k] ?? `${k + 1}th`} entry is nothing one can wait for`, 'each may be seconds, a function returning true, or the result of say(), goTo(), play() and similar calls: yield [joe.goTo(car), june.say(\'Wait!\')].'); this.wait = new All(list, dt); }
       else if (this.wait !== null && this.wait !== undefined && typeof this.wait === 'object' && !('done' in this.wait)) this.refuse('yielded something it cannot wait for', 'yield seconds, a function returning true, or the result of say(), goTo(), play() and similar calls. To run another sequence inside this one write `yield*`.');
       else if (this.wait === null || this.wait === undefined) return; // plain `yield` waits one step
     }

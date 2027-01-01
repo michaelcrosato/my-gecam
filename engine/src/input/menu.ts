@@ -5,7 +5,7 @@ import { glyph } from './glyphs.ts';
 import { actionGlyphs, escape, padStyle, pressWord, say } from './prompts.ts';
 import { swipeAway } from './swipe.ts';
 import type { ActionDef } from './actions.ts';
-import type { Input } from './input.ts';
+import { type Input, turned } from './input.ts';
 
 interface Base {
   id: string; label: string;
@@ -18,6 +18,8 @@ interface Base {
   note?: string;
   /** Its value is not the usual one: it stands out. */
   changed?: boolean;
+  /** Whose words its name is, if not those of the menu: a game has rows of its own between ours. */
+  words?: Kind;
   /** Not to be seen right now: what is looked for is something else (`Menu.only`). */
   hidden?: boolean;
   /** Places the item over the picture instead of in the list, 0..1 from the top left. For doors, monitors, map marks. */
@@ -141,6 +143,8 @@ export interface MenuOptions {
   className?: string;
   /** What its items are, for whoever finds their words in the player's language: 'answer' to a question, 'action' in a list of buttons. Default: the engine's own words. */
   kind?: Kind;
+  /** The same for its heading alone. */
+  heads?: Kind;
   /** For sounds: 'move', 'select', 'back', 'change'. */
   onSound?(what: 'move' | 'select' | 'back' | 'change'): void;
 }
@@ -203,7 +207,7 @@ export class Menu {
     const free = this.model.items.every((i) => i.at);
     if (free) this.el.classList.add('free');
     this.el.innerHTML = `${this.o.title ? '<h2></h2>' : ''}<div class="menu-list" role="menu"></div><p class="menu-hint"></p><div class="menu-help"></div>`;
-    if (this.o.title) this.el.querySelector('h2')!.textContent = show(this.o.kind === 'answer' ? 'ask' : 'engine', this.o.title);
+    if (this.o.title) this.el.querySelector('h2')!.textContent = show(this.o.heads ?? (this.o.kind === 'answer' ? 'ask' : 'engine'), this.o.title);
     const listEl = this.el.querySelector('.menu-list')!; listEl.addEventListener('scroll', () => this.foot(), { passive: true }); if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.foot()).observe(listEl);
     for (const it of this.model.items) {
       const r = document.createElement('div'); r.className = `menu-item kind-${it.kind ?? 'button'}`; r.setAttribute('role', it.kind === 'toggle' ? 'menuitemcheckbox' : 'menuitem'); r.dataset['id'] = it.id;
@@ -235,7 +239,7 @@ export class Menu {
     const words = (t: string): string => show(this.o.kind ?? 'engine', t), own = (t: string): string => escape(show('engine', t));
     for (const it of this.model.items) {
       const r = this.rows.get(it.id)!; const on = it === this.model.current && !it.locked, label = r.querySelector('.menu-label')!;
-      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = words(it.label); if (it.locked) { const why = document.createElement('small'); why.textContent = show('engine', it.locked); label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled'); if (it.note) { const n = document.createElement('i'); n.textContent = show('engine', it.note); label.append(n); } r.classList.toggle('changed', !!it.changed);
+      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = it.words ? show(it.words, it.label) : words(it.label); if (it.locked) { const why = document.createElement('small'); why.textContent = show('engine', it.locked); label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled'); if (it.note) { const n = document.createElement('i'); n.textContent = show('engine', it.note); label.append(n); } r.classList.toggle('changed', !!it.changed);
       const v = r.querySelector('.menu-value');
       if (it.kind === 'slider') { v!.textContent = it.format ? it.format(it.value) : String(it.value); (r.querySelector('.menu-track') as HTMLElement).style.setProperty('--v', String((it.value - it.min) / (it.max - it.min))); }
       if (it.kind === 'toggle') { v!.textContent = show('engine', it.value ? 'On' : 'Off'); r.setAttribute('aria-checked', String(it.value)); }
@@ -275,7 +279,8 @@ function holdOrPress(input: Input<any>, names: readonly string[]): MenuItem[] {
 export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[]; flying?: boolean; holds?: readonly string[] } = {}): MenuItem[] {
   const s = input.settings, { device } = input; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
   const speed = (id: 'touchSensitivity' | 'mouseSensitivity' | 'padSensitivity' | 'deadZone', min: number, max: number) => ({ id, value: Math.min(max, Math.max(min, s[id])), min, max }); // what is kept may lie beyond the slider: a game or another version has set it
-  const holds = holdOrPress(input, o.holds ?? []), invert: MenuItem = { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') };
+  // Only what changes something in this game: where nothing turns the view and no aircraft lifts its nose there is nothing to invert, and no speed for it.
+  const holds = holdOrPress(input, o.holds ?? []), invert: MenuItem[] = input.some(turned) ? [{ kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') }] : [], eyes = input.some((a) => a.type === 'look' || a.name === 'glance');
   const flight: MenuItem[] = o.flying === undefined ? [] : [{ kind: 'toggle', id: 'flyingHelp', label: 'Flying help', value: s.flyingHelp === 'game' ? o.flying : s.flyingHelp === 'on', hint: 'On: let go, and it flies on, level and safe. Off: stick and rudder as in a real one, with stalls and spins.', onChange: (v) => set('flyingHelp')(v ? 'on' : 'off') }];
   if (device === 'touch') {
     const all: Record<Assist, MenuItem> = {
@@ -283,17 +288,17 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
       throttle: { kind: 'toggle', id: 'touchAutoThrottle', label: 'Accelerate by itself', value: s.touchAutoThrottle, onChange: set('touchAutoThrottle') }, gears: { kind: 'toggle', id: 'touchAutoGears', label: 'Change gears by itself', value: s.touchAutoGears, onChange: set('touchAutoGears') },
     }, help = (o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; });
     return [
-      { kind: 'slider', ...speed('touchSensitivity', 0.3, 3), label: 'Drag speed', step: 0.1, format: pct, onChange: set('touchSensitivity') }, ...help.filter((x) => x === all.aim), invert,
+      ...(eyes ? [{ kind: 'slider', ...speed('touchSensitivity', 0.3, 3), label: 'Drag speed', step: 0.1, format: pct, onChange: set('touchSensitivity') } as MenuItem] : []), ...help.filter((x) => x === all.aim), ...invert,
       { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...flight,
       { kind: 'choice', id: 'touchSide', label: 'Buttons', value: s.touchSide, options: [{ value: 'right', label: 'On the right' }, { value: 'left', label: 'On the left' }], onChange: set('touchSide') },
       { kind: 'choice', id: 'touchSize', label: 'Button size', value: s.touchSize, options: [{ value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }], onChange: set('touchSize') }, ...holds, ...help.filter((x) => x !== all.aim),
     ];
   }
   const looks = input.actionNames().some((a) => input.typeOf(a) === 'look'), aims = ['aim', 'fire'].every((a) => input.actionNames().includes(a));
-  if (device === 'kbm') return [{ kind: 'slider', ...speed('mouseSensitivity', 0.1, 5), label: 'Mouse speed', step: 0.1, format: pct, onChange: set('mouseSensitivity') }, invert, ...flight, ...holds];
+  if (device === 'kbm') return [...(input.some((a) => !!a.bind.mouse) ? [{ kind: 'slider', ...speed('mouseSensitivity', 0.1, 5), label: 'Mouse speed', step: 0.1, format: pct, onChange: set('mouseSensitivity') } as MenuItem] : []), ...invert, ...flight, ...holds];
   return [
     ...(looks ? [{ kind: 'slider', ...speed('padSensitivity', 0.2, 3), label: 'Stick speed', step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
-    ...(aims ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []), invert,
+    ...(aims ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []), ...invert,
     { kind: 'slider', ...speed('deadZone', 0, 0.4), label: 'Stick dead zone', step: 0.02, format: pct, hint: 'Raise it if the view drifts on its own.', onChange: set('deadZone') },
     { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } }, ...flight,
     { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') }, ...holds,

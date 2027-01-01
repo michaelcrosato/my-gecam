@@ -52,8 +52,8 @@ struct Frame {
   skyZ: vec4f,
   skyH: vec4f,                                    // light of the sun from around its disc: share, how far it spreads (radians), and of that the share that spreads further, and how far
   grid: array<vec4f, 4>,                          // light grid levels: first cell (whole numbers), cell size
-  cache: vec4f,                                   // cell size, distance per level step, how far off a surface rays start, 1 in the first picture after a cut
-  opt: vec4u,                                     // free switches for experiments
+  cache: vec4f,                                   // cell size, distance per level step, how far off a surface rays start, 1 in the first picture after a cut, a half in one with other lamps
+  opt: vec4u,                                     // near x far, near, far - near; then whether something flashes (bit 0), and how much the light's memory hurries (from bit 8 on, 0..255)
 }
 @group(1) @binding(0) var<uniform> frame: Frame;
 
@@ -186,7 +186,7 @@ fn learn(p: vec3f, light: u32, seen: bool) { let c = gridCell(p, vec3f(0.0)); if
 #include "lights"
 #include "lightgrid"
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let slot = select(id.x * $TURNSu + ((id.x + frame.frame) % $TURNSu), id.x, frame.cache.w > 0.0); // the cells take turns, but after a cut all of them are new
+  let slot = select(id.x * $TURNSu + ((id.x + frame.frame) % $TURNSu), id.x, frame.cache.w > 0.0); // the cells take turns, but after a cut, and when there are other lamps, all of them are new
   if (slot >= GRID_CELLS * 4u) { return; }
   let level = slot / GRID_CELLS; let g = frame.grid[level]; let k = i32(slot % GRID_CELLS); let base = vec3i(g.xyz);
   // Which world cell sits in this slot right now?
@@ -458,7 +458,7 @@ const SLOWEST = $CACHE_ALPHA;   // smallest weight of a new frame: 1/16 reacts i
   let b = CACHE_N + i * 8u; let cnt = min(atomicExchange(&atoms[b + 6u], 0u), 2048u); var n = v.z & 0xffffu; var last = v.z >> 16u;
   if (cnt > 0u) {
     var c: array<f32, 6>; for (var k = 0u; k < 6u; k++) { c[k] = f32(atomicExchange(&atoms[b + k], 0u)) * frame.white / (CACHE_SCALE * f32(cnt)); }
-    let a = max(f32(cnt) / f32(n + cnt), SLOWEST);
+    let a = max(f32(cnt) / f32(n + cnt), max(SLOWEST, 0.35 * f32(frame.opt.w >> 8u) / 255.0)); // quicker for a while when somebody has switched the light off
     v.x = packE5(mix(unpackE5(v.x), vec3f(c[0], c[1], c[2]), a)); v.y = packE5(mix(unpackE5(v.y), vec3f(c[3], c[4], c[5]), a)); n = min(n + cnt, KEEP); last = frame.frame & 0xffffu;
   } else if (((frame.frame - last) & 0xffffu) > 180u) { atomicStore(&atoms[i], 0u); cacheVal[i] = vec4u(0u); return; }
   v.z = n | (last << 16u); cacheVal[i] = v;
@@ -517,7 +517,7 @@ fn bounceEmission(s: Surface) -> vec3f { let m = mats[s.mat]; return select(sele
     let o = leaveTo(s, d); let h = traceClosest(o, d, 0.0, 1e9, seed); var L = vec3f(0.0); var t = 1e3;
     if (h.tri == NO_HIT) { if (!throughWindow(o, d)) { L = sky(d) / frame.white; } }
     else {
-      let q = surfaceAt(h, o, d); t = h.t; let size = cacheSize(q.pos); let c = cacheLookup(q.pos, q.n); let trust = smoothstep(4.0, 24.0, f32(c.n)); let burst = frame.opt.w != 0u;
+      let q = surfaceAt(h, o, d); t = h.t; let size = cacheSize(q.pos); let c = cacheLookup(q.pos, q.n); let trust = smoothstep(4.0, 24.0, f32(c.n)); let burst = (frame.opt.w & 1u) != 0u;
       // Close by, a cell would show as a block: use the fresh lamp sample there and only the indirect part of the cell.
       let far = select(smoothstep(1.0, 2.5, h.t / size), 0.0, burst); var direct = c.direct; var ind = c.indirect;
       // What a cell knows well is taken from there, and then these three rays would only go on teaching it: one group of dots in $TEACH does. A card works on a whole group at once and waits for the slowest, so
@@ -626,7 +626,7 @@ const DIV = $DIV;
     let u = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) + 1e-4; h += sane3(textureLoad(hist, t, 0).xyz) * u; hm += m * u; hw += u;
   }
   let l = luma(c.xyz); var out = c.xyz; var n = 1.0; var mm = vec2f(l, l * l); var ht = c.w;
-  if (hw > 0.01 && frame.cache.w == 0.0) { // after a cut nothing of the last shot counts
+  if (hw > 0.01 && frame.cache.w < 1.0) { // after a cut nothing of the last shot counts
     h *= frame.rescale / hw; hm /= hw; hm.x *= frame.rescale; hm.y *= frame.rescale * frame.rescale; n = min(hm.z, most) + 1.0;
     // History that no longer fits what is seen now is pulled in and forgotten faster (moving lamps, moving shadows).
     let hc = select(clamp(h, m1 - sd * $CLAMP_K - 1e-4, m1 + sd * $CLAMP_K + 1e-4), h, lost); let off = luma(abs(hc - h)) / (luma(max(h, hc)) + 1e-3); n = max(1.0, mix(n, min(n, 3.0), clamp(off * 2.0, 0.0, 1.0)));

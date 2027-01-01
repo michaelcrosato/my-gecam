@@ -18,8 +18,8 @@ type Part = keyof typeof POOL;
 const partOf = (id: string): Part | null => (/^creature/.test(id) ? null : /^(police|guard)/.test(id) ? 'cop' : /^(soldier|fighter)/.test(id) ? 'soldier' : /^(woman|nurse)/.test(id) ? 'f' : 'm');
 export const MOODS: readonly Mood[] = ['calm', 'happy', 'angry', 'sad', 'tired', 'scared', 'drunk'];
 
-/** A place before 'Action': metres to the left and ahead of the middle of the spot, as somebody sees it who looks the way the spot looks, and degrees he is turned to the right of that. */
-export type Mark = readonly [left: number, ahead: number, turn?: number];
+/** A place before 'Action': metres to the left and ahead of the middle of the spot, as somebody sees it who looks the way the spot looks, and degrees he is turned to the right of that; metres above it for whoever stands on something else than the others. */
+export type Mark = readonly [left: number, ahead: number, turn?: number, up?: number];
 /** Something that happens at a spot: written by hand (a whole situation), or one movement of the catalogue by its own line of code. */
 export interface Scene {
   /** What stands on the slate. */ readonly title: string;
@@ -61,8 +61,8 @@ export class Take {
     if (door && behindDoor(this)) { const p = door.position as THREE.Vector3, at = new THREE.Vector3(2 * p.x - m.at.x, m.at.y, 2 * p.z - m.at.z); return { at, facing: m.facing + 180 }; } return m;
   }
   private marked(i: number): { at: THREE.Vector3; facing: number } {
-    if (i >= (this.scene.people ?? this.all.length)) return this.clears(i, this.aside(i));
-    const m = this.scene.marks?.[i] ?? this.programme.marks?.[i]; if (m) return { at: this.at(m[0], m[1]), facing: this.turn(m[2] ?? 0) }; const way = this.frame ? null : wayOf(this.spot), k = i - (Math.min(this.scene.people ?? this.all.length, 3) - 1) / 2;
+    const stands = this.programme.marks?.[i]; if (i >= (this.scene.people ?? this.all.length)) return stands?.[3] !== undefined ? { at: this.at(stands[0], stands[1], stands[3]), facing: this.turn(stands[2] ?? 0) } /* in deep water nobody looks on who does not have to be in it */ : this.clears(i, this.aside(i));
+    const m = this.scene.marks?.[i] ?? stands; if (m) return { at: this.at(m[0], m[1], m[3]), facing: this.turn(m[2] ?? 0) }; const way = this.frame ? null : wayOf(this.spot), k = i - (Math.min(this.scene.people ?? this.all.length, 3) - 1) / 2;
     if (way) return { at: (begins(this.spot, way, this.scene) ?? way.from.clone()).addScaledVector(new THREE.Vector3(-way.dir.z, 0, way.dir.x), k * 0.9), facing: (Math.atan2(way.dir.x, -way.dir.z) * 180) / Math.PI };
     const f = this.frame; if (f) { const a = (f.facing * Math.PI) / 180, on = i % 2 ? -0.25 : 0; return { at: new THREE.Vector3(f.at.x + Math.cos(a) * k * 1.15 + Math.sin(a) * on, f.at.y, f.at.z + Math.sin(a) * k * 1.15 - Math.cos(a) * on), facing: f.facing + k * 14 }; }
     return { at: this.at(-k * 1.15, i % 2 ? -0.25 : 0), facing: this.turn(k * 14) };
@@ -111,7 +111,7 @@ const travels = (name: string, line: string): number => {
 /** A movement of the catalogue as a scene: its own line of code, run here. */
 export function lineScene(name: string): Scene {
   const m: Move = MOVES[name]!, code = m.code ?? (/partner/.test(m.needs ?? '') ? `june.act('${name}', { with: joe })` : `joe.act('${name}')`), roles = ROLES.filter((r) => new RegExp(`\\b${r}\\b`).test(code)), order = roles.length ? roles : ['joe'];
-  return { title: words(name), moves: name, people: order.length, code, most: 26, ready: tidy, far: travels(name, code), *play(t) {
+  return { title: words(name), moves: name, people: order.length, code, most: 26, ...(m.water === 'out' ? { marks: [[0, 0.4]] as const } : {}) /* out of the water gets who is in it */, ready: tidy, far: travels(name, code), *play(t) {
     const g = t.g, began = g.time, who = t.players; yield* LINES[name]!(stageOf(t, order)); // a line that does not wait for its end, or goes round for ever: until they stand still again, but not for ever
     const rounds = who.some((p) => p.doing); /* he has been told to do it for good, and stands still in between */ yield () => g.time - began > 1.2 && ((!rounds && who.every(idle)) || g.time - began > (rounds ? 24 : m.stance || m.stays || m.loops || m.gait ? 9 : 16)); yield 0.5;
   } };
@@ -127,7 +127,7 @@ export class Live {
 }
 
 /** What is done at the wheel of a car, and so best seen through the window beside it. */
-const AT_WHEEL = /^(drum_on_wheel|road_rage|sing_in_car)$/;
+const AT_WHEEL = /^(drum_on_wheel|road_rage|sing_in_car|hotwire)$/;
 /** In this step of its scene the title meets its creatures: the first of them comes on two seconds later. */
 const DOUBLES = 480;
 /** Beside the car, by the driver's window, where there is room to stand. */
@@ -217,7 +217,7 @@ export class Director {
     l.since += dt; const { spot, programme } = l.take, t = l.take;
     if (l.state === 'action') { l.long += dt; if (seen && d < 18) l.seen += dt; if (l.since > (t.scene.most ?? 40)) this.cut(l); return; }
     if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (!(p as any).cycling && (p as any).busy !== 'walk') || (!(p as any).cycling && Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5)); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; (this.puts(t.spot), makesRoom(t), t.scene.ready?.(t)); return; }
-    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes) || this.cars(l).some(([car]) => this.lent.has(car))) return; this.action(l);
+    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes) || this.cars(l).some(([car]) => this.lent.has(car)) || (spot.with.aboard && this.closed(spot.key))) return; this.action(l);
   }
   /** And ... action. */
   action(l: Live): void {

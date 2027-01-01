@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../engine/src/input/input.ts';
 import { presets } from '../engine/src/input/presets.ts';
-import { gamepads } from '../engine/src/input/controls.ts';
+import { gamepads, inOrder } from '../engine/src/input/controls.ts';
 import { controlsFor } from '../engine/src/input/prompts.ts';
 import { actionsFor, wrongSets } from '../engine/src/input/sets.ts';
 import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
@@ -297,6 +297,13 @@ test('keycaps follow the player\'s keyboard, unknown pads are named', async () =
   const { input, frame } = rig({ actions: presets.walk(), pads: [odd as any], env: { layoutMap: () => Promise.resolve(new Map([['KeyW', 'z'], ['KeyQ', 'a']])) } }); await new Promise((r) => setTimeout(r, 5)); frame();
   assert.equal(input.label('KeyW'), 'Z'); assert.equal(input.label('ShiftLeft'), 'SHIFT'); assert.equal(input.label('KeyE'), 'E'); assert.match(input.unsupportedPad!, /Some Wheel/); assert.equal(input.pad, null);
 });
+test("a controller that Android's Chrome puts in order without saying so is one like any other", () => {
+  const phone = 'Mozilla/5.0 (Linux; Android 14; SHIELD) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36', desk = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+  const pad = (buttons: number, axes: number, mapping = ''): any => ({ id: '8BitDo Something', index: 0, connected: true, mapping, axes: Array(axes).fill(0), buttons: Array.from({ length: buttons }, () => ({ pressed: false, touched: false, value: 0 })) });
+  assert.deepEqual([inOrder(pad(17, 4), phone), inOrder(pad(17, 4), desk), inOrder(pad(17, 4, 'standard'), desk), inOrder(pad(12, 2), phone), inOrder(pad(17, 4, 'xr-standard'), phone)], [true, false, true, false, false]);
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!; Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: phone } });
+  try { const p = pad(17, 4), { input, frame } = rig({ actions: presets.shooter(), pads: [p] }); frame(); p.buttons[7] = { pressed: true, touched: true, value: 1 }; frame(); assert.equal(input.unsupportedPad, null); assert.equal(input.held('fire'), true); } finally { Object.defineProperty(globalThis, 'navigator', was); }
+});
 test('rebinding: bind, swap, refuse, cancel, save, load, reset', async () => {
   const r = rig({ actions: presets.shooter(), storageKey: 'game' }); const { input, pad, keys, frame, storage } = r;
   let p = input.rebind('melee', 'keys'); frame(); keys.tap('B'); frame(); assert.deepEqual(await p, { status: 'bound', control: 'KeyB' });
@@ -412,4 +419,38 @@ test('the first key does what a click does: in a round that begins by itself nob
   };
   let touched = false; const a = page(() => touched); a.m.want(true); await a.wait(); assert.equal(a.m.needsClick, true, 'nobody has touched anything yet'); touched = true; a.m.key(); await a.wait(); assert.deepEqual([a.m.captured, a.m.needsClick], [true, false]); const n = a.asked.times; a.m.key(); assert.equal(a.asked.times, n, 'who has the mouse does not ask for it');
   const b = page(() => false); b.m.want(true); await b.wait(); for (let i = 0; i < 9; i++) { b.m.key(); await b.wait(); } assert.equal(b.asked.times, 4, 'a page that never hands it over is not asked at every key'); const c = page(() => true); c.m.key(); await c.wait(); assert.equal(c.asked.times, 0, 'in a menu keys are keys');
+});
+test('a page that never hands the mouse over is asked once more and then left alone; the view turns while a button is down and the mouse is drawn, and a click stays a click', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const g = globalThis as any, was = g.Node; g.Node = class {}; t.after(() => { g.Node = was; }); const settled = () => new Promise((r) => setImmediate(r));
+  const page = (name: string | null) => {
+    const el = new g.Node(), doc: any = new EventTarget(), asked = { times: 0, allowed: false }, move = (dx: number, buttons = 1) => doc.dispatchEvent(Object.assign(new Event('mousemove'), { movementX: dx, movementY: 0, buttons })); doc.pointerLockElement = null; doc.exitPointerLock = () => {};
+    if (name) el.requestPointerLock = async () => { asked.times++; if (!asked.allowed) throw new DOMException('no', name); doc.pointerLockElement = el; doc.dispatchEvent(new Event('pointerlockchange')); };
+    const held = { times: 0 }, m = new MouseCapture(doc, new AbortController().signal, () => {}, () => { held.times++; }); m.attach(el); return { el, m, asked, move, held };
+  };
+  const a = page('SecurityError'); a.m.want(true); await settled(); assert.deepEqual([a.m.needsClick, a.m.needsDrag], [true, false], 'after Esc Chrome says no for a moment'); for (let i = 0; i < 6; i++) { t.mock.timers.tick(1300); await settled(); }
+  assert.equal(a.asked.times, 2, 'it is asked for ever'); assert.deepEqual([a.m.needsClick, a.m.needsDrag], [false, true], 'no click helps here');
+  assert.equal(a.m.press(a.el), true, 'the game does not hear a press that may be the beginning of a drag'); await settled(); a.move(3); assert.deepEqual(a.m.take(), { dx: 0, dy: 0 }, 'a hand that shakes'); a.move(40); assert.ok(a.m.take().dx >= 40, 'the view does not turn'); assert.equal(a.m.lifts(), false, 'whoever has looked around has not clicked'); a.move(40, 0); assert.deepEqual(a.m.take(), { dx: 0, dy: 0 }, 'no button is down'); assert.equal(a.m.needsDrag, false, 'whoever has done it once knows it');
+  a.m.press(a.el); await settled(); assert.equal(a.m.lifts(), true, 'pressed and let go without moving: a click'); assert.equal(a.m.press(a.el, 2), false, 'the right button is the game\'s at once'); await settled(); a.move(40, 2); assert.ok(a.m.take().dx >= 40, 'and draws as well'); a.m.lifts(2);
+  a.m.press(a.el); await settled(); a.m.take(0.1); assert.equal(a.held.times, 0); a.m.take(0.2); a.m.take(0.2); assert.equal(a.held.times, 1, 'held in one place it is held for the game, once'); a.move(9); assert.ok(a.m.take().dx > 9, 'who fires aims'); assert.equal(a.m.lifts(), false, 'and it is no click when he lets go');
+  a.asked.allowed = true; a.m.want(false); a.m.want(true); await settled(); assert.deepEqual([a.m.captured, a.m.refused], [true, false], 'the day it is handed over everything is as usual');
+  const none = page(null); none.m.want(true); await settled(); assert.deepEqual([none.m.needsClick, none.m.needsDrag], [false, true], 'a browser that has no such thing'); none.m.press(none.el); none.move(30); assert.ok(none.m.take().dx > 0);
+});
+test('where the mouse is never handed over, whoever draws the view with one button, as somebody does who aims, fires with the other one at once, and goes on drawing', async (t) => {
+  const g = globalThis as any, was = g.Node; g.Node = class {}; t.after(() => { g.Node = was; }); const el = new g.Node(), doc: any = new EventTarget(), m = new MouseCapture(doc, new AbortController().signal, () => {}), draws = (buttons: number): boolean => { doc.dispatchEvent(Object.assign(new Event('mousemove'), { movementX: 40, movementY: 0, buttons })); return m.take().dx >= 40; }; doc.pointerLockElement = null; m.attach(el); m.want(true); assert.equal(m.refused, true, 'a browser that has no such thing');
+  assert.equal(m.press(el, 2), false); assert.ok(draws(2)); assert.equal(m.press(el, 0), false, 'the shot is heard at once'); assert.ok(draws(3)); assert.equal(m.lifts(0), false, 'and not once more when the button comes up'); assert.ok(draws(2), 'the view still turns'); m.lifts(2);
+  assert.equal(m.press(el, 0), true); assert.equal(m.press(el, 2), false, 'the other way round as well'); assert.equal(m.lifts(0), true); m.lifts(2); m.press(el, 0); assert.equal(m.press(el, 0), true, 'the same button once more, which has come up where nobody saw it, is another press'); assert.equal(m.lifts(0), true);
+});
+test('a tap is no click of a mouse as well, though Safari and Firefox send one after it without saying whose it is', () => {
+  const { input, window, frame } = rig({ actions: presets.shooter() as any }), send = (type: string, at: number, o: object = {}) => window.dispatchEvent(Object.assign(Object.defineProperty(new Event(type, { cancelable: true }), 'timeStamp', { value: at }), o)), fires = () => { frame(); return [input.device, input.held('fire' as never) || input.pressed('fire' as never)]; };
+  const tap = (at: number, o: object = {}) => { send('pointerdown', at, { pointerType: 'touch' }); send('pointerup', at + 80, { pointerType: 'touch' }); send('mousemove', at + 90, { movementX: 40, movementY: 0, ...o }); send('mousedown', at + 90, { button: 0, ...o }); };
+  tap(1000); assert.deepEqual(fires(), ['touch', false], 'as in Safari'); send('mouseup', 1095, { button: 0 }); tap(3000, { sourceCapabilities: { firesTouchEvents: true } }); assert.deepEqual(fires(), ['touch', false], 'as in Chrome'); send('mouseup', 3095, { button: 0, sourceCapabilities: { firesTouchEvents: true } });
+  send('mousedown', 5000, { button: 0 }); assert.deepEqual(fires(), ['kbm', true], 'a real mouse later on'); send('mouseup', 5050, { button: 0 }); tap(6000); send('mousedown', 6095, { button: 0, sourceCapabilities: { firesTouchEvents: false } }); assert.deepEqual(fires(), ['kbm', true], 'or at once, where the browser says whose it is');
+  send('mouseup', 6200, { button: 0, sourceCapabilities: { firesTouchEvents: false } }); send('mousedown', 9000, { button: 0 }); assert.deepEqual(fires(), ['kbm', true]); tap(9100); send('mouseup', 9195, { button: 0 }); assert.equal(fires()[1], true, 'he taps with the other hand, and the mouse is still down'); send('mouseup', 9400, { button: 0 }); frame(3); assert.equal(fires()[1], false, 'whoever lets go of the mouse right after a tap has let go of it');
+});
+test('where the mouse is refused, a button ends when nobody holds it any more: let go where nobody saw it, or with another window in front', (t) => {
+  const g = globalThis as any, was = g.Node; g.Node = EventTarget; t.after(() => { g.Node = was; });
+  const make = () => { const document: any = Object.assign(new EventTarget(), { visibilityState: 'visible', pointerLockElement: null, exitPointerLock() {} }), r = rig({ actions: presets.shooter() as any, env: { document } as any }); r.input.captureMouse(r.window as any); return { ...r, document, move: (buttons: number) => document.dispatchEvent(Object.assign(new Event('mousemove'), { movementX: 4, movementY: 0, buttons })), fires: () => r.input.held('fire' as never) }; };
+  for (const buttons of [0, 2]) { const a = make(); a.keys.down('MouseLeft'); a.frame(20); assert.ok(a.fires(), 'held in one place it fires'); a.move(buttons); a.frame(2); assert.equal(a.fires(), false, `it came up outside the frame, and ${buttons ? 'another one is down' : 'none is down'}`); }
+  const hides = (a: ReturnType<typeof make>): void => { a.document.visibilityState = 'hidden'; a.document.dispatchEvent(new Event('visibilitychange')); };
+  for (const away of [(a: ReturnType<typeof make>) => a.keys.blur(), hides]) for (const before of [3, 20]) { const a = make(); a.keys.down('MouseLeft'); a.frame(before); away(a); a.frame(30); assert.equal(a.fires(), false, 'it fires, and nobody is there'); }
 });

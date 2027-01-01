@@ -3,6 +3,7 @@ import { carOn } from './cars.ts';
 import { dining, home } from './home.ts';
 import { Door } from '../../engine/src/place/buildings/doors.ts';
 import { type Move, MOVES } from '../../engine/src/people/moves/index.ts';
+import { sea } from '../../engine/src/place/nature/sea.ts';
 
 /** Who and what a line of code of the catalogue may name, and where it stands on the empty stage. Shared by the strips made in Node, the pictures made in the browser, and the tests. */
 export const CASTING: Record<string, { id: string; at: [number, number]; facing: number; name: string }> = {
@@ -21,6 +22,10 @@ export const block = (w: number, h: number, d: number, color: string): THREE.Mes
 /** Puts what a movement needs on the bare stage, and gives it its name for the line of code. */
 export function furnish(g: any, m: Move, used: ReadonlySet<string>, env: Record<string, unknown>): THREE.Object3D[] {
   const all: THREE.Object3D[] = [], needs = new Set((m.needs ?? '').split(' ')), put = (o: THREE.Object3D, at: [number, number, number], name?: string): THREE.Object3D => { g.world.add(o, { at }); all.push(o); if (name) env[name] = o; return o; }, wants = (n: string): boolean => needs.has(n) || used.has(n);
+  if (needs.has('water')) { // a basin two metres deep, the floor of the stage is its bed: a quay on the one side, 0.7 m over the water, and on the other a pontoon with a rail
+    g.sky.wind ??= { speed: 3, heading: 0 }; g.sky.weather ??= 'clear'; g.engine.sky ??= {}; env.water = sea(g, { level: 2, waves: 0.1, area: { from: [-14, -14], to: [14, 14] } });
+    if (wants('quay')) put(block(4, 2.7, 4, '#8a8578'), [0, 0, -3], 'quay'); if (wants('deck')) { put(block(4, 2.3, 3, '#7a6a52'), [0, 0, 3.9]); put(block(4, 0.62, 0.08, '#b9b3a0'), [0, 2.3, 2.46]); const o = new THREE.Object3D(); o.position.set(0, 2.3, 3.3); g.scene.add(o); env.deck = o; }
+  }
   if (needs.has('seat') && needs.has('table') && !['chair', 'chair2', 'stool', 'sofa', 'bench'].some((n) => used.has(n))) dining(put); else if (used.has('chair') || (needs.has('seat') && !used.has('stool') && !used.has('sofa') && !used.has('bench'))) put(block(0.46, 0.46, 0.46, '#7a5030'), used.has('chair') ? [-0.9, 0, -0.9] : [0, 0, -0.55], 'chair');
   if (needs.has('weight_bench')) put(block(0.3, 0.46, 1.3, '#5a2a2a'), [0, 0, -0.95], 'weight_bench');
   if (used.has('chair2')) { // two who sit across a small table from each other

@@ -10,8 +10,9 @@ import { maybe } from './doors.ts';
 import type { State } from './furnish.ts';
 import { Look } from './look.ts';
 import type { Builder, Solids, V3 } from './mesh.ts';
+import type { OpenPart } from '../../props/opens.ts';
 import { boardFence, front, type FrontHole, gable, Garden, garageDoor, patch, seasonOf, steps, tileOr, Trees, wire } from './outside.ts';
-import { Plan, type PlanRoom, type RoomType } from './plan.ts';
+import { HALF, Plan, type PlanRoom, type RoomType } from './plan.ts';
 import { insideCloset, party } from './recipes.ts';
 import { nameRooms, openUp, skin, STATE_RULE } from './rooms.ts';
 import { SEED, seeded } from './seed.ts';
@@ -24,6 +25,8 @@ export interface HouseOptions {
   /** 'colonial' has two storeys, 'ranch' one. */
   kind?: 'colonial' | 'ranch';
   state?: State; clutter?: number; lights?: 'some' | 'on' | 'off';
+  /** Fridge, cooker, wardrobes, desks, chests of drawers ... open, with what is in them: for games in which one searches a house. They are listed in `house.opens`. */
+  opens?: boolean;
   /** Lawn, fence, trees, things in the yard. */
   garden?: boolean;
   /** Road, neighbours, lamps and wires in front. */
@@ -32,6 +35,8 @@ export interface HouseOptions {
   cars?: number;
   /** Trees on its own ground: false none, a number so many. Left out: as many as suit it. */
   trees?: boolean | number;
+  /** The player may open the big door of the garage as well. It is shut and nobody offers it otherwise; `house.garage.open(4)` works all the same. */
+  garage?: boolean;
   seed?: string | number;
 }
 export type R4 = [number, number, number, number];
@@ -52,9 +57,9 @@ export function cutWindow(plan: Plan, level: number, axis: 'x' | 'z', c: number,
 const DROP = 0.48;
 /** American family house about 1990, inside and out: garden, drive, garage, street and neighbours. */
 export function house(g: Game, opts: HouseOptions = {}): BuiltHouse {
-  const v = options('place.house', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], kind: 'colonial|ranch?', state: [STATE_RULE, 'lived_in'], clutter: 'number?', lights: ['some|on|off', 'some'], garden: ['boolean', true], street: ['boolean', true], cars: ['integer', 2], trees: 'any?', seed: SEED }), trees = new Trees('place.house', v.trees);
+  const v = options('place.house', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], kind: 'colonial|ranch?', state: [STATE_RULE, 'lived_in'], clutter: 'number?', opens: ['boolean', false], lights: ['some|on|off', 'some'], garden: ['boolean', true], street: ['boolean', true], cars: ['integer', 2], trees: 'any?', garage: ['boolean', false], seed: SEED }), trees = new Trees('place.house', v.trees);
   const rng = seeded(g, 'house', v.seed), look = new Look(g), worn = v.state === 'squalid' || v.state === 'abandoned', age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.2, colonial = (v.kind ?? (rng.chance(0.7) ? 'colonial' : 'ranch')) === 'colonial', H = 2.46;
-  let rooms: PlanRoom[], plan: Plan, body: R4, wing: R4;
+  let rooms: PlanRoom[], plan: Plan, body: R4, wing: R4, big: OpenPart | undefined;
   const main = rng.pick(['#5a2a22', '#2c4030', '#273448', '#7a2420']), win = { style: 'sash' }, D = (o: object = {}) => ({ style: 'panel', color: worn ? '#c9bfa6' : '#dcd6c8', open: rng.chance(0.6) ? rng.range(0.7, 1) : 0, ...o });
   if (colonial) {
     rooms = [room('hallway', 0, [[-1.1, -0.9, 1.1, 4.2]]), room('living', 0, [[-5.2, -0.9, -1.1, 4.2]]), room('dining', 0, [[1.1, 0.5, 5.2, 4.2]]), room('kitchen', 0, [[0.1, -4.2, 5.2, -0.9], [1.1, -0.9, 5.2, 0.5]]), room('living', 0, [[-5.2, -4.2, -1.4, -0.9]], 'den', { wall: rng.chance(0.7) ? 'wood_panel_70s' : undefined, floor: 'carpet_beige' }), room('bathroom', 0, [[-1.4, -4.2, 0.1, -0.9]]), room('garage', 0, [[5.2, -2.2, 9.6, 4.0]]),
@@ -82,17 +87,18 @@ export function house(g: Game, opts: HouseOptions = {}): BuiltHouse {
   out.skip = undefined;
   const y0 = (x: number, z: number) => { const dx = Math.max(body[0] - x, 0, x - wing[2]), dz = Math.max(body[1] - z, 0, z - body[3]), d = Math.min(1, Math.hypot(dx, dz) / 5); return -DROP - 0.02 + d * (0.05 * Math.sin(x * 0.42 + 1) * Math.sin(z * 0.37) - 0.03) * (z > zS - 1.5 ? 0 : 1); };
   const ground = new Vector3(0, DROP, 0).add(p.at);
-  return construct({ g, where: 'place.house', at: ground, facing: p.facing, plan, state: v.state, rng, outside: out, furniture: true, clutter: v.clutter, lights: v.lights, extra: (c) => {
+  return construct({ g, where: 'place.house', at: ground, facing: p.facing, plan, state: v.state, rng, outside: out, furniture: true, clutter: v.clutter, opens: v.opens, lights: v.lights, extra: (c) => {
     const { b, solids } = c, trim = out.trim, r = rng.fork('outside'), tiles = tileOr(look, 'roof_shingle', { tint: r.pick(['#a39a92', '#8a8f94', '#a08a7c']), age: 0.6 + age * 0.4 }, '#4f4a46');
     b.zone = 'outside';
     gable(b, look, solids, body[0] - out.depth, body[1] - out.depth, body[2] + out.depth, body[3] + out.depth, top, { pitch: colonial ? 33 : 24, tiles, trim, wall: out.wall, ridge: 'x' });
-    gable(b, look, solids, wing[0] + 0.05, wing[1] - out.depth, wing[2] + out.depth, wing[3] + out.depth, H + 0.05, { pitch: 26, tiles, trim, wall: out.wall, ridge: 'z', over: 0.32 });
-    // Garage door, shut.
-    const gx = colonial ? 7.4 : 7.6; b.at(gx, -DROP + 0.02, wing[3] + 0.02, 0, () => garageDoor(b, look.paint('#d8d4c8', { rough: 0.5, age: 0.4 + age * 0.5 }), 2.72, 2.2 + DROP)); solids.box('metal', gx - 1.36, -DROP, wing[3] - 0.03, gx + 1.36, 2.2, wing[3] + 0.03);
+    gable(b, look, solids, wing[0] + 0.05, wing[1] - out.depth, wing[2] + out.depth, wing[3] + out.depth, H + 0.05, { pitch: 26, tiles, trim, wall: out.wall, ridge: 'z', over: 0.32, meets: 'low' });
+    // The big door of the garage, shut, behind its opening; and the last yards of the drive, which climb to its floor.
+    const gx = colonial ? 7.4 : 7.6; big = g.props.opens('garage_door', { on: c.zone('always'), at: [gx, 0, wing[3] - HALF - 0.006], facing: 180, width: 2.7, height: 2.2, color: '#d8d4c8', age: 0.4 + age * 0.5, prompt: v.garage }).part('door');
+    climb(b, solids, tileOr(look, 'concrete_grey', { age: 0.65, tint: '#d9d4c8' }, '#8f8b82'), gx, 3.3, wing[3] - HALF, wing[3] + out.depth, wing[3] + 3.5, -0.012, -DROP + 0.016, r.fork('climb'));
     // Porch over the front door.
     const px = colonial ? -0.55 : 2.3, pd = colonial ? 1.7 : 1.5, pw = colonial ? 2.9 : 2.4, stone = tileOr(look, 'brick_red', { age: 0.5 }, '#7d4030'), foot = steps(b, solids, stone, px, -0.02, front0, pw, 2, (DROP - 0.02) / 3, 0.3, pd, undefined);
     for (const s of [-1, 1]) b.block(trim, px + s * (pw / 2 - 0.12), -0.02, front0 + pd - 0.14, 0.13, 2.42, 0.13, undefined, 'y');
-    gable(b, look, null, px - pw / 2, front0 - 0.2, px + pw / 2, front0 + pd, 2.42, { pitch: 28, tiles, trim, wall: out.wall, ridge: 'z', over: 0.2 }); b.box(trim, px - pw / 2, 2.3, front0, px + pw / 2, 2.42, front0 + pd, 'yxXZ');
+    gable(b, look, null, px - pw / 2, front0 - 0.02, px + pw / 2, front0 + pd, 2.42, { pitch: 28, tiles, trim, wall: out.wall, ridge: 'z', over: 0.2, meets: 'start' }); b.box(trim, px - pw / 2, 2.3, front0, px + pw / 2, 2.42, front0 + pd, 'yxXZ');
     const night = c.night, lampOn = night && v.lights !== 'off';
     { const l = g.props.add('wall_lantern_classic', { on: c.zone('outside'), at: [px + 0.72, 1.72, front0 + 0.02], facing: 180, solid: false, lit: r.chance(0.8) && lampOn }); for (const q of l.userData.lamps ?? []) c.mains.wire(q); }
     if (v.state === 'christmas') lights(c, body, top, front0, r);
@@ -103,10 +109,20 @@ export function house(g: Game, opts: HouseOptions = {}): BuiltHouse {
     maybe(() => g.props.add('aerial_roof', { on: c.zone('outside'), at: [2.2, top + (colonial ? 2.6 : 1.7), 0], facing: 220, solid: false }));
     if (!v.garden) { b.box(tileOr(look, 'lawn_mown', v.state === 'abandoned' ? { age: 1, tint: '#a8794a' } : { age: 0.95, tint: '#dcc08c' }, '#4a5a30'), body[0] - 3, -DROP - 0.2, body[1] - 4, wing[2] + 3, -DROP - 0.03, front0 + 4, 'Y'); solids.box('grass', body[0] - 3, -DROP - 0.5, body[1] - 4, wing[2] + 3, -DROP - 0.03, front0 + 4); surround(c, 'country', [body[0] - 3, body[1] - 4, wing[2] + 3, front0 + 4], -DROP, r.fork('far'), true, [], trees); return; }
     yard(c, { body, wing, front0, back, zS, y0, px, foot, gx, r, worn, street: v.street, cars: v.cars, state: v.state, bx, trees });
-    surround(c, 'country', v.street ? [-72, back - 58, 78, zS + 75] : [body[0] - 6.5, back - 15, wing[2] + 3.5, zS], -DROP, r.fork('far'), true, [], trees); // after the yard, which has the first right to the trees
-  }, after: (c, h) => { const w = (x: number, z: number, y = -DROP) => c.root.localToWorld(new Vector3(x, y, z)); h.spots.garden = w(-3.2, body[1] - 9.8); h.spots.yard = w(3, body[1] - 6.5); h.spots.street = w(px(colonial), zS + 1.2); h.spots.drive = w(colonial ? 7.4 : 7.6, front0 + 5); if (!h.spots.table) h.spots.table = h.rooms.dining.at.clone(); } });
+    surround(c, 'country', v.street ? [-72, back - 58, 78, zS + 75] : [body[0] - 6.5, back - 15, wing[2] + 3.5, zS], -DROP, r.fork('far'), true, [], trees, undefined, v.street ? { road: zS + 6.6, wide: 7.4 } : {}); // after the yard, which has the first right to the trees
+  }, after: (c, h) => { const w = (x: number, z: number, y = -DROP) => c.root.localToWorld(new Vector3(x, y, z)); h.spots.garden = w(-3.2, body[1] - 9.8); h.spots.yard = w(3, body[1] - 6.5); h.spots.street = w(px(colonial), zS + 1.2); h.spots.drive = w(colonial ? 7.4 : 7.6, front0 + (v.cars ? 6.9 : 5)); /* behind the car that stands there, not in its boot */ h.garage = big; if (!h.spots.table) h.spots.table = h.rooms.dining.at.clone(); } });
 }
 const px = (c: boolean) => (c ? -0.55 : 2.3);
+/** A drive that climbs: slabs from `z1` at the height `y1` up to `z0` at `y0`, and level on to `back`, under the door. */
+function climb(b: Builder, solids: Solids, m: ReturnType<typeof tileOr>, x: number, w: number, back: number, z0: number, z1: number, y0: number, y1: number, r: Random): void {
+  const t = 1 / ((m.userData.metres as number) ?? 1), x0 = x - w / 2, x1 = x + w / 2, y = (z: number): number => (z <= z0 ? y0 : y0 + ((y1 - y0) * (z - z0)) / (z1 - z0)), n = 3;
+  for (let i = -1; i < n; i++) {
+    const a = i < 0 ? back : z0 + ((z1 - z0) * i) / n + 0.006, e = i < 0 ? z0 : z0 + ((z1 - z0) * (i + 1)) / n - (i === n - 1 ? 0 : 0.006), k = i < 0 ? 0.8 : r.range(0.84, 1.03), c = [k, k, k, k] as [number, number, number, number], low = -DROP - 0.1, l = i < 0 ? x - 1.35 : x0, h = i < 0 ? x + 1.35 : x1; // under the door only as wide as its opening
+    b.quad(m, [[l, y(e), e], [h, y(e), e], [h, y(a), a], [l, y(a), a]], [[l * t, e * t], [h * t, e * t], [h * t, a * t], [l * t, a * t]], c); if (i < 0) continue;
+    b.quad(m, [[x1, low, e], [x1, low, a], [x1, y(a), a], [x1, y(e), e]], [[e * t, 0], [a * t, 0], [a * t, 0.5 * t], [e * t, 0.5 * t]], c); b.quad(m, [[x0, low, a], [x0, low, e], [x0, y(e), e], [x0, y(a), a]], [[a * t, 0], [e * t, 0], [e * t, 0.5 * t], [a * t, 0.5 * t]], c);
+  }
+  solids.hexa('concrete', [[x0, -DROP - 0.4, z0], [x1, -DROP - 0.4, z0], [x1, -DROP - 0.4, z1], [x0, -DROP - 0.4, z1], [x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]]); solids.box('concrete', x - 1.35, -DROP - 0.4, back, x + 1.35, y0, z0);
+}
 /** Coloured bulbs along the eaves. */
 function lights(c: Construction, body: R4, top: number, z: number, r: Random): void { const cols = ['#ff2a18', '#ffb020', '#2a6aff', '#28d040', '#ff40a0'].map((k) => { const m = c.look.paint(k, { rough: 0.4, glow: 4200, surface: { lamp: true, noShadow: true }, own: c.mains.id }); c.mains.glow(m, 4200); return m; }); for (let x = body[0] - 0.4, i = 0; x < body[2] + 0.4; x += 0.24, i++) c.b.lathe(cols[i % 5], x, top - 0.32 - 0.05 * Math.abs(Math.sin(x * 2.6)), z + 0.47, [[0, 0], [0.018, 0.014], [0.013, 0.045], [0, 0.055]], 6); for (const x of [-3, 0, 3]) { const l = c.g.light.lamp({ kind: 'bulb', lm: 60, color: r.pick(['#ff9a50', '#ff7a6a', '#90b0ff']), radius: 0.2, bare: true } as any); l.position.set(x, top - 0.4, z + 0.6); atDusk(c.g, l, c.night, true, c.mains); c.zone('outside').add(l); } }
 
@@ -150,7 +166,7 @@ function yard(c: Construction, o: YardPlan): void {
     for (let i = 0; i < 8; i++) { const k = i < 3 ? 1 : i < 6 ? -1 : 0, x = k ? T.x + ((i % 3) - 1) * 0.8 : T.x + (i === 6 ? 1 : -1) * 1.65, z = T.z + (k ? k * 0.72 : 0); add(r.chance(0.7) ? 'chair_plastic' : 'folding_chair_orange', x + r.bell(0.05), z + r.bell(0.05), (k > 0 ? 0 : k < 0 ? 180 : i === 6 ? 270 : 90) + r.bell(12), {}); }
     const s = kitchen.plan.levels[0].y; void s; c.spots.table = [T.x - 0.9, -DROP, T.z + 1.5];
   } else if (r.chance(0.8)) add('picnic_table', 0.8, o.back - 6.3, 180 + r.bell(9));
-  add('grill', o.bx - 2.6, o.back - 3.4, 200); add('swing_set', X0 + 3.6, Z0 + 5.4, 90); if (r.chance(0.7)) add('toy_ride_car', 2.7, o.back - 4.6, 130); add('tricycle', -1.3, o.back - 3.2, 240, { solid: false }); add('garden_hose', o.body[0] + 1.2, o.back - 0.12, 0); add('bird_feeder', X1 - 4.2, Z0 + 5.5, 0); add('chair_adirondack', -2.6, o.back - 5.2, 150); add('wheelbarrow_old', X1 - 1.6, o.wing[1] - 1.2, 200); add('trash_can_metal', o.wing[2] + 0.75, 0.6, 90); add('wheelie_bin', o.wing[2] + 0.8, 1.6, 90); add('firewood_stack', o.wing[2] + 1.1, -1.2, 90); add('bicycle', o.gx + 2.1, o.wing[3] + 0.5, 95); if (r.chance(0.6)) add('watering_can', -1.6, o.back - 1.1, 40, { solid: false }); if (r.chance(0.5)) add('garden_gnome', o.px + 1.5, o.front0 + 2.1, 170, { solid: false });
+  add('grill', o.bx - 2.6, o.back - 3.4, 200); add('swing_set', X0 + 3.6, Z0 + 5.4, 90); if (r.chance(0.7)) add('toy_ride_car', 2.7, o.back - 4.6, 130); add('tricycle', -1.3, o.back - 3.2, 240, { solid: false }); add('garden_hose', o.body[0] + 1.2, o.back - 0.12, 0); add('bird_feeder', X1 - 4.2, Z0 + 5.5, 0); add('chair_adirondack', -2.6, o.back - 5.2, 150); add('wheelbarrow_old', X1 - 1.6, o.wing[1] - 1.2, 200); add('trash_can_metal', o.wing[2] + 0.75, 0.6, 90); add('wheelie_bin', o.wing[2] + 0.8, 1.6, 90); add('firewood_stack', o.wing[2] + 1.1, o.wing[1] + 3.05, 90); add('bicycle', o.gx + 2.1, o.wing[3] + 1.05, 95); if (r.chance(0.6)) add('watering_can', -1.6, o.back - 1.1, 40, { solid: false }); if (r.chance(0.5)) add('garden_gnome', o.px + 1.5, o.front0 + 2.1, 170, { solid: false });
   for (const [x, z] of [[2.2, o.back - 8.8], [-3.4, o.back - 7.4]]) b.at(x, y0(x, z), z, 0, () => b.tinted([0.55, 0.02, 0.015], () => b.lathe(look.gloss, 0, 0, 0, [[0, 0], [0.07, 0.03], [0.1, 0.1], [0.07, 0.17], [0, 0.2]], 14)));
   if (o.street) { suburb(c, o, G, X0, X1); G.rank = 0; }
   G.fill(c, [{ at: [X0 + 1.6, Z0 + 1.6, X1 - 1.6, Z1 - 1.6], y: y0 }, ...(o.street ? [{ at: [X0 - 55, o.back - 56, X1 + 55, o.back - 17] as const, y: () => -DROP - 0.05 }] : [])], [[-3.2, o.body[1] - 9.8], [3, o.body[1] - 6.5], [o.gx, o.front0 + 5]]);
@@ -175,11 +191,12 @@ function suburb(c: Construction, o: YardPlan, G: Garden, X0: number, X1: number)
   for (const x of [-36, -13, 10.5, 34]) shellHouse(c, x + r.bell(1.2), zF + 13.5, 0, r.fork('f' + x), G, zF);
   G.rank = 3; for (let i = 0; i < 26; i++) { const x = r.range(x0, x1), z = r.chance(0.5) ? r.range(o.back - 58, o.back - 20) : r.range(zF + 26, zF + 58); G.tree(x, y, z, r.range(8, 14)); }
   G.rank = 1; for (let x = x0 + 9; x < x1; x += 15) for (const z of [Z + 2.2, zF - 2.2]) if (Math.abs(x - o.gx) > 3.4 && Math.abs(x - o.px) > 2 && r.chance(0.75)) G.tree(x + r.bell(1.4), y, z, r.range(6.5, 9.5));
-  furnishStreet(c, { x0, x1, near: Z + 2.45, far: zF - 2.45, y, r, every: 34, wires: true, skip: [[o.gx, 2.6], [o.px, 1.4]] });
-  const box = (x: number, z: number, f: number) => { const p = look.paint('#5a4636', { rough: 0.8, age: 0.6 }); b.block(p, x, y, z, 0.09, 1.02, 0.09); if (look.has('mailbox_us')) g.props.add('mailbox_us', { on: c.zone('outside'), at: [x, y + 1.0, z], facing: f, solid: false }); solids.box('wood', x - 0.05, y, z - 0.05, x + 0.05, y + 1.2, z + 0.05); };
+  const posts = furnishStreet(c, { x0, x1, near: Z + 2.45, far: zF - 2.45, y, r, every: 34, wires: true, skip: [[o.gx, 2.6], [o.px, 1.4]] });
+  const clear = (x: number, z: number): number => { while (G.trunks.some(([a, , e]) => Math.hypot(a - x, e - z) < 0.8) || posts.some(([a, e]) => Math.hypot(a - x, e - z) < 0.65)) x += 0.45; return x; }; // beside the trees and posts at the kerb, not in them
+  const box = (at: number, z: number, f: number) => { const x = clear(at, z), p = look.paint('#5a4636', { rough: 0.8, age: 0.6 }); b.block(p, x, y, z, 0.09, 1.02, 0.09); if (look.has('mailbox_us')) g.props.add('mailbox_us', { on: c.zone('outside'), at: [x, y + 1.0, z], facing: f, solid: false }); solids.box('wood', x - 0.05, y, z - 0.05, x + 0.05, y + 1.2, z + 0.05); };
   box(o.gx - 2.1, Z + 2.55, 180); for (const x of [-20, 28]) box(x, Z + 2.55, 180);
   { // The dustmen come tomorrow: tins and sacks at the kerb, before most houses.
-    const q = r.fork('rubbish'), out = (x: number, z: number, f: number) => { for (let k = 0, n = q.int(1, 3); k < n; k++) { const id = q.pick(['trash_can_metal', 'wheelie_bin', 'trash_bag', 'trash_bag', 'trash_can_rusty']); if (look.has(id)) g.props.add(id, { on: c.zone('outside'), at: [x + k * 0.66 + q.bell(0.05), y - 0.012, z + q.bell(0.05)], facing: f + q.bell(14) }); } };
+    const q = r.fork('rubbish'), out = (x: number, z: number, f: number) => { for (let k = 0, n = q.int(1, 3); k < n; k++) { const id = q.pick(['trash_can_metal', 'wheelie_bin', 'trash_bag', 'trash_bag', 'trash_can_rusty']); if (look.has(id)) g.props.add(id, { on: c.zone('outside'), at: [clear(x + k * 0.66 + q.bell(0.05), z), y - 0.012, z + q.bell(0.05)], facing: f + q.bell(14) }); } };
     for (const x of [o.gx + 2.7, -19.6, 20.6, 29.4]) if (q.chance(0.75)) out(x, Z + 2.2, 180); for (const x of [-31, -9.5, 14.2, 38]) if (q.chance(0.7)) out(x, zF - 2.2, 0);
   }
   const cars = ['sedan_us', 'hatch_eu', 'van_us', 'pickup_us', 'sedan_jp'], spots: [number, number, number][] = [[o.gx, o.wing[3] + 3.4, 180], [o.px - 5, Z + 1.5 + 1.4 + 1.05, 90], [o.px + 19, zF - 1.5 - 1.4 - 1.05, 270], [-27, Z + 3.95, 90]];
@@ -205,14 +222,14 @@ export function roadway(b: Builder, solids: Solids, look: Look, r: Random, o: { 
     const [w0, w1] = at(0.16 + o.verge, 0.16 + o.verge + o.walk); for (let x = x0; x < x1; x += 1.5) b.tinted(r.range(0.8, 1.04), () => { const h = y + r.bell(0.005); b.box(o.slab, x + 0.008, h - 0.08, w0, x + 1.492, h, w1, 'xXYzZ'); }); solids.box('concrete', x0, y - 0.4, w0, x1, y + 0.003, w1);
   }
 }
-/** Lamps, poles with wires, hydrants, drains and manholes along a road that runs along x. */
-export function furnishStreet(c: Construction, o: { x0: number; x1: number; near: number; far: number; y: number; r: Random; every: number; wires: boolean; skip: [number, number][]; lamp?: string; kelvin?: number; lm?: number }): void {
-  const { g, b, look, solids } = c, zone = c.zone('outside'), free = (x: number) => !o.skip.some(([s, w]) => Math.abs(x - s) < w), put = (id: string, x: number, z: number, f: number, q: object = {}) => (look.has(id) ? g.props.add(id, { on: zone, at: [x, o.y, z], facing: f, ...q }) : null);
+/** Lamps, poles with wires, hydrants, drains and manholes along a road that runs along x. Returns where the lamps, poles and hydrants stand: x, z. */
+export function furnishStreet(c: Construction, o: { x0: number; x1: number; near: number; far: number; y: number; r: Random; every: number; wires: boolean; skip: [number, number][]; lamp?: string; kelvin?: number; lm?: number }): [number, number][] {
+  const { g, b, look, solids } = c, zone = c.zone('outside'), posts: [number, number][] = [], free = (x: number) => !o.skip.some(([s, w]) => Math.abs(x - s) < w), put = (id: string, x: number, z: number, f: number, q: object = {}) => (look.has(id) ? g.props.add(id, { on: zone, at: [x, o.y, z], facing: f, ...q }) : null);
   let k = 0;
-  for (let x = o.x0 + o.every * 0.35; x < o.x1; x += o.every, k++) { let q = x; while (!free(q)) q += 1; const side = k % 2 ? o.far : o.near; lampPost(c, q, side, o.y, k % 2 ? -1 : 1, o); }
-  if (o.wires) { const poles: number[] = []; for (let x = o.x0 + 4; x < o.x1; x += 29) { let q = x; while (!free(q)) q += 1.2; poles.push(q); put(poles.length % 3 ? 'power_pole_simple' : 'power_pole', q, o.far + 0.35, 90); } const m = look.paint('#141414', { rough: 0.8 }); for (let i = 1; i < poles.length; i++) for (const [h, d, s] of [[8.55, -0.9, 0.7], [8.55, 0.9, 0.75], [8.55, 0.3, 0.72], [6.6, 0.12, 0.95], [6.2, 0.12, 0.8]]) wire(b, m, [poles[i - 1], o.y + h, o.far + 0.35 + d], [poles[i], o.y + h, o.far + 0.35 + d], s, h < 7 ? 0.016 : 0.008); }
-  for (let x = o.x0 + 12; x < o.x1; x += 47) if (free(x)) put(o.r.chance(0.5) ? 'fire_hydrant' : 'fire_hydrant_old', x, o.near - 0.25, 90);
-  for (let x = o.x0 + 20; x < o.x1; x += 38) { const q = o.r.bell(0.8); put('manhole_cover', x, (o.near + o.far) / 2 + Math.sign(q || 1) * (1.1 + Math.min(0.7, Math.abs(q))), 0, { solid: false })?.translateY(-0.193); } void solids; // sunk into the lane, a finger's breadth proud
+  for (let x = o.x0 + o.every * 0.35; x < o.x1; x += o.every, k++) { let q = x; while (!free(q)) q += 1; const side = k % 2 ? o.far : o.near; posts.push([q, side]); lampPost(c, q, side, o.y, k % 2 ? -1 : 1, o); }
+  if (o.wires) { const poles: number[] = []; for (let x = o.x0 + 4; x < o.x1; x += 29) { let q = x; while (!free(q)) q += 1.2; poles.push(q); posts.push([q, o.far + 0.35]); put(poles.length % 3 ? 'power_pole_simple' : 'power_pole', q, o.far + 0.35, 90); } const m = look.paint('#141414', { rough: 0.8 }); for (let i = 1; i < poles.length; i++) for (const [h, d, s] of [[8.55, -0.9, 0.7], [8.55, 0.9, 0.75], [8.55, 0.3, 0.72], [6.6, 0.12, 0.95], [6.2, 0.12, 0.8]]) wire(b, m, [poles[i - 1], o.y + h, o.far + 0.35 + d], [poles[i], o.y + h, o.far + 0.35 + d], s, h < 7 ? 0.016 : 0.008); }
+  for (let x = o.x0 + 12; x < o.x1; x += 47) if (free(x)) { posts.push([x, o.near - 0.25]); put(o.r.chance(0.5) ? 'fire_hydrant' : 'fire_hydrant_old', x, o.near - 0.25, 90); }
+  for (let x = o.x0 + 20; x < o.x1; x += 38) { const q = o.r.bell(0.8); put('manhole_cover', x, (o.near + o.far) / 2 + Math.sign(q || 1) * (1.1 + Math.min(0.7, Math.abs(q))), 0, { solid: false })?.translateY(-0.193); } void solids; return posts; // sunk into the lane, a finger's breadth proud
 }
 /** Steel post with an arm over the road and a sodium lamp, on after dark. */
 export function lampPost(c: Construction, x: number, z: number, y: number, way: 1 | -1, o: { lamp?: string; kelvin?: number; lm?: number; r: Random }, h = 7.6): void {

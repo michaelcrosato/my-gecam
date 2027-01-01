@@ -46,7 +46,7 @@ describe('what is kept in the browser', () => {
       const settings = new Settings(store.part('prefs')), saved = new Saved(store.part('saved')), input = inputWith(store.part('input'));
       assert.deepEqual(settings.value, fresh, name); assert.deepEqual(input.settings, first, name); assert.deepEqual(input.controls('fire', 'pad'), ['R2'], name); assert.equal(saved.get('best', 7), 7, name);
       // From here on it is a storage like any other.
-      settings.set('volume', 0.4); saved.set('best', 12); input.set({ rumble: 0.3 }); const again = new Store('T', 'g1', area);
+      settings.set('volume', 0.4); saved.agree(); /* a new game over what nobody can read: tests/saves.test.ts */ saved.set('best', 12); input.set({ rumble: 0.3 }); const again = new Store('T', 'g1', area);
       assert.equal(new Settings(again.part('prefs')).value.volume, 0.4, name); assert.equal(new Saved(again.part('saved')).get('best', 7), 12, name); assert.equal(inputWith(again.part('input')).settings.rumble, 0.3, name); assert.equal(store.refused, false, name);
     }
   });
@@ -221,9 +221,9 @@ describe('what a player may set', () => {
   test('whoever wants less motion on his machine starts with less of it here, and only what he changes himself is kept', () => {
     const area = holding(), open = (): Settings => new Settings(new Store('T', 'g1', area).part('prefs')), kept = (): object => JSON.parse(area.all.get('gecam:g1:prefs') ?? 'null');
     try {
-      less(true); let s = open(); assert.deepEqual([s.value.shake, s.value.flashes, s.value.volume], [0.4, 'soft', 0.9]); s.set('volume', 0.3); assert.deepEqual(kept(), { v: 2, volume: 0.3 });
+      less(true); let s = open(); assert.deepEqual([s.value.shake, s.value.flashes, s.value.volume], [0.4, 'soft', 0.9]); s.set('volume', 0.3); assert.deepEqual(kept(), { v: 3, volume: 0.3 });
       less(false); s = open(); assert.deepEqual([s.value.shake, s.value.flashes, s.value.volume], [1, 'full', 0.3], 'he has changed his mind about motion, and never said anything here');
-      less(true); s = open(); s.set('shake', 1); s.set('flashes', 'full'); s = open(); assert.deepEqual([s.value.shake, s.value.flashes], [1, 'full'], 'what he has chosen here counts for more'); let told = 0; s.watch(() => told++); s.reset(['shake', 'flashes']); assert.equal(told, 2); assert.deepEqual([s.value.shake, s.value.flashes, open().value.shake, s.value.volume], [0.4, 'soft', 0.4, 0.3]); assert.deepEqual(kept(), { v: 2, volume: 0.3 });
+      less(true); s = open(); s.set('shake', 1); s.set('flashes', 'full'); s = open(); assert.deepEqual([s.value.shake, s.value.flashes], [1, 'full'], 'what he has chosen here counts for more'); let told = 0; s.watch(() => told++); s.reset(['shake', 'flashes']); assert.equal(told, 2); assert.deepEqual([s.value.shake, s.value.flashes, open().value.shake, s.value.volume], [0.4, 'soft', 0.4, 0.3]); assert.deepEqual(kept(), { v: 3, volume: 0.3 });
       area.all.clear(); area.setItem('gecam:T', '{"shake":1,"volume":0.5,"subtitles":true,"brightness":1}'); s = open(); assert.deepEqual([s.value.shake, s.value.volume, s.value.captions], [0.4, 0.5, 'on'], 'the first version wrote everything down, also what nobody had touched');
       g.matchMedia = () => { throw new Error('no'); }; assert.equal(open().start.shake, 1);
     } finally { less(false); }
@@ -260,8 +260,16 @@ describe('what a player may set', () => {
 test('about: a slip says what to write; what nobody has said is unknown, and nothing at all is said of a game that says nothing', () => {
   const make = (about: unknown) => () => game({ title: 'T', controls: 'walk', build: () => 0, autopilot() {}, about } as any), told = (about: unknown, problem: RegExp, fix: RegExp) => assert.throws(make(about), (e: any) => problem.test(e.message) && fix.test(e.fix));
   told('a game', /about is "a game"/, /source:/); told({ sauce: 'x' }, /sauce/, /source/); told({ art: 'x'.repeat(401) }, /about\.art has 401 letters/, /400/); told({ feedback: ['x'] }, /feedback/, /testing|prompt|engine|\{/); told({ feedback: { engine: [5] } }, /about\.feedback\.engine has 5/, /list of plain answers/); assert.ok(make({ source: 'a dream', feedback: { prompt: ['Fine.'] } })());
-  const made = { build: '2026-12-25 8c3fa2a', tool: 'gecam 0.9.0' }, all = aboutOf({ source: 'a dream', effort: 'high' }, made), of = (l: string) => all[0]!.lines.find((x) => x.label === l)!.text; assert.deepEqual([of('Date'), of('Source'), of('Plan'), of('Model'), of('Usage')], ['2026-12-25', 'A dream', 'Unknown', 'Unknown', 'Added on import']); assert.equal(all.length, 1); assert.equal(all[0]!.lines.length, 14); assert.match(of('Tech'), /gecam 0\.9\.0, TypeScript, three\.js/i);
+  const made = { build: '2026-12-25 8c3fa2a', tool: 'gecam 0.9.0' }, all = aboutOf({ source: 'a dream', effort: 'high' }, made), of = (l: string) => all[0]!.lines.find((x) => x.label === l)!.text; assert.deepEqual([of('Date'), of('Source'), of('Plan'), of('Model'), of('Usage')], ['2026-12-25', 'a dream', 'unknown', 'unknown', 'added on import'], 'letter by letter: whoever publishes it looks for the last one'); assert.equal(all.length, 1); assert.equal(all[0]!.lines.length, 14); assert.match(of('Tech'), /gecam 0\.9\.0, TypeScript, three\.js/i);
   assert.deepEqual(aboutOf(undefined, made)[0]!.lines.map((l) => l.label), ['Made on', 'Made with']);
+});
+test("about: the builder's interview as it lies beside the game, under the headings and questions he was asked", () => {
+  const interview = { sourceInformation: { date: '2026-12-31 09:00', source: 'a dream', genre: 'Horror', perspective: 'First-person', tech: 'gecam', artDirection: 'Hi8', animation: '', model: 'Anthropic, Claude Opus 5.6, reasoning effort max', usage: 'added on import', more: 'nobody asked' }, testingFeedback: ['Playing it.', 'Counting.'], engineFeedback: ['The light.'], promptFeedback: [], aiHub: { name: 'T' } };
+  assert.ok(game({ title: 'T', controls: 'walk', build: () => 0, autopilot() {}, about: interview } as any)); const all = aboutOf(interview, undefined);
+  assert.deepEqual(all.map((t) => t.title), ['Source Information', 'Testing Feedback', 'Engine Feedback']); assert.deepEqual(all[0]!.lines.map((l) => l.label), ['Date', 'Source', 'Plan', 'Genre and Perspective', 'Tech', 'Art Direction', 'Animation', 'Audio', 'Online', 'Testing', 'Research', 'Environment', 'Model', 'Usage']);
+  assert.deepEqual(all[0]!.lines.map((l) => l.text), ['2026-12-31 09:00', 'a dream', 'unknown', 'Horror, First-person', 'gecam', 'Hi8', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'Anthropic, Claude Opus 5.6, reasoning effort max', 'added on import']);
+  assert.deepEqual(all[1]!.lines, [{ label: 'What was the most helpful test you ran?', text: 'Playing it.' }, { label: 'What was the least helpful test you ran?', text: 'Counting.' }]); assert.deepEqual(all[2]!.lines, [{ label: '', text: 'The light.' }], 'one answer to three questions: nobody can tell to which');
+  assert.throws(() => game({ title: 'T', controls: 'walk', build: () => 0, autopilot() {}, about: { ...interview, testingFeedback: ['x'.repeat(401)] } } as any), (e: any) => /about\.feedback\.testing has an answer of 401/.test(e.message));
 });
 
 test('a packed page says "added on import" once, readable, where the credits look for it: whoever publishes it puts time and cost there', async () => {

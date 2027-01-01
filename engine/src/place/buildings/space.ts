@@ -13,7 +13,7 @@ export interface WallWish {
   /** Free floor needed in front of it. */
   front?: number;
   /** May stand in front of a window although it is higher than the sill. */
-  cover?: boolean; edge?: Edge; loose?: boolean;
+  cover?: boolean; edge?: Edge; loose?: boolean; /** Tries every place, not only the ninety best. */ all?: boolean;
   /** Chance of its own, for what comes in later: the places that are looked for afterwards stay the same. */
   rng?: Random;
 }
@@ -35,6 +35,8 @@ export class Space {
   /** Points that must stay reachable: in front of every door and stair. */
   readonly keys: { x: number; z: number }[] = [];
   private grid: Uint8Array;
+  /** The same before anything stood in it: walls and floor. */
+  private readonly shell: Uint8Array;
   private nx: number;
   private nz: number;
   private rng: Random;
@@ -60,8 +62,9 @@ export class Space {
       if (this.edges.some((e) => { const along = e.axis === 'x' ? x : z, off = ((e.axis === 'x' ? z : x) - e.plane) * e.sign; return along > e.a - 0.02 && along < e.b + 0.02 && off < 0 && off > -HALF - 0.05; })) continue;
       this.grid[j * this.nx + i] = FREE; free++;
     }
-    this.area = free * CELL * CELL;
+    this.area = free * CELL * CELL; this.shell = this.grid.slice();
     for (const s of plan.stairs) if (s.level === R.level || s.level === R.level - 1) {
+      this.flights.push({ r: s.rect, up: s.up, high: s.level === R.level && plan.levels[R.level + 1] ? plan.levels[R.level + 1].y - L.y : 0 });
       this.fill((s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2, 0, s.rect[2] - s.rect[0], s.rect[3] - s.rect[1], LOOSE, FREE); // its first steps are floor to walk on: what is solid tells `learn`
       const up = s.level === R.level, cx = (s.rect[0] + s.rect[2]) / 2, cz = (s.rect[1] + s.rect[3]) / 2, k = (up ? 1 : -1) * 0.5, p = s.up === 'n' ? { x: cx, z: up ? s.rect[3] + 0.5 : s.rect[1] - 0.5 } : s.up === 's' ? { x: cx, z: up ? s.rect[1] - 0.5 : s.rect[3] + 0.5 } : s.up === 'e' ? { x: up ? s.rect[0] - 0.5 : s.rect[2] + 0.5, z: cz } : { x: up ? s.rect[2] + 0.5 : s.rect[0] - 0.5, z: cz };
       void k;
@@ -76,6 +79,24 @@ export class Space {
   keepDoor(x: number, z: number, width: number, axis: 'x' | 'z', sign: number, sweeps: boolean): void { this.steps.push(axis === 'x' ? { x, z: z + sign * 0.58 } : { x: x + sign * 0.58, z }); const d = Math.max(0.94, sweeps ? width + 0.08 : 0); if (axis === 'x') this.fill(x, z + (sign * d) / 2, 0, width + 0.12, d, KEEP, FREE); else this.fill(x + (sign * d) / 2, z, 0, d, width + 0.12, KEEP, FREE); }
   at(x: number, z: number): number { const i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL); return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? WALL : this.grid[j * this.nx + i]; }
 
+  /**
+   * The nearest place to this one where nothing of something so wide and deep stands in a wall. The squares miss a thin thing, and one that is turned a little, or deeper than the shelf it stands on, reaches beyond the
+   * place that was measured for it. Asks for no chance.
+   */
+  roomFor(x: number, z: number, facing: number, w: number, d: number): { x: number; z: number } {
+    const floor = (p: number, q: number): boolean => { const i = Math.floor((p - this.x0) / CELL), j = Math.floor((q - this.z0) / CELL); return i >= 0 && j >= 0 && i < this.nx && j < this.nz && this.shell[j * this.nx + i] !== WALL; };
+    if (!floor(x, z)) for (let k = 1, there = false; k < 40 && !there; k++) for (let i = 0; i < 16 && !there; i++) { const p = x + k * 0.05 * Math.cos((i * Math.PI) / 8), q = z + k * 0.05 * Math.sin((i * Math.PI) / 8); if (floor(p, q)) { x = p; z = q; there = true; } }
+    const a = (180 - facing) * RAD, c = Math.cos(a), n = Math.sin(a);
+    for (let k = 0; k < 2; k++) {
+      let mx = 0, mz = 0; for (const e of this.edges) {
+        const along = e.axis === 'x'; if ((e.plane - (along ? z : x)) * e.sign > 2 * HALF) continue; // it stands beyond that wall
+        let deep = 0; for (const i of [-1, 1]) for (const j of [-1, 1]) { const p = (i * w) / 2, q = (j * d) / 2, X = x + p * c + q * n, Z = z - p * n + q * c, s = along ? X : Z; if (s > e.a && s < e.b) deep = Math.max(deep, (e.plane - (along ? Z : X)) * e.sign); }
+        if (along) { if (deep > Math.abs(mz)) mz = deep * e.sign; } else if (deep > Math.abs(mx)) mx = deep * e.sign;
+      }
+      x += mx; z += mz;
+    }
+    return { x, z };
+  }
   private cells(x: number, z: number, facing: number, w: number, d: number, fn: (i: number) => boolean | void): boolean {
     const a = (facing - 180) * RAD, c = Math.cos(a), s = Math.sin(a), r = (Math.abs(w * c) + Math.abs(d * s)) / 2, q = (Math.abs(w * s) + Math.abs(d * c)) / 2;
     const i0 = Math.floor((x - r - this.x0) / CELL), i1 = Math.floor((x + r - this.x0) / CELL), j0 = Math.floor((z - q - this.z0) / CELL), j1 = Math.floor((z + q - this.z0) / CELL);
@@ -255,8 +276,13 @@ export class Space {
       }
     }
     list.sort((p, q) => q.score - p.score);
-    for (const { s } of list.slice(0, 90)) if (this.claim(s, { front: o.front ?? 0, low: o.loose })) return s;
+    for (const { s } of list.slice(0, o.all ? list.length : 90)) if (this.claim(s, { front: o.front ?? 0, low: o.loose })) return s;
     return null;
+  }
+  /** The same for a game that puts something more into the finished room: it may stand on a rug, and a piece of floor 90 cm wide is enough for whoever is in there. What has been put there since counts. */
+  more(w: number, d: number, h: number, o: WallWish): Spot | null {
+    const { grid: g, real, home } = this, lay: number[] = []; for (let i = 0; i < g.length; i++) { if (g[i] === LOOSE) { lay.push(i); g[i] = FREE; } if (real?.[i] && g[i] === FREE) g[i] = THING; }
+    this.home = Math.min(home, 4); const s = this.wall(w, d, h, { ...o, all: true }); this.home = home; for (const i of lay) if (this.grid[i] === FREE) this.grid[i] = LOOSE; return s;
   }
   /** Somewhere on the open floor; `turn` in degrees or at random. */
   floor(w: number, d: number, h: number, o: { near?: { x: number; z: number } | null; within?: number; facing?: number; loose?: boolean; tries?: number; keep?: boolean; edge?: boolean } = {}): Spot | null {
@@ -267,9 +293,9 @@ export class Space {
     return null;
   }
   /** Some places one can stand on and get to, for whoever wants to choose the best. */
-  places(n: number): { x: number; z: number }[] {
+  places(n: number, rng = this.rng): { x: number; z: number }[] {
     const reach = this.keys.length ? this.flood(...BODIES[1]).seen : null, out: { x: number; z: number }[] = [];
-    for (let i = 0; i < 400 && out.length < n; i++) { const x = this.rng.range(this.x0 + 0.3, this.x1 - 0.3), z = this.rng.range(this.z0 + 0.3, this.z1 - 0.3); if ((!reach || reach[Math.floor((z - this.z0) / CELL) * this.nx + Math.floor((x - this.x0) / CELL)] === 1) && this.fits(x, z, 180, 0.62, 0.62, true) && this.empty(x, z)) out.push({ x, z }); }
+    for (let i = 0; i < 400 && out.length < n; i++) { const x = rng.range(this.x0 + 0.3, this.x1 - 0.3), z = rng.range(this.z0 + 0.3, this.z1 - 0.3); if ((!reach || reach[Math.floor((z - this.z0) / CELL) * this.nx + Math.floor((x - this.x0) / CELL)] === 1) && this.fits(x, z, 180, 0.62, 0.62, true) && this.empty(x, z) && !out.some((q) => Math.hypot(q.x - x, q.z - z) < 0.7)) out.push({ x, z }); }
     return out;
   }
   /**
@@ -314,8 +340,26 @@ export class Space {
     }
     return best ?? this.keys[0] ?? { x: (this.x0 + this.x1) / 2, z: (this.z0 + this.z1) / 2 };
   }
-  /** Free wall for pictures: stretches without door, window or tall furniture between two heights. */
-  bare(w: number, y0: number, y1: number, tall: readonly Spot[]): { edge: Edge; s: number } | null {
+  /** Is there no floor at this place, or closer to it than `room`: the stairs that go up here or come up from below? */
+  stairs(x: number, z: number, room = 0): boolean { return this.flights.some(({ r }) => x > r[0] - room && x < r[2] + room && z > r[1] - room && z < r[3] + room); }
+  /** The nearest place to this one where something so wide and deep lies on the floor and not over stairs: a rug in a hall. */
+  level(x: number, z: number, w: number, d: number): { x: number; z: number } | null {
+    const fits = (p: number, q: number): boolean => p - w / 2 > this.x0 - 0.02 && p + w / 2 < this.x1 + 0.02 && q - d / 2 > this.z0 - 0.02 && q + d / 2 < this.z1 + 0.02 && !this.flights.some(({ r }) => p + w / 2 > r[0] + 0.02 && p - w / 2 < r[2] - 0.02 && q + d / 2 > r[1] + 0.02 && q - d / 2 < r[3] - 0.02);
+    if (!this.flights.length) return { x, z }; let best: { x: number; z: number } | null = null, least = Infinity; for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) { const p = x + i * 0.05, q = z + j * 0.05, far = Math.hypot(i, j); if (far < least && fits(p, q)) { least = far; best = { x: p, z: q }; } } return best;
+  }
+  /** Does what hangs there from the height `y0` up stick in the stairs that climb along this wall? `stands`: somebody has to get at it from the floor before it. */
+  private climbed(e: Edge, s: number, w: number, y0: number, stands: boolean): boolean {
+    const out = e.plane + e.sign * 0.3; if (stands && [0, -0.4, 0.4].some((d) => this.stairs(e.axis === 'x' ? s + d * w : out, e.axis === 'x' ? out : s + d * w))) return true;
+    return this.flights.some(({ r, up, high }) => {
+      if (!high) return false; const [a, b, lo, hi] = e.axis === 'x' ? [r[0], r[2], r[1], r[3]] : [r[1], r[3], r[0], r[2]]; if (e.plane < lo - 0.2 || e.plane > hi + 0.2 || s + w / 2 < a || s - w / 2 > b) return false;
+      const at = (q: number): number => { const k = Math.min(1, Math.max(0, (q - a) / (b - a))), along = e.axis === 'x' ? up === 'e' || up === 'w' : up === 'n' || up === 's'; return along ? (up === 'e' || up === 's' ? k : 1 - k) * high : (up === 'e' || up === 's') === e.sign < 0 ? high : 0; }; // along it, or across its head or its foot
+      return Math.max(at(s - w / 2), at(s + w / 2)) > y0 - 0.12;
+    });
+  }
+  /** Free wall for pictures: stretches without door, window or tall furniture between two heights, and not in the stairs. `stands`: with floor before it. */
+  bare(w: number, y0: number, y1: number, tall: readonly Spot[], stands = false): { edge: Edge; s: number } | null { const q = this.wished(w, y0, y1, tall, stands); return q && !q.none ? q : null; }
+  /** The same; `none`: there was a place, but only in the stairs. Whoever has more to choose by the same chance goes on as if it had been taken, so that nothing else in the room is another one. */
+  wished(w: number, y0: number, y1: number, tall: readonly Spot[], stands = false): { edge: Edge; s: number; none?: boolean } | null {
     const list: { edge: Edge; s: number; score: number }[] = [];
     for (const e of this.edges) for (let s = e.a + w / 2 + 0.12; s <= e.b - w / 2 - 0.12; s += 0.12) {
       if (e.doors.some(([a, b]) => s + w / 2 > a - 0.14 && s - w / 2 < b + 0.14) || e.windows.some((q) => s + w / 2 > q.a - 0.3 && s - w / 2 < q.b + 0.3 && q.top > y0)) continue;
@@ -326,8 +370,12 @@ export class Space {
     }
     if (!list.length) return null;
     list.sort((p, q) => q.score - p.score);
-    this.hung.push({ edge: list[0].edge, s: list[0].s, w, y0, y1 });
-    return list[0];
+    const first = list[0], best = list.find((c) => !this.climbed(c.edge, c.s, w, y0, stands) && !this.moved.some((q) => q.edge === c.edge && Math.abs(q.s - c.s) < (q.w + w) / 2 + 0.12 && q.y1 > y0 && q.y0 < y1));
+    this.hung.push({ edge: first.edge, s: first.s, w, y0, y1 }); if (!best) return { ...first, none: true }; if (best !== first) this.moved.push({ edge: best.edge, s: best.s, w, y0, y1 });
+    return best;
   }
-  readonly hung: { edge: Edge; s: number; w: number; y0: number; y1: number }[] = [];
+  /** Where things would hang by their chance alone; and where those hang that would have been in the stairs there. */
+  readonly hung: { edge: Edge; s: number; w: number; y0: number; y1: number }[] = []; private readonly moved: { edge: Edge; s: number; w: number; y0: number; y1: number }[] = [];
+  /** Stairs that go up from here, `high` metres, and those that come up from below, 0. */
+  private readonly flights: { r: readonly [number, number, number, number]; up: 'n' | 's' | 'e' | 'w'; high: number }[] = [];
 }

@@ -17,7 +17,7 @@ describe('the rule', () => {
   test('4:3 is what it was, and a window that is a pixel off as well', () => {
     for (const a of [4 / 3, 960 / 720, 1024 / 768, 1366 / 1024, NaN]) assert.equal(shapeOf(a), TV); assert.deepEqual(TV, { aspect: 4 / 3, samples: 720, lines: 480 });
     for (const fov of [6, 27, 50, 74]) { const s = slopes(4 / 3, fov * RAD), x = Math.tan((fov * RAD) / 2); assert.deepEqual(s, { x: x * 0.75 * (4 / 3), y: x * 0.75 }); }
-    assert.deepEqual(pixelsOf(TV, [800, 540]), [800, 540]); assert.deepEqual(pixelsOf(TV, [480, 324]), [480, 324]); assert.equal(marginOf(4 / 3, 0.2), 1.12); assert.deepEqual(clipSize(TV), [960, 720]); assert.deepEqual(clipSize(TV, true), [640, 480]);
+    assert.deepEqual(pixelsOf(TV, [800, 540]), [800, 540]); assert.deepEqual(pixelsOf(TV, [480, 324]), [480, 324]); for (const m of Object.values(MODELS)) if (!/^(?:cctv|onboard)$/.test(m.id)) assert.equal(marginOf(4 / 3, m.lens.barrel), 1.12, m.id); assert.deepEqual(clipSize(TV), [960, 720]); assert.deepEqual(clipSize(TV, true), [640, 480]);
     const s = new Space(); assert.deepEqual([s.W, s.H, s.left, s.right, s.top, s.foot, s.own, s.at(288)], [640, 480, 40, 600, 32, 446, 0, 288]);
   });
   test('how much a window sees, line by line', () => {
@@ -40,6 +40,12 @@ describe('the rule', () => {
       const now = 2 * Math.atan(Math.tan((m.lens.fov * RAD) / 2) / Math.min(zoom, m.lens.zoom)), bend = bendOf(m.lens, now), r2 = (y: number, x: number) => (x * x * a * a + y * y) / (a * a + 1);
       for (const [x, y] of [[1, 0], [0, 1]] as const) { const q = r2(y, x); assert.ok(1 + bend * q + bend * 0.25 * q * q <= marginOf(a, bend) + 1e-9 || a === 4 / 3, `${m.id} at ${a.toFixed(1)}: the edge takes from beyond what is drawn`); }
       const k = straighten(0.7, -0.6, a, bend), q = r2(-0.6 * k, 0.7 * k); near(k * (1 + bend * q + bend * 0.25 * q * q), 1, 1e-4, `${m.id}: there and back`);
+    }
+  });
+  test('and into its corners, in every colour', () => {
+    for (const { id, lens: { barrel: b, fringe } } of Object.values(MODELS)) for (const shape of [TV, ...[0.3, 0.46, 1, 16 / 9, 21 / 9, 4].map(shapeOf)]) {
+      const A = shape.aspect, u = 1 - 1 / shape.samples, v = 1 - 1 / shape.lines, r = (u * u * A * A + v * v) / (A * A + 1), far = Math.max(u, v) * (1 + b * r + b * 0.25 * r * r) * (1 + fringe * r); // the middle of the last dot, and red a little further out
+      assert.ok(far <= marginOf(A, b) + 0.008, `${id} at ${A.toFixed(2)}: its corners ask for ${far.toFixed(3)}, and ${marginOf(A, b).toFixed(3)} is drawn`);
     }
   });
   test('a clip has the shape of the window, even sides, and no more pixels than an encoder takes', () => {

@@ -10,11 +10,13 @@ export default game({
   challenges: { ... }, clips: { ... },                                                                    // below
 ```
 More of `hub`, each with a default from the game itself: `genre: 'Horror'`, `tags: ['story', 'exploration']`, `color: '#7a2f1a'` (its icon), `goal` (how to win, 60 letters) and `howto` (the controls, 80) for the
-card before a round, `controls` (160, for its page: 'WASD or left stick to move; H or D-pad down to shout'; which keys a second player at the same keyboard has for what you name comes by itself), `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
+card before a round, another card for one kind of round (`cards: { versus: { goal: 'Win the most points in twelve passes', minutes: 2 }, 'co-op': { ... } }`; also `ghost`, `parallel`, `moments`), `controls` (160, for its page: 'WASD or left stick to move; H or D-pad down to shout'; which keys a second player at the same keyboard has for what you name comes by itself), `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
 
 **What counts** `g.standing(s.found * 100 + metres, 'points')`: how the player stands right now, higher is better, in every `update`. It is shown on 52in1's scoreboard and counts when time is called. At the end
 `g.end({ won, score })` ranks by `score`; a win without one ranks by its time, before everybody who has not won; a loss without one by the last standing. So use one scale for both. A game that says nothing gets metres
 from the start (on foot), kilometres (driving, flying) or seconds held out (`shooter`, `camera`).
+
+How it ended can be seen in a round as well: 52in1's results come up as late as the game's own would (2.2 s, or `hold` of `g.end`), and the time that counts is that of the end.
 
 **In a round** there is no title, no pause and no second run, the first key or click takes the mouse, and time does not wait, not even for somebody who reads a `g.ui.note`; in a challenge neither, wherever it is played. `g.round` is `{ mode, players, me, seconds, limit }`, otherwise null: `if (g.round) skipTheOpening();`. `players` have `name` and
 `color`: draw names as text. The top right corner of the window belongs to 52in1's scores: gauges, captions and `g.ui.room(...)` keep away by themselves, a drawing at fixed places has to do it.
@@ -50,7 +52,7 @@ clips: {
   'caught by the light': { seconds: 12, challenge: 'battery', skip: 4 },   // skip: seconds that go by unseen first
 },
 ```
-Without them it plays the beginning and what comes after the first six `g.checkpoint(...)`. In clips `g.demo`, `g.cheat.safe` and `g.cheat.endless` are true: nothing the engine decides hurts him and nothing runs out. What your own
+Without them it plays the beginning and what comes after the first six `g.checkpoint(...)`. The card stands 10 s between two scenes, and a page of the menu closes after 60 s: `attract: { idle: 10, between: 0, pages: 10 }` in game() sets another rhythm (0: scene after scene). In clips `g.demo`, `g.cheat.safe` and `g.cheat.endless` are true: nothing the engine decides hurts him and nothing runs out. What your own
 code decides may ask: `if (caught && !g.cheat.safe) g.end(...)`. In the page `window.attract.clips` lists them and `await window.attract.play('the stairs')` shows one; `?noui` in the address leaves nothing over the picture but what the
 camera itself writes, `?noui=all` not even that.
 

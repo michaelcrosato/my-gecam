@@ -440,12 +440,12 @@ export class Flight {
     MX += 0.5 * rho * Math.max(0, -bz) * -by * B.pitch; FY -= 0.5 * rho * B.side * 0.35 * Math.abs(by) * by;
     // --- legs
     const f = [FX, FY, FZ, MX, MY, MZ], R = this.frame; R[0] = r0; R[1] = r1; R[2] = r2; R[3] = u0; R[4] = u1; R[5] = u2; R[6] = b0; R[7] = b1; R[8] = b2;
-    let main = 0; if (this.position.y - this.floorAt < 26) for (const l of this.legs) { if (s.wheels < 0.95) { l.load = 0; l.push = 0; continue; } this.leg(l, h, f); if (l.spec.brake > 0 && l.load > 0) main++; } else for (const l of this.legs) l.load = l.push = 0;
-    if (main) { if (this.aloft > 0.8) { const l = this.legs.find((x) => x.spec.brake > 0 && x.load > 0)!, m = l.floor.normal; this.knocks.push({ kind: 'touch', part: l.spec.node, speed: -(v.x * m.x + v.y * m.y + v.z * m.z), surface: l.surface, x: l.fx, y: l.floor.y, z: l.fz }); } this.aloft = 0; this.onGround = true; } else { this.aloft += h; if (this.aloft > 0.12) this.onGround = false; }
-    if (this.position.y - this.floorAt < 14) this.scrape(h, f);
+    let main = 0, wet: Leg | null = null; if (this.position.y - this.floorAt < 26) for (const l of this.legs) { if (s.wheels < 0.95) { l.load = 0; l.push = 0; continue; } this.leg(l, h, f); if (l.load <= 0) continue; if (l.spec.brake > 0) main++; if (l.surface === 'water') wet = l; } else for (const l of this.legs) l.load = l.push = 0;
+    if (main) { if (this.aloft > 0.8 || (wet && !this.wades) /* off the end of a runway into the sea: that it has come down nobody has to wait for */) { const l = wet ?? this.legs.find((x) => x.spec.brake > 0 && x.load > 0)!, m = l.floor.normal; this.knocks.push({ kind: 'touch', part: l.spec.node, speed: -(v.x * m.x + v.y * m.y + v.z * m.z), surface: l.surface, x: l.fx, y: l.floor.y, z: l.fz }); } this.aloft = 0; this.onGround = true; } else { this.aloft += h; if (this.aloft > 0.12) this.onGround = false; }
+    this.wades = !!wet && (this.wades || main > 0); if (this.position.y - this.floorAt < 14) this.scrape(h, f);
     [this.fx, this.fy, this.fz, this.mx, this.my, this.mz] = f;
   }
-  private frame = new Float64Array(9);
+  private frame = new Float64Array(9); /** One of its wheels is in the water. */ private wades = false;
 
   private leg(l: Leg, h: number, f: number[]): void {
     const c = l.spec, R = this.frame, [x, y, z] = c.at, p = this.position, v = this.velocity, w = this.spin, n = l.floor.normal;

@@ -106,6 +106,8 @@
    "man_russian.scared.ga5faxmof": "man_russian.scared.ga5faxmof.opus",
    "man_russian.scared.ts31au8ny": "man_russian.scared.ts31au8ny.opus",
    "man_russian.scared.y88ne77oh": "man_russian.scared.y88ne77oh.opus",
+   "man_southern.calm.10p986xoa5": "man_southern.calm.10p986xoa5.opus",
+   "man_southern.calm.1et4koq412": "man_southern.calm.1et4koq412.opus",
    "man_southern.loud.10p986xoa5": "man_southern.loud.10p986xoa5.opus",
    "man_southern.loud.134cmyt6g3": "man_southern.loud.134cmyt6g3.opus",
    "man_southern.loud.139615suk4": "man_southern.loud.139615suk4.opus",
@@ -138,8 +140,17 @@
    "man_southern.scared.ga5faxmof": "man_southern.scared.ga5faxmof.opus",
    "man_southern.scared.ts31au8ny": "man_southern.scared.ts31au8ny.opus",
    "man_southern.scared.y88ne77oh": "man_southern.scared.y88ne77oh.opus",
+   "man_young.loud.134cmyt6g3": "man_young.loud.134cmyt6g3.opus",
+   "man_young.loud.17jwft82s6": "man_young.loud.17jwft82s6.opus",
+   "man_young.loud.1eogu8e4t4": "man_young.loud.1eogu8e4t4.opus",
+   "man_young.loud.1g81xjaqja": "man_young.loud.1g81xjaqja.opus",
+   "man_young.loud.1ohiou3vfz": "man_young.loud.1ohiou3vfz.opus",
+   "man_young.loud.1otfuaw8l4": "man_young.loud.1otfuaw8l4.opus",
    "man_young.loud.1t8azstr1z": "man_young.loud.1t8azstr1z.opus",
+   "man_young.loud.83fyou25e": "man_young.loud.83fyou25e.opus",
    "man_young.loud.cv7gd4tyu": "man_young.loud.cv7gd4tyu.opus",
+   "man_young.loud.dnme1o3t2": "man_young.loud.dnme1o3t2.opus",
+   "man_young.loud.ga5faxmof": "man_young.loud.ga5faxmof.opus",
    "man_young.scared.134cmyt6g3": "man_young.scared.134cmyt6g3.opus",
    "man_young.scared.13xz742xc8": "man_young.scared.13xz742xc8.opus",
    "man_young.scared.150uyo0r7e": "man_young.scared.150uyo0r7e.opus",
@@ -805,6 +816,18 @@
     "text": "Help me!",
     "seconds": 0.62
    },
+   "man_southern.calm.10p986xoa5": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Clear!",
+    "seconds": 0.46
+   },
+   "man_southern.calm.1et4koq412": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Stay right there. Don't turn around.",
+    "seconds": 1.92
+   },
    "man_southern.loud.10p986xoa5": {
     "voice": "man_southern",
     "how": "loud",
@@ -997,17 +1020,71 @@
     "text": "Help me!",
     "seconds": 0.58
    },
+   "man_young.loud.134cmyt6g3": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "I'm putting it down!",
+    "seconds": 1.5
+   },
+   "man_young.loud.17jwft82s6": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Police! Don't move!",
+    "seconds": 1.86
+   },
+   "man_young.loud.1eogu8e4t4": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Stay back!",
+    "seconds": 0.86
+   },
+   "man_young.loud.1g81xjaqja": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Show me your hands!",
+    "seconds": 1.44
+   },
+   "man_young.loud.1ohiou3vfz": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Okay! Okay!",
+    "seconds": 1.52
+   },
+   "man_young.loud.1otfuaw8l4": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Drop it!",
+    "seconds": 0.65
+   },
    "man_young.loud.1t8azstr1z": {
     "voice": "man_young",
     "how": "loud",
     "text": "Get out of here!",
     "seconds": 1.11
    },
+   "man_young.loud.83fyou25e": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "All right, I give up!",
+    "seconds": 1.37
+   },
    "man_young.loud.cv7gd4tyu": {
     "voice": "man_young",
     "how": "loud",
     "text": "Don't come any closer!",
     "seconds": 1.38
+   },
+   "man_young.loud.dnme1o3t2": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Drop the gun!",
+    "seconds": 1.01
+   },
+   "man_young.loud.ga5faxmof": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Don't shoot!",
+    "seconds": 0.98
    },
    "man_young.scared.134cmyt6g3": {
     "voice": "man_young",
@@ -1299,7 +1376,7 @@
     "seconds": 0.55
    }
   },
-  "bytes": 898157,
+  "bytes": 941224,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

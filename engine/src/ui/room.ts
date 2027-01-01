@@ -10,6 +10,8 @@ const FACE = 0.34;
 export const faceOf = (r: Rect): Rect => ({ ...r, y1: r.y0 + (r.y1 - r.y0) * FACE });
 /** The heads of these people, as exactly as they are known. They have a name: whatever has none is never in the way (`but`). */
 export const headsOf = (him: readonly Rect[]): Rect[] => him.flatMap((r) => (r.head === null ? [] : [{ ...(r.head ?? faceOf(r)), what: 'head' }]));
+/** Is there a head in the lower half of a picture `w` x `h`, where a question stands, and none in the upper half, where it can stand as well? */
+export const facesBelow = (heads: readonly Rect[], w: number, h: number): boolean => { const in_ = (from: number, to: number): boolean => heads.some((r) => r.x1 > w * 0.14 && r.x0 < w * 0.86 && r.y1 > h * from && r.y0 < h * to); return in_(0.54, 0.95) && !in_(0.14, 0.5); };
 /** The same boxes give the same words. */
 export const keyOf = (all: readonly Rect[]): string => all.map((r) => `${Math.round(r.x0)},${Math.round(r.y0)},${Math.round(r.x1)},${Math.round(r.y1)}`).join(' ');
 /** Is only kept free: for speech, for the line where road and sky meet, for a button that may pop up, for the next reading, for the faces of whoever is near. */

@@ -4,11 +4,13 @@ import type { Arms } from '../stance.ts';
  * What a movement is made of, and what is known about it. Everything about one stands in one record, in the file of its set (going.ts, house.ts, together.ts ...): `./gecam find`, `look` and `help moves`, the
  * packer, the tests, BACKLOT and the engine all read these and nothing else. Pure data: Node reads it without a page.
  */
-export type SetName = 'going' | 'standing' | 'talking' | 'house' | 'kitchen' | 'work' | 'cars' | 'together' | 'dance' | 'sport' | 'fear' | 'fight' | 'police' | 'wild' | 'crowd' | 'music' | 'drama';
+export type SetName = 'going' | 'standing' | 'talking' | 'house' | 'kitchen' | 'work' | 'cars' | 'together' | 'dance' | 'sport' | 'fear' | 'fight' | 'police' | 'wild' | 'crowd' | 'music' | 'drama' | 'water';
 export const SETS: Record<SetName, string> = {
   going: 'walking, running, turning, stairs', standing: 'standing about, waiting, leaning', talking: 'talking and gestures', house: 'doors, seats, bed, telephone, reading, dressing', kitchen: 'cooking, eating, drinking, cleaning', work: 'tools, loads, yard and workshop', cars: 'in, out of and around cars',
-  together: 'two people: greeting, helping, holding, giving', dance: 'dancing, bar, music', sport: 'training and ball games', fear: 'fear, grief, hiding, sneaking', fight: 'blows, falls, getting up', police: 'police and soldiers', wild: 'camp, wood, creatures, cameras', crowd: 'many people', music: 'playing an instrument', drama: 'acted scenes: an interrogation, bad news, somebody who breaks down',
+  together: 'two people: greeting, helping, holding, giving', dance: 'dancing, bar, music', sport: 'training and ball games', fear: 'fear, grief, hiding, sneaking', fight: 'blows, falls, getting up', police: 'police and soldiers', wild: 'camp, wood, creatures, cameras', crowd: 'many people', music: 'playing an instrument', drama: 'acted scenes: an interrogation, bad news, somebody who breaks down', water: 'swimming, floating, into the water and out of it',
 };
+/** What one does in deep water (people/swimming.ts): strokes, what one does on the spot, and the ways in and out. */
+export type Water = 'tread' | 'call' | 'drown' | 'rest' | 'dead' | 'breast' | 'crawl' | 'back' | 'jump' | 'dive' | 'out' | 'aboard';
 
 type Side = 'left' | 'right';
 /** How a hand closes, and what of it touches: see touch.ts. */
@@ -196,6 +198,7 @@ export interface Act {
   /** With `at: 'moving'`: how far he opens it, 0 shut .. 1. If the record has `keys` or `m` as well, that is what he does while it is open, one hand on it. */ opens?: number;
   /** And then he shuts it again. */ shuts?: boolean; /** He throws it shut and lets go half way: it falls shut by itself, with a bang. His `keys` begin with the throw. */ slams?: boolean;
   /** With `at`: how far before it he stands, metres. */ stand?: number;
+  /** Only in deep water of `g.place.sea()`: which of its movements it is. There it happens by itself as well, for whoever swims somewhere, falls in or drowns. */ water?: Water;
   about: string;
 }
 

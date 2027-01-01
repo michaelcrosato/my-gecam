@@ -9,9 +9,9 @@ import { Vector3 } from 'three/webgpu';
  * walked round him before each way. `idle`: no ways at all, the tests ask the building themselves.
  */
 export default game({
-  title: 'DOORS', controls: 'walk', date: '1994-05-20 14:05', assets: ['creature_tall'],
+  title: 'DOORS', controls: 'walk', date: '1994-05-20 14:05', assets: ['creature_tall', 'key_ring', 'crate_wood'],
   build(g) {
-    const o = { of: 'shop', state: 'as built', filmed: false, run: false, every: 1, all: false, turned: 0, idle: false, ...(globalThis as any).doors } as { of: string; state: string; filmed: boolean; run: boolean; every: number; all: boolean; turned: number; idle: boolean; clutter?: number; seed?: string; time?: string }, own = { ...(o.clutter !== undefined ? { clutter: o.clutter } : {}), ...(o.seed ? { seed: o.seed } : {}) };
+    const o = { of: 'shop', state: 'as built', filmed: false, run: false, every: 1, all: false, turned: 0, idle: false, ...(globalThis as any).doors } as { of: string; state: string; filmed: boolean; run: boolean; every: number; all: boolean; turned: number; idle: boolean; clutter?: number; seed?: string; time?: string; opens?: boolean }, own = { ...(o.opens ? { opens: true } : {}), ...(o.clutter !== undefined ? { clutter: o.clutter } : {}), ...(o.seed ? { seed: o.seed } : {}) };
     const main = (open: 'shop' | 'diner' | 'office') => g.place.street({ kind: 'main', length: 60, open: [open], life: 0, cars: 0 }).houses[open];
     const make = {
       shop: () => g.place.shop(own), diner: () => g.place.diner(own), office: () => g.place.office(own), warehouse: () => g.place.warehouse(own), gardenCentre: () => g.place.gardenCentre(own),

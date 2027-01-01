@@ -26,7 +26,7 @@ him. `joe.holdsOut = 90`: what would kill him wounds him, unless it does more th
 
 ## Police work
 ```ts
-// in game():  actions: { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' } }     in update():  if (g.input.consume('shout')) g.people.order();
+// in game():  actions: { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout', mode: 'foot' } } (in a car H is the horn)     in update():  if (g.input.consume('shout')) g.people.order();
 const house = g.place.rowhouse({ at: [0, 0], facing: 180 }), { street, door, kitchen, living, bedroom } = house.spots;
 g.player.walk({ at: street, facing: door, as: 'police_patrol' }); g.weapons.give('pistol'); g.player.torch = { on: true, battery: 1, drain: 0 }; g.cam.held('chest');
 const ruiz = g.people.add('police_vest', { at: street, name: 'Ruiz' }), s = { out: 0 }; g.people.squad([ruiz]);
@@ -34,16 +34,16 @@ const dale = g.people.add('man_hoodie', { at: kitchen, name: 'Dale', doing: 'pho
 rose.suspect({ complies: 0.95, holds: 'remote', hesitates: 2 });        // turns round with something dark in her hand, and is slow to understand
 dale.suspect({ complies: 0.4, courage: 0.2, hides: house.hides });      // two orders, or he runs, shuts the door behind him and hides in a closet
 kurt.suspect({ fakes: true, weapon: 'revolver', courage: 0.6 });        // gives up at once, with a gun in his belt: look away and he goes for it
-for (const p of [rose, dale, kurt]) g.people.arrest(p, { then: () => g.run(function* () { yield ruiz.escort(p, street); if (++s.out === 3) g.end({ won: true, title: 'HOUSE CLEAR' }); }) });
+for (const p of [rose, dale, kurt]) g.people.arrest(p, { then: () => ruiz.escort(p, street, { then: () => { if (++s.out === 3) g.end({ won: true, title: 'HOUSE CLEAR' }); } }) });
 g.people.on('shot', ({ who, by, armed, surrendered }) => { if (by === g.player && (!armed || surrendered)) g.end({ won: false, title: `${who.name.toUpperCase()} WAS NO THREAT` }); });
 g.run(function* () { yield 2; g.people.order('Police! Search warrant!'); g.ui.goal('Bring everybody out'); });
 ```
 **Orders** `g.people.order(words)`: the player shouts them (caption and voice come by themselves; `by: partner` for somebody else). "Hands up", "on your knees", "on the ground", "turn around", "come out"
 are understood; without words it says what fits. Heard at 12 m, at 10 m round one corner or through one open doorway, at 4 m through a shut door, not through floors. Whoever hears it is startled for 0.3 s, turns with the hands half up, and decides after 0.5 to 1.3 s; a
-second order and a gun pointed at him count more, two different ones at once confuse. `person.answer`: 'none' 'thinking' 'complies' 'refuses' 'flees' 'fights'; `g.people.on('answer', ({ who, answer }) => {})`.
+second order and a gun pointed at him count more, two different ones at once confuse, the same again within a second is one. `person.answer`: 'none' 'thinking' 'complies' 'refuses' 'flees' 'fights'; `g.people.on('answer', ({ who, answer }) => {})`.
 `suspect` also takes `deaf`, `foreign`, `holds: 'gun'` (or one by its name, 'shotgun'), `skill`; without `hides` he runs out of sight, never to where you cannot follow as the doors stand (one you can kick in is fine); `runsTo: yard`: he runs there as soon as he notices you, whatever you shout. Whoever gives up behind a shut door opens it and comes out by himself. Nobody needs `suspect` to answer: others do it like frightened bystanders. A fight can be shouted down, too. Kneeling or lying they need longer to try anything.
-**Cuffs** `g.people.arrest(person)`: hold `interact` for 2 s beside whoever has given up, and on for the next one beside you; `by: partner` does it instead. `person.cuffed` (also to set): hands behind the back in everything he does.
-**Out** `partner.escort(person, place)`: by the arm, through doors and down stairs; name a car as the place and he sits in the back. Done when they are there. Also for children and the unhurt.
+**Cuffs** `g.people.arrest(person)`: hold `interact` for 2 s beside whoever has given up, and on for the next one beside you; `by: partner` does it instead. Asked for again while it goes on, it goes on, and so does `escort`. `person.cuffed` (also to set): hands behind the back in everything he does.
+**Out** `partner.escort(person, place)`: by the arm, through doors and down stairs; name a car as the place and he sits in the back, a second and a third prisoner beside him; when it is full the journal says so. `then` is called when they are there; it is also `done` when one of them falls on the way. Also for children and the unhurt.
 **Rules** are yours: `shot` says who was hit, by whom, and whether he was `armed`, had `surrendered`, was `cuffed`, what he was `holding`, and if it `killed` him.
 
 ## Something that hunts in the dark

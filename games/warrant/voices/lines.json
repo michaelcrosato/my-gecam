@@ -1,5 +1,5 @@
 {
- "source": "926c17c5dd2f",
+ "source": "767e07ac3b63",
  "lines": [
   {
    "voice": "man_southern",
@@ -123,25 +123,20 @@
    "voice": "man",
    "how": "loud",
    "text": "Stay back!",
+   "named": true,
    "together": true
   },
   {
    "voice": "man",
    "how": "loud",
    "text": "Don't shoot!",
-   "together": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Okay! Okay!",
+   "named": true,
    "together": true
   },
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "Did you kill the lights?",
-   "together": true
+   "text": "Did you kill the lights?"
   },
   {
    "voice": "man_latino",
@@ -154,19 +149,13 @@
    "voice": "man",
    "how": "loud",
    "text": "Okay! Okay!",
+   "named": true,
    "together": true
   },
   {
    "voice": "man_russian",
    "how": "loud",
    "text": "Drop it!",
-   "together": true
-  },
-  {
-   "voice": "man_latino",
-   "how": "calm",
-   "text": "That one's talking already. I'm coming in.",
-   "radio": "police",
    "together": true
   },
   {
@@ -691,7 +680,8 @@
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "This one's mine. Don't go up without me."
+   "text": "This one's mine. Don't go up without me.",
+   "together": true
   },
   {
    "voice": "man_latino",
@@ -703,12 +693,6 @@
    "voice": "man_latino",
    "how": "calm",
    "text": "Let's go. Mind the step."
-  },
-  {
-   "voice": "man_latino",
-   "how": "calm",
-   "text": "Did you kill the lights? I'm still outside.",
-   "radio": "police"
   },
   {
    "voice": "man_latino",
@@ -729,56 +713,63 @@
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Don't come any closer!",
-   "named": true
+   "text": "Don't come any closer!"
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Don't shoot, please!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Please, don't!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Okay, okay!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Okay! Okay!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "I didn't do anything!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "I'm putting it down!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Don't shoot!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "loud",
    "text": "Get out of here!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_dispatcher",
@@ -869,9 +860,55 @@
    "radio": "police"
   },
   {
+   "voice": "man",
+   "how": "loud",
+   "text": "Drop it!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "loud",
+   "text": "All right, I give up!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "loud",
+   "text": "I'm putting it down!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "loud",
+   "text": "Show me your hands!",
+   "together": true
+  },
+  {
+   "voice": "man_young",
+   "how": "loud",
+   "text": "Don't shoot!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Stay right there. Don't turn around.",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Clear!",
+   "together": true
+  },
+  {
    "voice": "man_russian",
    "how": "loud",
-   "text": "I'm putting it down!"
+   "text": "All right, I give up!",
+   "together": true
   }
  ],
  "cast": {
@@ -905,13 +942,12 @@
   },
   "Eddie": {
    "voice": "man_russian",
-   "mood": "calm",
-   "fights": true,
-   "fears": true
+   "mood": "angry",
+   "fights": true
   },
   "Denise": {
    "voice": "woman_warm",
-   "mood": "calm",
+   "mood": "scared",
    "fears": true
   },
   "ruiz": {
@@ -937,7 +973,8 @@
   },
   "Leon": {
    "voice": "man_young",
-   "mood": "scared",
+   "mood": "calm",
+   "fights": true,
    "fears": true
   },
   "Curtis": {

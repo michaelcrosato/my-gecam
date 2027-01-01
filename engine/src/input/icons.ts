@@ -1,4 +1,4 @@
-// Line icons for touch buttons on a 24 x 24 grid, keyed by the action names of the presets.
+// Line icons for touch buttons on a 24 x 24 grid, keyed by the action names of the presets. A game gives its own actions one of these, or a line of its own: `phone: { icon: 'record' }`, `phone: { icon: 'M4 12H20' }`.
 const I: Record<string, string> = {
   fire: 'M12 2.5V7M12 17V21.5M2.5 12H7M17 12H21.5M12 7.5A4.5 4.5 0 1 0 12 16.5A4.5 4.5 0 1 0 12 7.5Z', aim: 'M12 3.5A8.5 8.5 0 1 0 12 20.5A8.5 8.5 0 1 0 12 3.5ZM12 8.5V15.5M8.5 12H15.5',
   jump: 'M12 17V4.5M6 10.5L12 4.5L18 10.5M6 21H18', crouch: 'M12 3V14.5M6 9L12 15L18 9M6 20.5H18', reload: 'M19 12A7 7 0 1 1 16.8 6.9M19.5 3V7.8H14.7',
@@ -14,7 +14,16 @@ const I: Record<string, string> = {
 };
 const ALIAS: Record<string, string> = { sprint: 'run', reset: 'reload', focus: 'autoFocus' };
 const FILLED = new Set(['record', 'pause']);
+/** The names of all of them. */
+export const ICONS: readonly string[] = [...Object.keys(I), ...Object.keys(ALIAS)];
+/** A line of a game's own, in the language of SVG paths. */
+export const drawn = (name: string): boolean => /^M[\d\s.,MmLlHhVvCcSsQqTtAaZz-]+$/.test(name);
+/** The picture of an action: what the game has chosen for it, or the one of its name. */
+const chosen = (name: string, def: object): string => { const { phone } = def as { phone?: false | { readonly icon?: string } }; return (phone && phone.icon) || name; };
+export const iconOf = (name: string, def: object): string | null => icon(chosen(name, def)), pathOf = (name: string, def: object): string | null => lineOf(chosen(name, def));
+/** The line itself, or null if there is none of that name. */
+export const lineOf = (name: string): string | null => (drawn(name) ? name : I[ALIAS[name] ?? name] ?? null);
 export function icon(name: string): string | null {
-  const key = ALIAS[name] ?? name; const d = I[key]; if (!d) return null;
+  const key = ALIAS[name] ?? name, d = lineOf(name); if (!d) return null;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="${FILLED.has(key) && key !== 'pause' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${key === 'pause' ? 3.6 : 1.9}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 }

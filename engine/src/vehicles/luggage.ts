@@ -31,8 +31,12 @@ export function placeFor(car: Car, w: number, h: number, d: number): { at: P3; s
   }
   return best;
 }
-/** Lays something into a boot at once, as if it had been there all the time: false if it does not fit. */
-export function stow(car: Car, o: Object3D): boolean { if (inside(car).some((p) => p.o === o)) return true; const { frame, size } = frameOf(o), at = placeFor(car, size.x, size.y, size.z); if (!at) return false; o.removeFromParent(); lies(car, o, frame.invert(), at.at, at.tip); inside(car).push({ o, ...at }); return true; }
+/** Lays something into a boot at once, as if it had been there all the time. `from`: takes it from where it stands. Says why it cannot, or nothing. */
+export function stow(car: Car, o: Object3D, from?: (o: Object3D) => void): string {
+  if (inside(car).some((p) => p.o === o)) return ''; const { frame, size } = frameOf(o), at = placeFor(car, size.x, size.y, size.z), big = [size.x, size.y, size.z].map((x) => Math.round(x * 100)).join(' x '), n = inside(car).length;
+  if (!at) return !BOOTS[car.id] ? `${car.id} has no boot to lay things in` : `the boot of ${car.id} has no room for ${o.name || 'it'}, ${big} cm${n ? `, beside the ${n} that ${n > 1 ? 'are' : 'is'} in it` : ''}`;
+  from?.(o); o.removeFromParent(); lies(car, o, frame.invert(), at.at, at.tip); inside(car).push({ o, ...at }); return '';
+}
 /** Whoever stands behind a car and looks at it has his left where its left is, and its nose ahead of him. */ export const TURNED = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
 /** Lays it down in the car, for good: it drives along. */
 export function lies(car: Car, o: Object3D, inv: Matrix4, at: P3, tip: boolean): void { T.makeRotationFromQuaternion(TURNED).setPosition(...at).multiply(TIP.makeRotationX(tip ? -Math.PI / 2 : 0)).multiply(inv).decompose(p1, q1, s1); car.object.add(o); o.position.copy(p1); o.quaternion.copy(q1); o.updateMatrixWorld(true); }

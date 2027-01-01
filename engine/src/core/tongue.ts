@@ -73,6 +73,9 @@ export class Tongue {
   /** The tools want to know what is shown and stands in no line: `gecam play` and `gecam test` read it from `missing`, with the place in the code it came from. */
   watch = false;
   readonly missing = new Map<string, { kind: Kind; text: string; stack: string }>();
+  /** And while they watch, which lines have been shown: `gecam test` names those that no run ever came to. */
+  readonly met = new Set<string>();
+  private meets(f: Found): void { if ('list' in f) { for (const p of f.list) if (typeof p === 'object') this.meets(p); } else { this.met.add(f.id); for (const p of Object.values(f.values)) if (typeof p === 'object') this.meets(p); } }
   private source: Block = {};
   private table: unknown = {};
   /** Names players have given themselves. */
@@ -143,7 +146,7 @@ export class Tongue {
     const key = `${kind}|${text}`, had = this.kept.get(key); if (had !== undefined && (had !== text || !this.made.has(text))) return had; // looked for in vain once, and made by `line` since: look again
     let out = text;
     if (CLOCK.test(text)) out = this.value(text, this.lang);
-    else if (wordy(text)) { const hit = this.find(kind, text); if (hit) { this.missing.delete(key); if (!this.same) out = this.fill(hit); } else if (this.missing.size < 400) this.missing.set(key, { kind, text, stack: this.watch ? (new Error().stack ?? '') : '' }); }
+    else if (wordy(text)) { const hit = this.find(kind, text); if (hit) { this.missing.delete(key); if (this.watch) this.meets(hit); if (!this.same) out = this.fill(hit); } else if (this.missing.size < 400) this.missing.set(key, { kind, text, stack: this.watch ? (new Error().stack ?? '') : '' }); }
     this.kept.set(key, out); if (this.kept.size > 3000) this.kept.delete(this.kept.keys().next().value!);
     return out;
   }

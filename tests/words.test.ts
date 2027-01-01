@@ -25,6 +25,10 @@ function speaks(lang: string | null, o: { lines?: string | null; more?: string |
 }
 
 describe('a text finds its line', () => {
+  test('while the tools watch, every line that is shown is noted, with the lines in its blanks; without them nothing is', () => {
+    const lines = { 'goal.a': 'Find the {what}', 'word.b': 'green door', 'say.c': 'Nobody is here.', 'use.d': 'Wake your friend' }, t = speaks('en', { lines: J({ lang: 'en', lines, names: [] }) }); t.show('say', 'Nobody is here.'); assert.equal(t.met.size, 0); t.watch = true;
+    t.show('goal', 'Find the green door'); t.show('say', 'Nobody is here.'); t.show('say', 'Nobody is here.'); assert.deepEqual([...t.met].sort(), ['goal.a', 'say.c', 'word.b']);
+  });
   test('in English every text comes back as it is, whatever it is', () => { const t = speaks('en'); for (const x of ['Light', '3 left', 'nobody wrote this down', '', ' two  spaces ', '{interact}']) assert.equal(t.show('goal', x), x); assert.equal(t.missing.size, 0, 'and nobody keeps a list of it while a game is played'); });
   test('word for word, and of two that read alike the one for that place', () => { const t = speaks('de'); assert.equal(t.show('use', 'Light'), 'de<Light>'); assert.deepEqual([t.find('use', 'Light'), t.find('gauge_label', 'Light')].map((f) => (f as { id: string }).id), ['use.light', 'gauge_label.light']); assert.equal((t.find('goal', 'Light') as { id: string }).id, 'use.light', 'none for this place: the first there is'); });
   test('with numbers, names and words of the game in its blanks', () => {

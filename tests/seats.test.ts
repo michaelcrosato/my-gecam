@@ -1,7 +1,7 @@
 // Several players in one run: each has his own body, buttons, hands, camera and screen, and the world knows all of them. Alone everything is as it was.
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
-import { MeshStandardMaterial } from 'three/webgpu';
+import { MeshStandardMaterial, Object3D } from 'three/webgpu';
 import { DT, load, play, slab, V } from './seats-lab.ts'; // before the engine: see there
 import { oval, TestRoute } from './labs/cars/route.ts';
 import { everyone } from '../engine/src/core/everyone.ts';
@@ -13,9 +13,26 @@ import { mayBeSeen } from '../engine/src/core/seats.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
 import { applyShake } from '../engine/src/ui/pages.ts';
 import { GameScreens } from '../engine/src/ui/screens.ts';
+import { Turns } from '../engine/src/ui/turns.ts';
 import { onPicture } from '../engine/src/vehicles/crew.ts';
 
 before(load);
+test('whoever has a body and crouches has not got his own head before the camera in his hand or on his shoulder, standing, crouching or turning', async () => {
+  for (const how of ['hand', 'shoulder'] as const) { let g: any; const w = await play({ controls: ['walk'], build(G: any) { g = G; g.player.walk({ at: [0, 0], facing: 0, as: 'man_denim_jacket' }); g.cam.held(how); return {}; }, update() {}, autopilot() {} } as any); w.go(1);
+    /** Metres his head is before the lens, along the way it looks. */
+    const ahead = (): number => { const h = g.player.person.joint('head').getWorldPosition(V(0, 0, 0)), c = g.cam.position, a = (g.player.heading * Math.PI) / 180; return (h.x - c.x) * Math.sin(a) - (h.z - c.z) * Math.cos(a); }; let most = ahead(); const stands = most;
+    for (const [down, turn] of [[1, 0], [1, 70], [0, 0], [1, 200]] as const) { w.hold(1, 'crouch', down); g.player.heading += turn; for (let i = 0; i < 110; i++) { w.go(DT); if (i > 45 || !turn) most = Math.max(most, ahead()); } assert.equal(g.player.crouching, !!down); } assert.ok(most < -0.02, `${how}: standing ${stands.toFixed(2)} m, and then ${most.toFixed(2)} m before the lens`); }
+});
+test('a scene that puts him into a seat and out of it again: the camera in his hand goes along, level, and a cameraman goes on filming', async () => {
+  let g: any, car: any; const w = await play({ controls: ['walk', 'drive'], build(G: any) { g = G; car = g.vehicles.add('sedan_us', { at: [0, -6], facing: 0 }); g.player.walk({ at: [6, 0], facing: 0 }); return {}; }, update() {}, autopilot() {} } as any); w.go(0.5); const hand = g.cam.holder; g.player.pitch = 35; w.go(0.5);
+  g.player.drive(car); w.go(0.5); assert.equal(g.cam.holder.on, car.mount('driver'), 'it stays where he stood'); assert.equal(g.player.pitch, 0); assert.ok(g.cam.position.distanceTo(car.position) < 2, `${g.cam.position.distanceTo(car.position).toFixed(1)} m from the car`);
+  g.player.walk({ at: [6, 0], facing: 0 }); w.go(0.5); assert.equal(g.cam.holder.motion.spec, hand.motion.spec, 'he walks, and films out of the car'); assert.ok(g.cam.position.distanceTo(g.player.position) < 2);
+  const film = g.cam.tripod([3, 1.5, 8], car), by = g.cam.holder; void film; g.player.drive(car); w.go(0.3); assert.equal(g.cam.holder, by, 'the cameraman has gone'); g.player.walk({ at: [6, 0] }); w.go(0.3); assert.equal(g.cam.holder, by);
+});
+test('boards with out: null: nothing offers the way out, no press leads out of it, and the game lets him out itself', async () => {
+  let g: any, car: any; const w = await play({ controls: ['walk', 'drive'], build(G: any) { g = G; car = g.vehicles.add('sedan_us', { at: [0, 0], facing: 0 }); g.player.walk({ at: [-1.6, 0.3], facing: 90 }); g.player.boards(car, { out: null }); return {}; }, update() {}, autopilot() {} } as any); w.go(0.5); assert.match(g.player.atHand, /Get in/); w.press(1, 'interact', 0.1); w.go(2); assert.equal(g.player.vehicle, car);
+  for (let i = 0; i < 3; i++) { w.press(1, 'interact', 0.2); w.go(1.2); assert.equal(g.player.vehicle, car, 'a press got him out'); assert.ok(!/out/i.test(g.player.atHand ?? '')); } g.player.walk(); w.go(0.5); assert.equal(g.player.vehicle, null);
+});
 const near = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z), WAYS = 'split-screen co-op 2, split-screen versus 2-4, same-screen co-op 2-4, shared-world co-op 1-4';
 /** What a door is painted with, where nobody looks at it. */
 const paint = new MeshStandardMaterial(), plain = new Proxy({ has: () => false, worn: () => null, brass: paint, steel: paint } as any, { get: (t, k) => t[k] ?? (() => paint) });
@@ -31,6 +48,27 @@ describe('one player', () => {
   test('goes the same way to the last digit whether or not his game can be played by several', async () => {
     const run = async (together?: string): Promise<string> => { const p = await play({ controls: 'shooter', ...(together ? { together } : {}), build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); g.weapons.give('pistol'); const f = g.people.add('fighter_afghan', { at: [0, -14], facing: 180 }); f.fight({ skill: 0.5 }); return { f }; }, autopilot(g: any, s: any, pad: any) { if (s.f.alive) pad.shoot(s.f); pad.vector('move', 0.2, 0.4); } }, { auto: true, seed: 4 }); p.go(8); assert.ok((p.session as any).state.f.health < 100, 'nobody is hit'); return JSON.stringify([p.run.player.position.toArray(), p.run.player.health, p.run.rng.next(), p.log(), p.run.people.all.map((q: any) => [...q.position.toArray(), q.health])]); };
     assert.equal(await run(), await run(WAYS));
+  });
+  test('from the seat of a car he uses what is before it, behind it or beside his window, nothing through a wall, no part of the car itself and no door of a house; and he always gets out', async () => {
+    const sits = async (at: readonly [number, number, number] | null, o: object = {}, more: (g: any) => void = () => {}) => {
+      let used = 0; const p = await play({ controls: ['walk', 'drive'], build(g: any) { const car = g.vehicles.add('sedan_us', { at: [0, 0], facing: 0 }), post = at && slab(at[0], at[1], at[2], 0.2, at[1] * 2, 0.2); if (post) g.world.add(post); more(g); g.people.add('man_denim_jacket', { at: [2.4, 0.5] }); /* beside whom a car is solid */ g.player.walk({ at: [5, 5] }); g.player.boards(car); g.player.drive(car); g.player.usable(post ?? car.mount('bonnet'), { label: 'Open the gate', reach: 5, use() { used++; }, ...o }); return {}; } }), me = p.run.player; p.go(1);
+      return { p, me, used: (): number => used, press: (seconds = 0): void => { p.press(1, 'interact', seconds); p.go(seconds + 0.2); } };
+    };
+    for (const [at, reach] of [[[0, 0.7, -4], 5], [[0, 0.7, 4], 5], [[-1.9, 1, -0.3], 2.1]] as const) {
+      const { p, me, used, press } = await sits(at, { reach }), why = `at ${at}`; assert.equal(me.atHand, 'Open the gate', why); press(); assert.ok(used() === 1 && me.vehicle, why); assert.equal(me.atHand, 'Get out', `${why}: once it has been used`); p.go(3); assert.equal(me.atHand, 'Open the gate', `${why}: later it can be used again`); press(); p.go(0.5); press(); assert.ok(used() === 2 && !me.vehicle, `${why}: whoever presses on gets out`);
+    }
+    for (const [why, at, o, more] of [['behind a wall', [-1.9, 1, -0.3], {}, (g: any) => g.world.add(slab(-1.4, 1, -0.3, 0.1, 2, 4))], ['its own bonnet', null, {}, undefined], ['the door of a house', [-1.9, 1, -0.3], { weak: true }, undefined]] as const) { const { me, used, press } = await sits(at, o, more); assert.equal(me.atHand, 'Get out', why); press(); assert.ok(!me.vehicle && used() === 0, why); }
+    const beside = await play({ controls: ['walk', 'drive'], build(g: any) { const car = g.vehicles.add('sedan_us', { at: [0, 0] }), dale = g.people.add('man_denim_jacket', { at: [3, 0] }); dale.ride(car, 'passenger', { climbs: false }); g.player.walk({ at: [5, 5] }); g.player.boards(car); g.player.drive(car); g.player.usable(dale, { label: 'Talk to Dale', use() {} }); return {}; } }); beside.go(1); assert.equal(beside.run.player.atHand, 'Talk to Dale', 'who sits beside him');
+    const held = await sits([0, 0.7, -4], { hold: 1 }); held.press(1.1); assert.ok(held.used() === 1 && held.me.vehicle, 'he holds it'); held.p.go(3.2); held.press(); assert.ok(held.used() === 1 && !held.me.vehicle, 'he only taps it');
+  });
+  test('cuffs and bandages take both hands: from the seat of a car nobody puts them on anybody; and while it drives its radio may be pressed again and again', async () => {
+    let sue: any, ray: any, car: any; const p = await play({ controls: ['shooter', 'drive'], build(g: any) { car = g.vehicles.add('sedan_us', { at: [0, 0], facing: 0 }); sue = g.people.add('man_denim_jacket', { at: [-1.75, 0.2] }); ray = g.people.add('man_denim_jacket', { at: [9, 0] }); g.player.walk({ at: [-3, 2] }); g.player.boards(car); g.people.arrest(sue); return {}; } }), me = p.run.player; p.go(0.5); sue.suspect({ complies: 1 }); p.run.people.order('Police! Hands up!'); p.go(5); assert.equal(sue.answer, 'complies');
+    me.drive(car); p.go(1); assert.equal(me.atHand, 'Get out', 'beside somebody who has given up'); sue.position.set(-9, 0, 0); ray.position.set(1.9, 0, 0); ray.wound({ where: 'leg' }); p.go(3); assert.equal(me.atHand, 'Get out', 'beside somebody who is wounded'); ray.position.set(9, 0, 9);
+    let n = 0; const radio = new Object3D(); radio.position.copy(car.mount('dash').position); car.object.add(radio); me.usable(radio, { label: 'Next station', use() { n++; } }); for (let i = 0; i < 150; i++) { p.hold(1, 'throttle', 0.6); p.go(1 / 60); } for (let i = 0; i < 3; i++) { p.hold(1, 'throttle', 0.6); p.press(1, 'interact'); p.go(0.5); } assert.ok(n === 3 && me.vehicle && car.speed > 3, `used ${n} times of 3, at ${car.speed.toFixed(1)} m/s`);
+    for (let i = 0; i < 300; i++) { p.hold(1, 'brake', 1); p.go(1 / 60); } me.boards(car, { out: null }); n = 0; p.go(3); for (let i = 0; i < 3; i++) { p.press(1, 'interact'); p.go(0.5); } assert.ok(n === 3 && me.vehicle, `where the game keeps him in the seat: used ${n} times of 3`);
+  });
+  test('what is held only for a moment from the seat of a car is done, and the same press does not get him out as well', async () => {
+    for (const hold of [0.1, 0.2, 0.4]) { let m = 0; const p = await play({ controls: ['walk', 'drive'], build(g: any) { const car = g.vehicles.add('sedan_us', { at: [0, 0] }); g.player.walk({ at: [5, 5] }); g.player.boards(car); g.player.drive(car); g.player.usable([0, 0.7, -4], { label: 'Open', reach: 5, hold, use() { m++; } }); return {}; } }), me = p.run.player; p.go(1); p.press(1, 'interact', hold + 0.1); p.go(hold + 0.5); assert.ok(m === 1 && me.vehicle, `held for ${hold} s: used ${m} times, and he ${me.vehicle ? 'sits there' : 'has got out'}`); p.go(3.2); p.press(1, 'interact'); p.go(0.5); assert.ok(!me.vehicle || hold > 0.3, `${hold}: a tap later on is the way out`); }
   });
 });
 
@@ -80,9 +118,9 @@ describe('two players', () => {
     g.end({ winner: a, scores: [3, 1] }); assert.equal(g.over.title, 'RED WINS'); assert.deepEqual(g.over.players.map((q: any) => [q.name, q.won, q.score, q.out]), [['RED', true, 3, false], ['BLUE', false, 1, true]]);
   });
   test('scores alone say who has won; equal ones are a draw; together all win, or all lose', async () => {
-    const end = async (way: string, r: object): Promise<any> => { const p = await two({}, { way }); p.run.end(r); return p.run.over; };
+    const end = async (way: string, r: object, out = false): Promise<any> => { const p = await two({}, { way }); if (out) p.run.out(p.run.players[1], 'caught'); p.run.end(r); return p.run.over; };
     let o = await end('split-screen versus', { scores: [2, 7] }); assert.equal(o.title, 'BLUE WINS'); assert.equal(o.players[0].name, 'BLUE'); assert.equal(o.won, true); o = await end('split-screen versus', { scores: [4, 4] }); assert.equal(o.title, 'A DRAW'); assert.equal(o.won, false);
-    o = await end('split-screen co-op', { won: true, title: 'HOUSE CLEAR' }); assert.equal(o.title, 'HOUSE CLEAR'); assert.ok(o.players.every((q: any) => q.won)); for (const won of [true, false]) { o = await end('split-screen co-op', { won, scores: [2, 1] }); assert.deepEqual([o.won, ...o.players.map((q: any) => q.won)], [won, won, won]); } await assert.rejects(end('split-screen versus', { scores: [1] }), /a list of 1, and 2 play[\s\S]*Fix/); await assert.rejects(end('split-screen versus', { winner: {} }), /none of the players[\s\S]*Fix/);
+    o = await end('split-screen co-op', { won: true, title: 'HOUSE CLEAR' }); assert.equal(o.title, 'HOUSE CLEAR'); assert.ok(o.players.every((q: any) => q.won)); for (const won of [true, false]) { o = await end('split-screen co-op', { won, scores: [2, 1] }); assert.deepEqual([o.won, ...o.players.map((q: any) => q.won)], [won, won, won]); } for (const [way, all] of [['split-screen co-op', true], ['split-screen versus', false]] as const) { o = await end(way, { won: true }, true); assert.deepEqual(o.players.map((q: any) => [q.name, q.won, q.out]), [['RED', true, false], ['BLUE', all, true]], `who is out has won with the others on one side, and only there: ${way}`); } await assert.rejects(end('split-screen versus', { scores: [1] }), /a list of 1, and 2 play[\s\S]*Fix/); await assert.rejects(end('split-screen versus', { winner: {} }), /none of the players[\s\S]*Fix/);
   });
   test('`each` runs once for every player in his name, the autopilot plays with the hands of each', async () => {
     const who: string[] = [], p = await two({ each(g: any, _s: any, dt: number) { who.push(`${g.player.name} ${g.input === g.player.input} ${dt === DT}`); }, autopilot(g: any, _s: any, pad: any) { pad.vector('move', 0, g.player.n === 1 ? 1 : -1); } }, { auto: true });
@@ -135,15 +173,20 @@ describe('what the game says to nobody in particular', () => {
       assert.deepEqual([chosen('on'), chosen('game')], [planes.map(() => 'gentle'), planes.map(() => 'expert')], 'back to normal gives each what the game had set');
     }
   });
-  test('a question is put to all, and one answer is enough', () => {
-    const made = [0, 1].map(() => { const q = { open: null as any, ask() { return (this.open = { done: false, value: null }); }, answer(id: string) { this.open.value = id; this.open.done = true; return true; } }; return q; }), seats = made.map((_, i) => ({ n: i + 1 })) as any[], asks: (() => boolean)[] = [], all = everyone<any>({ seats: () => seats, part: (s) => made[s.n - 1], as: (_, fn) => fn(), until: (fn) => { asks.push(fn); } });
-    const pick = all.ask('Open it?', { yes: 'Yes', no: 'No' }); assert.equal(pick.done, false); made[1].answer('no'); assert.equal(pick.done, true); assert.equal(pick.value, 'no'); assert.equal(made[0].open.done, true, 'the other one need not answer any more');
+  for (const how of ['ask', 'list'] as const) test(how === 'ask' ? 'a question is put to all, and one answer is enough' : 'a list to choose from as well', () => {
+    const made = [0, 1].map(() => { const q = { open: null as any, [how]() { return (this.open = { done: false, value: null }); }, answer(id: string) { this.open.value = id; this.open.done = true; return true; } }; return q; }), seats = made.map((_, i) => ({ n: i + 1 })) as any[], asks: (() => boolean)[] = [], all = everyone<any>({ seats: () => seats, part: (s) => made[s.n - 1], as: (_, fn) => fn(), until: (fn) => { asks.push(fn); } });
+    const pick = all[how]('Open it?', { yes: 'Yes', no: 'No' }); assert.equal(pick.done, false); made[1].answer('no'); assert.equal(pick.done, true); assert.equal(pick.value, 'no'); assert.equal(made[0].open.done, true, 'the other one need not answer any more');
     // Also when the game never looks what they have said: it has only let them read it.
-    all.ask('Ready?', { yes: 'Ready' }); const over = asks.at(-1)!; assert.equal(over(), false); assert.deepEqual(made.map((q) => q.open.done), [false, false]); made[0].answer('yes'); assert.equal(over(), true, 'asked in every step, until it is over'); assert.deepEqual(made.map((q) => [q.open.done, q.open.value]), [[true, 'yes'], [true, 'yes']]);
+    all[how]('Ready?', { yes: 'Ready' }); const over = asks.at(-1)!; assert.equal(over(), false); assert.deepEqual(made.map((q) => q.open.done), [false, false]); made[0].answer('yes'); assert.equal(over(), true, 'asked in every step, until it is over'); assert.deepEqual(made.map((q) => [q.open.done, q.open.value]), [[true, 'yes'], [true, 'yes']]);
   });
   test('whoever sits elsewhere is told as well, and it is kept for whoever carries it to him', async () => {
     const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); g.ui.goal('Find the car'); return {}; } }, { way: 'shared-world co-op', plan: [{}, { where: 'net' }] }), g = p.run, [, b] = g.players; assert.equal(b.here, false); assert.deepEqual((b.ui as any).take(), [['goal', ['Find the car']]]); b.ui.tell('Only you'); assert.deepEqual((b.ui as any).take(), [['tell', ['Only you']]]); assert.deepEqual(g.looks.length, 1); assert.equal(g.lenses.length, 2);
     b.position.set(20, 0, -20); p.go(0.2); assert.ok(b.cam.position.distanceTo(b.position) < 2, 'his eye goes with him, though no picture of it is taken here'); assert.ok(b.cam.inFrame(V(20, 1.2, -26)) && !g.players[0].cam.inFrame(V(20, 1.2, -26)));
+  });
+  test('whoever was out comes back with p.walk({ at, health }): he moves, is asked by `each`, looks out of his own eyes; put somewhere without it he stays out', async () => {
+    const turns: number[] = [0, 0], p = await two({ each(g: any) { turns[g.player.n - 1]!++; } }), g = p.run, [a, b] = g.players; b.warp([20, 20]); p.go(0.5); g.out(b, 'caught'); p.go(1); assert.ok(near(b.cam.position, a.position) < 6); const n = turns[1]!; b.walk({ at: [22, 20] }); p.go(0.5); assert.equal(b.out, true); assert.equal(turns[1], n);
+    b.walk({ at: [20, 20], facing: 0, health: 100 }); p.go(0.5); assert.equal(b.out, false); assert.equal(b.frozen, false); assert.ok(near(b.cam.position, b.position) < 1, `his lens is ${near(b.cam.position, b.position).toFixed(1)} m from him`); assert.ok(turns[1]! > n); const z = b.position.z; p.hold(2, 'move', [0, 1]); p.go(1); assert.ok(z - b.position.z > 0.8, 'he cannot walk'); p.hold(2, 'move', [0, 0]);
+    g.out(b); p.go(1); assert.ok(near(b.cam.position, a.position) < 6, 'the second time he watches nobody'); g.out(a); assert.equal(a.out, true);
   });
   test('whoever is out sees what somebody films of the one who is left', async () => {
     const p = await two(), g = p.run, [a, b] = g.players; b.warp([20, 20]); p.go(0.5); g.out(b); p.go(1); assert.ok(near(b.cam.position, a.position) < 6, `${near(b.cam.position, a.position)}`); assert.ok(near(a.cam.position, a.position) < 1);
@@ -167,7 +210,31 @@ describe('what the game says to nobody in particular', () => {
   });
 });
 
+describe('the screens of those who play together', () => {
+  test('the page that asks them from where they go on stands for as long as they need: no scene of the title begins under it, and none is built', () => {
+    for (const fresh of [true, false]) {
+      let built = 0; const u: any = Object.assign(Object.create(GameScreens.prototype), { page: null, main: null, screen: null, phase: 'title', stack: [{}], turns: new Turns(), fresh, building: false, rolls: false, stands: 0, clip: null, hands: { demo: true }, input: { update() {} }, still: { frame() {} }, bystander: false, woken: false, clicked: null, hud: { of: () => ({}) }, couch: { page: null, mouse: null, watch() {} }, s: { phase: 'title', dev: {}, run: { time: 3, over: null }, assets: {} }, tell() {}, watchPads() {}, sign() {}, build: () => { built++; } });
+      for (let i = 0; i < 1800; i++) u.frame(1 / 60); assert.deepEqual([built, u.turns.away], [0, false], `after half a minute, ${fresh ? 'with a scene that waits' : 'with one that has been shown'}`);
+    }
+  });
+  test('a row of the game\'s own that begins an act again begins it for all who play, as Restart does; on the title for whoever is alone', async () => {
+    for (const [menu, count] of [['pause', 2], ['results', 2], ['title', 1]] as const) {
+      const p = await two(), s = p.session as any; let begun: unknown; const u: any = Object.assign(Object.create(GameScreens.prototype), { s, couch: { leave: () => s.sit(null) }, go: (demo: boolean, from: unknown) => { begun = s.begin(demo, undefined, from); } }); u.opens({ label: 'This act again', go: () => ({ from: { act: 2 } }) }, 'This act again', menu); await begun; assert.deepEqual([s.run.seats.length, s.run.from], [count, { act: 2 }], menu);
+    }
+  });
+});
+
 describe('people among several players', () => {
+  test('they cannot lock anybody out of a hallway: held up by nobody but people he goes past them, slowly and shoulder first; not past a guard, a fighter or a wall', async () => {
+    const hall = async (players: [number, number][], put: (g: any) => void = () => {}, door = false, wide = 1): Promise<{ seconds: number; z: number; turned: number; moved: number[]; wall: number; slim: boolean }> => {
+      let joe: any; const n = Math.max(1, players.length), p = await play({ controls: 'walk', ...(n > 1 ? { together: 'split-screen co-op 2-4' } : {}), build(g: any) { for (const x of [-1, 1]) { g.world.add(slab(x * (wide / 2 + 0.15), 1.3, 0, 0.3, 2.6, 9)); if (door) g.world.add(slab(x * 0.48, 1.3, 0, 0.16, 2.6, 0.12)); } g.player.walk({ at: [8, 8], as: ['police_vest', 'man_denim_jacket', 'woman_cardigan'] }); g.players.forEach((q: any, i: number) => { if (players[i]) { q.warp(players[i], 180); q.crouching = true; } }); put(g); joe = g.people.add('man_denim_jacket', { at: [0, 4], facing: 0 }); return {}; } }, n > 1 ? { way: 'split-screen co-op', count: n } : {}), all = [...p.run.players.slice(0, players.length), ...p.run.people.all.filter((q: any) => q !== joe && !q.driven)]; p.go(0.5); const was = all.map((q) => q.position.clone()), d = joe.goTo([0, -4]); let seconds = 0, turned = 0, wall = 9, slim = false;
+      for (; seconds < 40 && !d.done; seconds += DT) { p.go(DT); slim ||= joe.slim; if (Math.abs(joe.position.z) < 4.4) wall = Math.min(wall, wide / 2 - Math.abs(joe.position.x)); if (Math.abs(joe.position.z) < 0.3) turned = Math.max(turned, Math.abs((((joe.heading % 360) + 540) % 360) - 180)); } return { seconds, z: joe.position.z, turned, moved: all.map((q, i) => q.position.distanceTo(was[i]!)), wall, slim };
+    };
+    for (const [why, r, still] of [['two who play side by side', await hall([[-0.28, 0], [0.28, 0]]), true], ['three of them', await hall([[-0.28, 0], [0.28, 0], [0, 0.6]]), true], ['three, where it is narrow', await hall([[-0.3, 0], [0.3, 0], [0, -0.6]], undefined, false, 0.9), false], ['one of them in a doorway', await hall([[0, 0]], undefined, true), false], ['four of ours', await hall([], (g) => { for (const x of [-0.25, 0.25]) for (const z of [0, -0.5]) g.people.add('woman_cardigan', { at: [x, z], facing: 180 }); }), false]] as const) {
+      assert.ok(r.z < -3.5 && r.seconds < 13, `${why}: he is at ${r.z.toFixed(1)} after ${r.seconds.toFixed(1)} s`); assert.ok(r.wall > 0, `${why}: ${r.wall.toFixed(2)} m from the wall`); assert.ok(Math.max(...r.moved) < (still ? 0.03 : 0.75), `${why}: they have moved ${r.moved.map((m) => m.toFixed(2))} m`); if (still) assert.ok(r.turned > 50, `${why}: he is turned by ${r.turned.toFixed(0)} degrees`);
+    }
+    const both = (add: (at: [number, number]) => void): void => { for (const x of [-0.25, 0.25]) for (const z of [0, -0.5]) add([x, z]); }; for (const [why, put] of [['guards', (g: any) => both((at) => g.people.add('police_vest', { at, facing: 180, doing: 'guard' }))], ['fighters', (g: any) => both((at) => g.people.add('fighter_afghan', { at, facing: 180 }).fight({ against: [], skill: 0.3 }))], ['a wall', (g: any) => g.world.add(slab(0, 1.3, -0.3, 1, 2.6, 0.2))]] as const) { const r = await hall([], put); assert.ok(!r.slim, `he squeezes past ${why}`); }
+  });
   test('an order comes from the one who shouts, and the cuffs click for the one who holds the button', async () => {
     const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); const m = g.people.add('man_denim_jacket', { at: [1.1, -1.2], facing: 0, name: 'suspect' }); m.suspect({ complies: 1 }); g.people.arrest(m, { seconds: 1 }); return { m }; } }), g = p.run, [a, b] = g.players, { m } = (p.session as any).state;
     a.warp([-20, 10]); p.go(0.2); g.as(b, () => g.people.order('Hands up!')); for (let i = 0; i < 16 && m.answer !== 'complies'; i++) p.go(0.5); assert.equal(m.answer, 'complies'); p.go(1); assert.equal(p.papers.find((x) => x.n === 2)!.offered, 'Cuff'); assert.equal(p.papers.find((x) => x.n === 1)!.offered, null);
@@ -300,6 +367,7 @@ describe('`together`', () => {
     // Of several it counts how the one stands who sits at this device, whatever the rules say for the others.
     const run: any = (await two()).run; for (const p of run.players) run.as(p, () => run.standing(p.n * 10, 'points')); assert.deepEqual(run.stands, { score: 10, label: 'points' }); for (const p of run.players) p.g.standing(p.n * 20, 'points'); assert.deepEqual(run.stands, { score: 20, label: 'points' });
     run.standing(30, 'apples'); assert.deepEqual(run.seats.map((s: any) => s.stands), [{ score: 30, label: 'apples' }, { score: 30, label: 'apples' }], 'what is said in nobody\'s name holds for all');
+    const fight: any = (await two({}, { way: 'split-screen versus' })).run; fight.standing(3, 'tags'); assert.match([...fight.notes].join(), /counts for all of them alike[^]*each\(\)/); const half: any = (await two({}, { way: 'split-screen versus' })).run; half.as(half.players[0], () => half.standing(3, 'tags')); assert.equal(half.notes.size, 0); half.end({ scores: [3, 2] }); assert.match([...half.notes].join(), /never said for BLUE/);
   });
   test('is read with the words of the hub', () => {
     assert.deepEqual(waysOf(undefined), []); assert.deepEqual(waysOf('Shared-World co-op 1-2,  split-screen CO-OP 2 , same-screen versus 2 – 4').map((w) => [w.key, w.min, w.max]), [['shared-world co-op', 1, 2], ['split-screen co-op', 2, 2], ['same-screen versus', 2, 4]]); assert.deepEqual(waysOf('parallel 1-4, ghost 1-4').map((w) => [w.key, w.how]), [['parallel', null], ['ghost', null]]);

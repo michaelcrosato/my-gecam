@@ -45,10 +45,14 @@ export function servicePages(h: Hands): Page[] {
     { id: 'picture', label: 'One picture on', onSelect: () => h.on() },
     { kind: 'toggle', id: 'autopilot', label: 'The autopilot plays', value: dev.autopilot, hint: 'From where you are now.', onChange: (v) => { dev.autopilot = v; s.steer(); } },
   ] });
+  // What only this game has to show, or to have out of the way.
+  for (let i = 0, all = dev.toggles; i < all.length; i += ROWS + 2) pages.push({ id: i ? `own${i}` : 'own', name: i ? 'Others' : 'Switches', items: all.slice(i, i + ROWS + 2).map((t): MenuItem => ({ kind: 'toggle', id: t.id, label: t.label, value: t.on, onChange: (v) => dev.flip(t.id, v) })) });
+  const tests = Object.keys(s.spec.challenges ?? {}); let test = tests[0] ?? '';
   const places = [...dev.places.keys()], { seed } = s.run; let to = places.at(-1) ?? '', take = h.scenes[0] ?? '';
   pages.push({ id: 'goto', name: 'Go to', items: [
     ...(places.length ? [{ kind: 'choice', id: 'place', label: 'Place', value: to, options: places.map((p) => ({ value: p, label: p })), hint: 'Every checkpoint that was reached since the page was opened.', onChange: (v) => { to = v; } } as MenuItem, { id: 'there', label: 'Go there', onSelect: () => { const p = dev.places.get(to); h.go(p?.data ?? {}, p?.seed, { marked: true, choices: '' }); } } as MenuItem] : []),
     ...(h.scenes.length ? [{ kind: 'choice', id: 'scene', label: 'Scene', value: take, options: h.scenes.map((p) => ({ value: p, label: p })), hint: 'The scenes of the title: the autopilot plays them.', onChange: (v) => { take = v; } } as MenuItem, { id: 'show', label: 'Show it', onSelect: () => h.scene(take) } as MenuItem] : []),
+    ...(tests.length ? [{ kind: 'choice', id: 'challenge', label: 'Challenge', value: test, options: tests.map((p) => ({ value: p, label: p })), hint: 'You play it yourself, as somebody does whom 52in1 has sent into it.', onChange: (v) => { test = v; } } as MenuItem, { id: 'try', label: 'Play it', onSelect: () => { dev.tries(test); h.go(null); } } as MenuItem] : []),
     { id: 'start', label: 'From the start', onSelect: () => h.go(null, seed) }, { id: 'other', label: 'Another run', hint: `This one is number ${seed}.`, onSelect: () => h.go(null, seed + 1) },
     ...(s.run.over ? [] : ([['won', 'Win now'], ['lost', 'Lose now']] as const).map(([id, label]): MenuItem => ({ id, label, onSelect: () => { dev.byHand(); s.run.end({ won: id === 'won' }); h.resume(); } }))),
   ] });

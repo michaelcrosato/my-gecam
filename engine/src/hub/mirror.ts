@@ -9,7 +9,7 @@ import { Vector3 } from 'three/webgpu';
 export interface Names { /** Null: only this copy knows it. */ of(thing: object): string | null; /** Undefined: there is none. */ get(word: string): unknown }
 /** Sentences by the line they are and what stands in its blanks: whoever sits at the other copy may read them in another language. */
 export interface Words { /** Null: it is no line, and travels as it is. */ of(text: string): Plain | null; get(line: unknown): string }
-/** What JSON can carry. A '$' in an object says that it stands for something else: a thing, a place, a map, a set, a line of words, a number JSON has no word for, or '?', something that does not travel. */
+/** What JSON can carry. A '$' in an object says that it stands for something else: a thing, a place, a map, a set, a line of words, a number JSON has no word for, 'u', nothing at all (`undefined`), or '?', something that does not travel. */
 export type Plain = null | boolean | number | string | Plain[] | { [k: string]: Plain };
 /**
  * A change: a new value as it is, `{ '=': value }` where it is a list or an object, or `{ '~': changes by key }` for what has changed inside. '#' is a new length, '-' the keys that are gone, '@' the rows
@@ -45,9 +45,11 @@ export class Look {
     if (this.places && v.isObject3D) { const p = v.getWorldPosition(new Vector3()); return { $: 'v', v: [near(p.x), near(p.y), near(p.z)] }; }
     if (deep > DEEP || this.skip(v) || this.way.includes(v)) return undefined; this.way.push(v);
     try {
-      const at = (e: unknown): Plain => { const p = this.at(e, deep + 1); return p === undefined ? { $: '?' } : p; }; if (Array.isArray(v)) { const l = v.map(at); this.from.set(l, v); return l; } // null is a value and travels
-      if (v instanceof Map) { const l: Plain[] = []; for (const [k, e] of v) { const a = this.at(k, deep + 1), b = this.at(e, deep + 1); if (a === undefined || b === undefined) return undefined; l.push([a, b]); } return { $: 'm', v: l }; }
-      if (v instanceof Set) { const l: Plain[] = []; for (const e of v) { const a = this.at(e, deep + 1); if (a === undefined) return undefined; l.push(a); } return { $: 's', v: l }; }
+      const at = (e: unknown): Plain => { if (e === undefined) return { $: 'u' }; const p = this.at(e, deep + 1); return p === undefined ? { $: '?' } : p; }; // null is a value and travels, and a slot that somebody has emptied is empty everywhere
+      if (Array.isArray(v)) { const l = Array.from(v, at); this.from.set(l, v); return l; }
+      // Where a key does not travel, or something in a set, nobody can say which of them is meant: the whole stays as each copy has built it, or that one would be gone there.
+      if (v instanceof Map) { const l: Plain[] = []; for (const [k, e] of v) { const a = this.at(k, deep + 1); if (a === undefined) return undefined; l.push([a, at(e)]); } return { $: 'm', v: l }; }
+      if (v instanceof Set) { const l: Plain[] = []; for (const e of v) { const a = e === undefined ? at(e) : this.at(e, deep + 1); if (a === undefined) return undefined; l.push(a); } return { $: 's', v: l }; }
       if (!plain(v)) return undefined; const out: { [k: string]: Plain } = {}; this.from.set(out, v);
       for (const k of Object.keys(v)) { const d = Object.getOwnPropertyDescriptor(v, k)!; if (d.get || k === '$' || d.value === undefined || typeof d.value === 'function') continue; out[k] = at(d.value); } // what is worked out from other values is worked out there as well
       return out;
@@ -117,7 +119,7 @@ export class Learn {
   private made(x: Plain, here: any, deep: number): unknown {
     if (!isObject(x) || deep > DEEP + 2) return isObject(x) ? null : x; const sign = (x as any)['$'] as unknown;
     if (typeof sign === 'string') {
-      const v = (x as any)['v']; if (sign === '?') return here ?? null; if (sign === 'n') return Number(v); if (sign === 'l') return this.words ? this.words(v) : here ?? null;
+      const v = (x as any)['v']; if (sign === '?') return here ?? null; if (sign === 'u') return undefined; if (sign === 'n') return Number(v); if (sign === 'l') return this.words ? this.words(v) : here ?? null;
       if (sign === 'v') { if (!Array.isArray(v) || !v.every(Number.isFinite)) return here ?? null; return here?.isVector3 ? here.set(v[0], v[1], v[2]) : new Vector3(v[0], v[1], v[2]); }
       if (sign === 'm') { const m = here instanceof Map ? here : new Map(), were = new Map(m); m.clear(); for (const e of Array.isArray(v) ? v : []) if (Array.isArray(e)) { const k = this.made(e[0], undefined, deep + 1); m.set(k, this.made(e[1], were.get(k), deep + 1)); } return m; }
       if (sign === 's') { const s = here instanceof Set ? here : new Set(); s.clear(); for (const e of Array.isArray(v) ? v : []) s.add(this.made(e, undefined, deep + 1)); return s; }

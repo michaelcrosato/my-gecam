@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>gecam — Games that look like somebody filmed them</title>
-<meta name="description" content="A game engine for AI agents that simulates the camera: the lens, the tape, the hand that shakes. Walk through a film studio where everybody is rehearsing, play five games made with it, and see one TV report through eight cameras of the 1980s and 90s.">
+<meta name="description" content="A game engine for AI agents that simulates the camera: the lens, the tape, the hand that shakes. Walk through a film studio where everybody is rehearsing, play seven games made with it, and see one TV report through eight cameras of the 1980s and 90s.">
 <meta name="theme-color" content="#1a27a6">
 <link rel="icon" href="pics/icon.png">
 <meta name="hub:catalogue" content="1">
@@ -17,6 +17,7 @@
 <meta name="hub:harness" content="{{harness}}">
 <meta name="hub:dualsense" content="light bar, haptics, adaptive triggers, motion, microphone">
 <meta name="hub:session" content="0">
+<meta name="hub:saves" content="{{saves}}">
 <style>{{css}}</style>
 </head>
 <body>
@@ -25,10 +26,12 @@
 <main id="menu">
   <section>
     <h1>{{rom:NOBODY}}{{rom:FILMED THIS}}</h1>
-    <p>gecam is a game engine for AI agents. It simulates the camera: the lens, the tape, the hand that shakes. Here are a film studio full of people and five games made with it.</p>
+    <p>gecam is a game engine for AI agents. It simulates the camera: the lens, the tape, the hand that shakes. Here are a film studio full of people and seven games made with it.</p>
     <p class="need" tabindex="-1">This browser has no WebGPU. The footage plays here; for the games, open this page in a current Chrome on a computer with a graphics card, or on a recent phone.</p>
     <ul>
       <li><a class="row tape slate" id="backlot" data-film="backlot" href="play/backlot.html"><span class="name">BACKLOT</span><span class="about">Everybody here is rehearsing</span></a></li>
+      <li><a class="row tape office" id="night-ferry" data-film="night-ferry" href="play/night-ferry.html"><span class="name">NIGHT FERRY</span><i class="no" aria-hidden="true">14</i><span class="about">Four cars, one liar, and the sea</span></a></li>
+      <li><a class="row tape candle" id="lights-out" data-film="lights-out" href="play/lights-out.html"><span class="name">Lights Out</span><span class="about">He walks in his sleep. Hide.</span></a></li>
       <li><a class="row tape station" id="big-feet" data-film="big-feet" href="play/big-feet.html"><span class="name">BIG FEET,<br>SMALL TOWN</span><i class="six" aria-hidden="true">6</i><span class="about">A TV crew, and something behind it</span></a></li>
       <li><a class="row tape race" id="wangan" data-film="wangan" href="play/wangan.html"><i class="tag" lang="ja"><b>実録</b><b>車載カメラ</b></i><span class="name" data-t="WANGAN 0:43">WANGAN 0:43</span><span class="about">Three street duels before dawn</span></a></li>
       <li><a class="row tape film" id="kestrel" data-film="kestrel" href="play/kestrel.html"><span class="name">LAST MAIL<br>TO KESTREL</span><span class="about">Four landings in an old bush plane</span></a></li>
@@ -49,6 +52,16 @@
       <li><button class="row line" data-film="cam-cctv" data-same="cam">Security camera</button></li>
       <li><button class="row line" data-film="cam-film16color" data-same="cam">16 mm film, colour</button></li>
       <li><button class="row line" data-film="cam-film16" data-same="cam">16 mm film, black and white</button></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>{{rom:FOUR BOATS}}{{rom:ON OPEN WATER}}</h2>
+    <p>Nobody animated this sea. The waves lift the hull, the hull carries whoever is on deck, and the camera is in somebody's hand. In a game you walk about, take the wheel, fall in and climb back.</p>
+    <ul>
+      <li><button class="row line" data-film="sea-deck">On deck</button></li>
+      <li><button class="row line" data-film="sea-air">From a helicopter</button></li>
+      <li><button class="row line" data-film="sea-dusk">After sunset</button></li>
     </ul>
   </section>
 

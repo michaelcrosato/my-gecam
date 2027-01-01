@@ -13,7 +13,7 @@ g.light.lamp({ kind: 'window', size: [1.8, 1.2], at: [-2.6, 1.5, 0], look: [0, 1
 **Rooms by day**: put a `window` into every window opening of rooms you build yourself, looking into the room. It hands the real sky in,
 clean and at the right strength, for any hour and weather; sunbeams come through by themselves. (Generated houses have theirs.)
 Library lamps (`./gecam find lamp`) bring their light with them and shine after dark: `g.props.add('floor_lamp_brass', { at, lit: true })`,
-then `lamp.userData.lamps[0].on = false`.
+then `lamp.userData.lamps[0].on = false`. A television (`tv_crt_90s`) is one as well: its picture lights the room; let `tv.userData.lamps[0].level` jump between 0.4 and 1 with every cut of the programme.
 
 `lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. Players who cannot bear flashes set them to soft: then every lamp takes half a second to follow, so tell nothing by blinking alone. A lamp is a three.js object: parent it, move it.
 `color: '#ff2010'` instead of kelvin for neon and signals. `bare: true` leaves out the visible bulb. `lm` of a `spot` is the light inside its beam. A faint ring spills beside it and comes on top:
@@ -46,4 +46,13 @@ g.sky.moonlight = 20;                                   // nights are lifted (9)
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```
 Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates (they burn out white in a lamp; a marker that must keep its colour: `retro: 0.09`, roughness 0.15 and a dark colour), `{ thin: 0.6 }` leaves lit from behind,
-`{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth, `{ keen: true }` a lamp so small or far away that it covers less than a dot and has to be seen all the same (tail lamps have it); `material.userData.glass = true` a window pane (roughness = dirt). Changed later, `surface` counts once you say `material.needsUpdate = true`. What one sees through (glass, smoke) and what is solid cannot share one mesh.
+`{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth, `{ keen: true }` a lamp so small or far away that it covers less than a dot and has to be seen all the same (tail lamps have it; a ball 20 cm in radius with `emissiveIntensity: 6000` is found at night from 300 m, in rain as well); `material.userData.glass = true` a window pane (roughness = dirt). Changed later, `surface` counts once you say `material.needsUpdate = true`. What one sees through (glass, smoke) and what is solid cannot share one mesh.
+
+**What your own meshes cost** Each is a draw of its own and one more thing for the rays: a thousand boxes that stand take 1.7 ms of every picture, a thousand that move 5, and a picture has 16.
+Many of the same: one `THREE.InstancedMesh` (a thousand take nothing one can measure) or `g.props.scatter`. What never moves by itself: one geometry. What looks alike: one material for all.
+Grass, cables, crumbs: `mesh.userData.rays = false`: drawn and lit as ever, but it throws no shadow and no mirror shows it. `'only'` is the other way round: never drawn, but it shades and shows in mirrors, a plain stand-in for something fine.
+`material.userData.surface = { noShadow: true }`: shows in mirrors and stops no light, as the glass round a lamp.
+Water, cloth, a rope: move the corners of the one geometry you have and mark them (`position.needsUpdate = true`, `geometry.computeVertexNormals()`): light follows by itself, 20,000 triangles in 2 ms. A new geometry in every step, or other triangles, costs ten times that; a trail that grows by `setDrawRange` on the ground does without rays (`rays = false`).
+
+**What does not come in triangles**, a tornado, an aurora, a wall of rain far off: a pass of your own over the lit picture, `g.scene.userData.passes = [{ run(enc, p) { ... return true; } }]`. The folder tests/labs/funnel has a whole one to copy, a
+tornado in forty lines: its shader has the camera, the sky and how far one sees in every dot.

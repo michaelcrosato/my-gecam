@@ -159,7 +159,7 @@ export class Electronics {
       if (!this.settled) { const calm = this.readings > 0 && Math.abs(want - this.stops) < 0.25; this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; this.ready ||= calm || this.settled; }
       else {
         // Second-order servo, a little under-damped: it overshoots slightly when a door opens on daylight.
-        const err = want - this.stops, wn = 3 / e.aeSeconds, dead = Math.abs(err) < 0.1 ? 0 : clamp(err, -3, 3);
+        const err = want - this.stops, wn = 3 / Math.max(0.05, 3 * dt, e.aeSeconds) /* told to be faster than its pictures come it would swing from black to white, and with 0 seconds be no number */, dead = Math.abs(err) < 0.1 ? 0 : clamp(err, -3, 3);
         this.stopsV += (wn * wn * dead - 2 * 0.55 * wn * this.stopsV) * dt;
         this.stops = clamp(this.stops + this.stopsV * dt, minStops, maxStops);
         if (this.stops === minStops || this.stops === maxStops) this.stopsV = 0;

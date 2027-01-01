@@ -9,6 +9,7 @@ import { DT, lab, type Lab, load } from '../tools/moves/bench.ts';
 import { carOn, loadCars } from '../tools/moves/cars.ts';
 import { Measure } from '../tools/moves/check.ts';
 import { loadThings, propsOn } from '../tools/moves/things.ts';
+import { shapes } from '../library/make/vehicles/models.ts';
 
 const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z), RAD = Math.PI / 180;
 before(async () => { await load(); await loadCars(['sedan_us', 'sedan_jp', 'van_us', 'golf_cart', 'motorcycle']); await loadThings(['bicycle_city']); });
@@ -54,5 +55,24 @@ describe('a motorcycle', () => {
   });
   test('told something else half-way he sits, or stands beside it, and nothing holds him', () => {
     for (const out of [false, true]) for (const after of [0.15, 0.8, 1.4, 2.1]) { const { L, car, p, go } = bike('man_denim_jacket'), had = p.body.workers.length, say = `${out ? 'off' : 'on'}, after ${after} s`; if (out) { p.ride(car, 'driver', { climbs: false } as any); go(0.5); } const d = p.ride(out ? null : car, 'driver', { climbs: true } as any); go(9, () => (p as any).boarding?.stage === 'swings'); go(after); p.stop(); assert.ok(d.done, say); go(1.6); void L; if (p.riding) assert.ok(p.body.grip.left === 1 && p.body.grip.right === 1, `${say}: his hands are not on the grips`); else { assert.equal(p.body.workers.length, had, `${say}: something still holds him`); assert.ok(Math.abs(p.position.y) < 0.03 && lean(car) < -0.17, `${say}: he stands at ${p.position.y.toFixed(2)}, it leans ${lean(car).toFixed(2)}`); } }
+  });
+});
+
+describe('a camera and a car', () => {
+  /** A real camera in that world, and the real panels of its cars. */
+  const filmed = async (L: Lab, ...cars: Car[]) => {
+    const { Card, engineOn } = await import('./card-lab.ts'), { Cam } = await import('../engine/src/camera/index.ts'), { Random } = await import('../engine/src/core/random.ts'), e: any = engineOn(new Card()), g: any = L.g; for (const c of cars) g.vehicles.fleet.kits.set((c as any).look, { id: c.id, wear: null, data: (c as any).data, model: { parts: await shapes(c.id) }, leaves: null, pieces: new Map(), hit: null, glassFrom: 1e9, crew: [], pages: [], lamps: [] });
+    const cam = new Cam({ engine: e, scene: e.scene, time: 0, rng: new Random(1), world: g.world, made: new Map<string, any>([['vehicles', g.vehicles], ['people', L.people]]), player: { torch: {} }, sky: {}, sound: { contact() {} } } as any); return { cam, from(at: THREE.Vector3, to: THREE.Vector3): void { e.eye.position.copy(at); e.eye.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(at, to, V(0, 1, 0))); } };
+  };
+  test('whoever sits in it is in the picture when one sees him through a window, shut, open, or through the open door, and not through the roof or a post; one who stands behind it is hidden as ever', async () => {
+    const { L, car, p, go } = stage('sedan_us', 'man_denim_jacket'); void p.ride(car as any, 'driver', { climbs: false } as any); go(0.6); const { cam, from } = await filmed(L, car), head = (): THREE.Vector3 => p.joint('head').getWorldPosition(V()), round = (degrees: number, far: number, high: number): THREE.Vector3 => V(Math.sin(degrees * RAD) * far, high - head().y, -Math.cos(degrees * RAD) * far).applyQuaternion(car.object.quaternion).add(head()), seen = (at: THREE.Vector3): [boolean, boolean] => { from(at, head()); return [!!cam.inFrame(p), cam.maySee(p)]; };
+    const side = round(-75, 2.5, 1.3); assert.ok(L.g.world.ray(side, head().sub(side).normalize(), 2.3, { people: false, vehicles: 'block' }), 'there is no box round the car: this says nothing'); assert.deepEqual(seen(side), [true, true], 'through the shut window beside him'); assert.deepEqual(seen(round(0, 5, 1.4)), [true, true], 'through the windscreen'); assert.ok(cam.onScreen(p.eye()), 'and whoever asks with the place of his eyes is told the same');
+    assert.equal(seen(round(180, 1, 7))[0], false, 'his head through the roof'); assert.deepEqual(seen(round(135, 2.5, 1.5)), [false, false], 'from behind a post'); assert.equal(seen(round(-75, 1.2, 0.2))[0], false, 'through the metal of the door');
+    const door = car.door('driver') as any; void door.wind(1); go(2.5); assert.deepEqual(seen(side), [true, true], 'through the open window'); void door.open(1); go(1.5); assert.deepEqual(seen(round(-80, 2.5, 1.3)), [true, true], 'through the open door'); assert.equal(seen(round(180, 1, 7))[0], false, 'the roof is still there');
+    const ann = L.people.add('woman_cardigan', { at: [20, 0], seed: 'ann' } as any), van = carOn(L.g, 'van_us', [17, 0], 0, []); van.parked = true; go(0.5); const other = await filmed(L, car, van), her = ann.joint('head').getWorldPosition(V()); other.from(V(13, 1.2, 0), her); assert.equal(other.cam.maySee(ann), false, 'a van stands before her'); L.g.vehicles.remove?.(van) ?? (van as any).remove(); go(0.2); assert.equal(other.cam.maySee(ann), true);
+  });
+  test('and a lens that sits in it sees through them what is outside', async () => {
+    const { L, car, go } = stage('sedan_us', 'man_denim_jacket'), { cam, from } = await filmed(L, car), ann = L.people.add('woman_cardigan', { at: [0, 0], seed: 'ann' } as any), eye = (car as any).mount('driver').getWorldPosition(V()), seen = (x: number, z: number): boolean => { ann.position.copy(car.object.localToWorld(V(x, 0, z))).setY(0); go(0.05); const h = ann.joint('head').getWorldPosition(V()); from(eye, h); return !!cam.inFrame(ann) && cam.maySee(ann); };
+    assert.equal(seen(0, -8), true, 'ahead'); assert.equal(seen(0.6, 10), true, 'behind'); from(eye, eye.clone().add(V(0, 8, 0.01))); assert.equal(cam.maySee(eye.clone().add(V(0, 8, 0))), false, 'over the roof');
   });
 });

@@ -235,7 +235,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   const halls = [newHall(), newHall()]; let hall = 0;
   /** The same place once more, for voices only: made when a player first turns them apart from the rest, or the echo of what he has turned off would stay. */
   let theirs: { room: Float32Array; echo: Float32Array; taps: typeof taps; halls: typeof halls } | null = null;
-  const T60 = [0.4, 0.4, 0.3], tT60 = [0.4, 0.4, 0.3]; let size = 3, level = 0, first = true;
+  const T60 = [0.4, 0.4, 0.3], tT60 = [0.4, 0.4, 0.3]; let size = 3, level = 0, first = true, anew = false;
   function shape(h: ReturnType<typeof newHall>, metres: number): void {
     h.size = metres; for (let i = 0; i < 8; i++) { h.len[i] = Math.max(40, Math.min(HL - B - 2, Math.round(((metres * RATIO[i]) / 343) * sr))) | 1; h.line[i].fill(0); h.low[i] = h.high[i] = 0; }
     [0.23, 0.41, 0.13].forEach((r, i) => { h.ap[i].n = Math.max(7, Math.min(2000, Math.round(((metres * r) / 343) * sr))); h.ap[i].x.fill(0); });
@@ -270,6 +270,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   }
   // ---- one message per step
   function step(f: Float32Array): void {
+    if (anew) { anew = false; first = true; echo.fill(0); theirs?.echo.fill(0); for (const all of [halls, theirs?.halls]) for (const h of all ?? []) h.rest = 0; } // another world: what still rang in the walls of the last one has not died away meanwhile, for while this one was built everything stood still here
     if (!live && played > sr * 0.25) for (const v of voices) { if (v.slope >= 0) v.dead = false; back(v, played - sr / 60); } // it stood still, and the tape ran on for half a second before it did: also to the end of what was being said
     silent = played = 0; const nE = f[0], nS = f[1], nM = f[2]; if (f[3] > 0) jump = true;
     want.wind = f[4]; want.handling = f[5]; want.motor = f[6]; want.zoom = f[7]; want.wear = f[8]; tT60[0] = f[9]; tT60[1] = f[10]; tT60[2] = f[11]; size = f[12]; level = f[13]; tcabin = f[14]; tduck = f[15]; tunder = f[16]; trouble = f[17]; tfx = 1 - f[18]; tsa = 1 - f[19];
@@ -305,7 +306,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     } else if (m.machine) { let r = machines.get(m.machine); if (!r) machines.set(m.machine, (r = makeRecorder(sr, m.spec))); machine = r; loudest = Math.min(m.spec.agc.hi + 10, m.spec.mic.clip - 6); hiss = m.spec.medium.hiss; }
     else if (m.bump) machine?.bump(m.bump);
     else if (m.cut) { machine?.cut(); jump = true; }
-    else if (m.clear) { for (const v of voices) { v.slope = -1 / (0.05 * sr); if (v.fresh || v.wait > 0 || !live) v.dead = true; } early.clear(); /* what is still on its way does not arrive in the next world, nor what waits for its recording, nor what had fallen silent in a pause */ for (const q of motors) { q.slope = -1 / (0.05 * sr); if (q.fresh || !live) q.dead = true; } first = true; }
+    else if (m.clear) { machines.clear(); /* the next world has a tape of its own: after a shooting or in a car this one has turned itself down by thirty decibels, and the first words there would be lost */ for (const v of voices) { v.slope = -1 / (0.05 * sr); if (v.fresh || v.wait > 0 || !live) v.dead = true; } early.clear(); /* what is still on its way does not arrive in the next world, nor what waits for its recording, nor what had fallen silent in a pause */ for (const q of motors) { q.slope = -1 / (0.05 * sr); if (q.fresh || !live) q.dead = true; } first = anew = true; }
   }
 
   function process(outL: Float32Array, outR: Float32Array): boolean {

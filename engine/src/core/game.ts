@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three/webgpu';
 import { Leash } from '../action/leash.ts';
 import type { Player } from '../action/player.ts';
 import type { Cam } from '../camera/index.ts';
@@ -14,9 +15,10 @@ import type { View } from '../render/view.ts';
 import type { Assets } from './assets.ts';
 import { checkAbout } from './about.ts';
 import { checkChoices } from './choices.ts';
-import { checkTune } from './dev.ts';
+import { checkDev, checkTune } from './dev.ts';
+import { checkScreens } from '../ui/own-pages.ts';
 import { fail, options } from './errors.ts';
-import type { Random } from './random.ts';
+import { Random } from './random.ts';
 import type { Saved } from './saved.ts';
 import type { Running, Sequence } from './script.ts';
 import { everyone } from './everyone.ts';
@@ -30,7 +32,7 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], clothes: ['any|notSkin', 'any'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', peopleDetail: 'number?', style: 'tape|evidence|race|film|station|network?', captions: 'boolean?', station: 'string?', help: 'array?', credits: 'array?', large: 'string?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function?', hub: 'object?', challenges: 'any?', clips: 'any?',
+    controls: 'any?', actions: 'object?', assets: 'array?', peopleDetail: 'number?', style: 'tape|evidence|race|film|station|network?', captions: 'boolean?', station: 'string?', help: 'array?', credits: 'array?', large: 'string?', words: 'object?', ownPad: 'boolean?', tune: 'any?', dev: 'object?', screens: 'object?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', resume: 'function?', autopilot: 'function?', hub: 'object?', challenges: 'any?', clips: 'any?', attract: 'object?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (watched(s.controls)) {
@@ -40,7 +42,8 @@ export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
   if (s.peopleDetail !== undefined && !(s.peopleDetail >= 0.5 && s.peopleDetail <= 1)) fail('game', `peopleDetail is ${s.peopleDetail}`, 'give 0.5 to 1: the share of their blobs that people keep in the finished page.');
   if (s.where!.length !== 2 || ![...s.where!].every(Number.isFinite)) fail('game', `where is ${JSON.stringify(s.where)}`, 'give two numbers, how far north and how far east it is: where: [39.6, -79.1]. The sun goes by it.');
-  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkChoices(s.choices); checkAbout(s.about);
+  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkDev(s.dev); checkScreens(s.screens, s); checkChoices(s.choices); checkAbout(s.about);
+  if (s.attract) { const a = options('game: attract', s.attract, { idle: 'number?', between: 'number?', pages: 'number?' }), odd = ([['idle', 3, 120], ['between', 0, 120], ['pages', 5, 600]] as const).find(([k, least, most]) => a[k] !== undefined && !(a[k] >= least && a[k] <= most)); if (odd) fail('game: attract', `${odd[0]} is ${a[odd[0]]}`, `give ${odd[1]} to ${odd[2]} seconds: attract: { idle: 10, between: 10, pages: 60 } is what it has by itself.`); }
   if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?', signs: 'stay?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
   checkHub(s); return s;
 }
@@ -58,6 +61,19 @@ const ALONE: Play = { where: 'alone', how: null, online: false };
 function victory(won: readonly Seat[]): string {
   const [first, ...more] = won.map((s) => s.name); if (first === undefined) return 'A DRAW'; if (!more.length) return tongue.line('{name} WINS', { name: first });
   return tongue.line('{names} WIN', { names: more.reduce((a, b) => tongue.line('{name} AND {other}', { name: a, other: b }), first) });
+}
+
+/**
+ * Textures, materials and shapes that outlive a run, however deep they lie in what the game wants to keep: `Engine.release` leaves alone what is marked. The mark is not to be seen when three.js copies one of
+ * them, for the copy belongs to its run and goes with it.
+ */
+function keep(x: any, name: string, seen = new Set<object>()): void {
+  if (!x || typeof x !== 'object' || ArrayBuffer.isView(x) || seen.has(x)) return; seen.add(x); if (x.isObject3D) fail('g.once', `"${name}" gives back ${x.name ? `the mesh "${x.name}"` : 'a mesh or a group'}, and that belongs to the one world it hangs in`, `keep what it is made of, and make it anew in every run: const { shape, skin } = g.once('${name}', () => ({ shape, skin })); g.world.add(new THREE.Mesh(shape, skin)).`);
+  if (x.isTexture || x.isMaterial || x.isBufferGeometry) {
+    if (!x.userData.keep) { Object.defineProperty(x.userData, 'keep', { value: true, configurable: true, writable: true }); if (x.isBufferGeometry) { const copy = x.clone; Object.defineProperty(x, 'clone', { value: () => { const c = copy.call(x); c.userData = { ...x.userData }; return c; }, configurable: true, writable: true }); } } // a shape hands its copies the very same userData
+    if (x.isMaterial) for (const k in x) if (x[k]?.isTexture) keep(x[k], name, seen); return;
+  }
+  const own = Object.getPrototypeOf(x); if (x instanceof Map) for (const k of x.keys()) keep(k, name, seen); if (Array.isArray(x) || x instanceof Map || x instanceof Set) for (const v of x.values()) keep(v, name, seen); else if (own === Object.prototype || own === null) for (const k in x) keep(x[k], name, seen);
 }
 
 export class GameRun implements Game {
@@ -102,8 +118,12 @@ export class GameRun implements Game {
   readonly things: Things | null;
   /** Another copy decides what happens: from its second step on this one only shows it, and moves nobody but those who sit here. */
   follows = false;
+  /** What games have asked to be kept from run to run, by name (`once`): the session's, for as long as the page is open. */
+  kept = new Map<string, unknown>();
   /** The numbers of `tune` in game({...}); the session puts them here before `build`. */
   tune: Readonly<Record<string, number>> = {};
+  /** The switches of `dev.toggles`; from the session as well. */
+  dev: Readonly<Record<string, boolean>> = {};
   /** What the player has chosen of `choices`; from the session as well. */
   choices: Readonly<Record<string, string>> = {};
   /** Everything the test report wants to know: [seconds, words]. */
@@ -232,6 +252,11 @@ export class GameRun implements Game {
   get rng(): Random { return this.engine.rng; }
   get scene() { return this.engine.scene; }
 
+  /** `make` finds the same chance under the same name in every run, and leaves the run's own as it was: whether it was made in this run or in an earlier one nobody can tell. */
+  once<T>(name: string, make: () => T): T {
+    if (typeof name !== 'string' || !name || typeof make !== 'function') fail('g.once', typeof make === 'function' ? `the name is ${JSON.stringify(name)}` : 'there is nothing to make it with', "g.once('ice', () => paint(1024)): a name for it, and what makes it the first time.");
+    const { kept, rng } = this.root; if (kept.has(name)) return kept.get(name) as T; const was = rng.dice; rng.dice = new Random(1).fork(name).dice; let it: T; try { it = make(); } finally { rng.dice = was; } keep(it, name); kept.set(name, it); return it;
+  }
   run(sequence: Sequence | (() => Sequence)): Running { const s = this.whose, run = this.root; return this.engine.scripts.run(sequence, typeof sequence === 'function' ? sequence.name || 'g.run' : 'g.run', run.several ? (fn) => run.for(s, fn) : null); } // also for nobody in particular: whoever stops it, what it does last is for all of them
   /** In whose name something begins here, among several: his whose view of the run this is, or whose turn it is. Null for nobody in particular. */
   private get whose(): Seat | null { const run = this.root; return !run.several ? null : this === run ? run.turn : this.seat; }
@@ -243,12 +268,15 @@ export class GameRun implements Game {
   standing(score: number, label = ''): void {
     if (typeof score !== 'number' || !Number.isFinite(score)) fail('g.standing', `the score is ${String(score)}`, "give a number, higher is better: g.standing(s.found * 100, 'things').");
     if (typeof label !== 'string' || label.length > 24) fail('g.standing', `the label is ${typeof label === 'string' ? `${label.length} letters long` : typeof label}`, "say in a word or two what is counted, at most 24 letters: g.standing(s.found, 'reels').");
-    const run = this.root, s = this.whose, mine = run.seats.find((x) => x.where === 'here') ?? run.seats[0]; if (!s || s === mine) run.stands = { score, label }; for (const x of run.seats) if (!s || s === x) x.stands = { score, label }; // of several only the one who sits at this device counts here; what is said in nobody's name holds for all
+    const run = this.root, s = this.whose, mine = run.seats.find((x) => x.where === 'here') ?? run.seats[0]; if (!s && run.seats.length > 1 && run.play.how === 'versus') run.notes.add('g.standing() is said in nobody\'s name, as in update(), and counts for all of them alike: against each other say it in each(), or for each with g.as(p, () => g.standing(...)).');
+    if (!s || s === mine) run.stands = { score, label }; for (const x of run.seats) if (!s || s === x) x.stands = { score, label }; // of several only the one who sits at this device counts here; what is said in nobody's name holds for all
   }
   out(who: PlayerPart, why = ''): void {
     const run = this.root, s = run.seatOf(who, 'g.out'); if (s.out !== null || run.over) return;
     s.out = String(why); who.frozen = true; run.as(s, () => run.log(`out${why ? `: ${why}` : ''}`)); run.onOut?.(s);
   }
+  /** Somebody who was out is put back into the run, with new strength: `p.walk({ at, health: 100 })`. @internal */
+  back(who: PlayerPart): void { const run = this.root, s = run.seatOf(who, 'player.walk'); if (s.out === null || run.over) return; s.out = null; who.frozen = false; run.as(s, () => run.log('back')); run.onBack?.(s); }
   line(text: Forms, values: Values = {}): string {
     const forms = typeof text === 'string' ? { other: text } : text, help = "g.line({ one: '{count} reel left', other: '{count} reels left' }, { count: n }), or one text with blanks: g.line('From {place}', { place: name }).";
     if (!forms || typeof forms !== 'object' || !Object.values(forms).every((t) => typeof t === 'string')) fail('g.line', `the text is ${JSON.stringify(text)}`, help); if (!values || typeof values !== 'object') fail('g.line', `what goes into the blanks is ${JSON.stringify(values)}`, help);
@@ -259,31 +287,45 @@ export class GameRun implements Game {
   clock(minutes: number): string { if (typeof minutes !== 'number' || !Number.isFinite(minutes)) fail('g.clock', `the time is ${minutes}`, 'give minutes since midnight: g.clock(16 * 60 + 35) is 4:35 PM.'); return tongue.clock(minutes); }
   /** The world is built and has taken its first step, on this copy as on all others. If another one decides, nothing goes on by itself here from now on. */
   follow(): void { if (!this.link || this.link.decides) return; this.follows = true; this.things!.told = true; this.engine.scripts.hold(); }
+  /** The rules run on this copy: always, but where others share one world with it from machines of their own. */
+  get decides(): boolean { return this.root.link?.decides ?? true; }
+  /** What he had before him when he pressed what the rules hear of now: the moment, or where somebody was in it. For everybody who sits at the copy that decides that is now. */
+  saw(who: PlayerPart, what?: { readonly position: Vector3 }): any {
+    const run = this.root, link = run.seatOf(who, 'g.saw').where === 'net' ? run.link : null; if (what === undefined) return run.time - (link?.ago?.(who as Player) ?? 0);
+    if (!what?.position?.isVector3) fail('g.saw', 'that is nobody who could be somewhere', 'pass a person, a vehicle or a player: g.saw(g.player, thug) is where the thug was on his screen. Without it g.saw(g.player) is the moment, to compare with a g.time of your own.');
+    return link?.sawAt?.(who as Player, what) ?? what.position.clone();
+  }
   /** On the copy that decides: does what somebody on another one has asked for. */
   grant(what: Wish, who: number, ...n: number[]): boolean { return grant(this, what, who, ...n); }
   /** His copy of the game is gone, and he will not be back: he is out, and nobody waits for him. */
   leave(who: PlayerPart): void { const run = this.root, s = run.seatOf(who, 'run.leave'); if (s.gone) return; s.gone = true; run.out(who, 'has left'); (who as Player).vanish(); }
   /** The session lets whoever is out watch the others. */
   onOut: ((s: Seat) => void) | null = null;
+  /** @internal */ onBack: ((s: Seat) => void) | null = null;
   end(r?: Ending): void {
     const run = this.root; if (run.over) return;
-    const judged = r?.winner !== undefined || r?.scores !== undefined, seen = watched(run.spec.controls), { winner, scores, ...o } = options('g.end', r as any, { won: judged || seen ? 'boolean?' : 'boolean', title: 'string?', lines: 'array?', score: 'number?', winner: 'any?', scores: 'any?' }), several = run.seats.length > 1;
+    const judged = r?.winner !== undefined || r?.scores !== undefined, seen = watched(run.spec.controls), { winner, scores, ...o } = options('g.end', r as any, { won: judged || seen ? 'boolean?' : 'boolean', title: 'string?', lines: 'array?', score: 'number?', winner: 'any?', scores: 'any?', hold: 'number?' }), several = run.seats.length > 1;
+    if (o.hold !== undefined && !(o.hold >= 0 && o.hold <= 20)) fail('g.end', `hold is ${o.hold}`, 'give the seconds in which one still sees how it has ended, 0 to 20: g.end({ won: true, hold: 5 }). What goes on meanwhile belongs into a g.run that is on by then.');
     if (judged) {
       const won = run.winners(winner, scores, o.won); o.won ??= won.length > 0; if (several) o.title ??= run.play.how === 'co-op' ? undefined : victory(won); if (!several && scores) o.score ??= run.scored(scores, 0) ?? undefined;
       if (several) o.players = run.placed(won, scores);
-    } else if (several) o.players = run.placed(o.won ? run.seats.filter((s) => s.out === null) : [], undefined);
+    } else if (several) o.players = run.placed(!o.won ? [] : run.play.how === 'co-op' ? run.there : run.seats.filter((s) => s.out === null), undefined); // on one side whoever is out has won with the others
+    if (several && run.seats.some((s) => s.stands) && run.seats.some((s) => !s.stands)) run.notes.add(`g.standing() was never said for ${run.seats.filter((s) => !s.stands).map((s) => s.name).join(', ')}: on 52in1 they stand there with nothing. Say it for everybody: each(g, s) { g.standing(s.points[g.player.n - 1], 'points'); }`);
     if (seen) o.won ??= true; if (o.title === undefined) delete o.title; run.over = o as Results; // what is only watched ends well by coming to its end
     run.log(`END ${o.won ? 'won' : 'lost'}${o.title ? `: ${o.title}` : ''}${o.score !== undefined ? ` (score ${o.score})` : ''}${several && scores ? ` (${o.players.map((p: Placed) => `${p.name} ${p.score}`).join(', ')})` : ''}`);
   }
   private scored(scores: Ending['scores'], i: number): number | null { const v = scores instanceof Map ? scores.get(this.players[i]!) : (scores as readonly number[] | undefined)?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
-  /** Who has won: whom the game names; else on one side all of them or, if the game says that it is lost, nobody; and where they played against each other whoever has most, and nobody when all have the same. */
+  /**
+   * Who has won: whom the game names; else on one side all of them or, if the game says that it is lost, nobody; and where they played against each other whoever has most, and nobody when all have the same.
+   * Whoever has left wins nothing, however far he had got, as long as somebody is still there: few games think of that. Then it is judged among the others, by how they stand.
+   */
   private winners(winner: Ending['winner'], scores: Ending['scores'], team?: boolean): Seat[] {
-    const all = this.seats; if (scores !== undefined && !(scores instanceof Map) && (!Array.isArray(scores) || scores.length !== all.length)) fail('g.end', `scores is ${Array.isArray(scores) ? `a list of ${scores.length}, and ${all.length} play` : typeof scores}`, 'give a number for each player in the order of g.players: scores: g.players.map((p) => s.points[p.n]), or a Map with the players as its keys.');
-    if (winner !== undefined) return (Array.isArray(winner) ? winner : [winner]).map((w) => this.seatOf(w, 'g.end'));
-    const points = all.map((_, i) => this.scored(scores, i)), most = Math.max(...points.map((p) => p ?? -Infinity)); if (all.length < 2 || this.play.how === 'co-op') return team === false ? [] : [...all];
-    const best = all.filter((_, i) => points[i] === most && most > -Infinity); return best.length === all.length ? [] : best;
+    const { seats, there: all } = this; if (scores !== undefined && !(scores instanceof Map) && (!Array.isArray(scores) || scores.length !== seats.length)) fail('g.end', `scores is ${Array.isArray(scores) ? `a list of ${scores.length}, and ${seats.length} play` : typeof scores}`, 'give a number for each player in the order of g.players: scores: g.players.map((p) => s.points[p.n]), or a Map with the players as its keys.');
+    if (winner !== undefined) { const named = (Array.isArray(winner) ? winner : [winner]).map((w) => this.seatOf(w, 'g.end')), here = named.filter((s) => all.includes(s)); if (here.length || !named.length) return here; }
+    if (seats.length < 2 || this.play.how === 'co-op') return team === false ? [] : [...all]; if (all.length < 2) return [...all];
+    const points = all.map((s) => (scores === undefined ? s.stands?.score : this.scored(scores, s.n - 1)) ?? -Infinity), most = Math.max(...points), best = all.filter((_, i) => points[i] === most && most > -Infinity); return best.length === all.length ? [] : best;
   }
-  private placed(won: readonly Seat[], scores: Ending['scores']): Placed[] { return this.seats.map((s, i) => ({ n: s.n, name: s.name, color: s.color, won: won.includes(s), score: this.scored(scores, i), out: s.out !== null })).sort((a, b) => +b.won - +a.won || (b.score ?? 0) - (a.score ?? 0) || +a.out - +b.out || a.n - b.n); }
+  private placed(won: readonly Seat[], scores: Ending['scores']): Placed[] { const gone = (p: Placed): number => Number(this.seats[p.n - 1]!.gone); return this.seats.map((s, i) => ({ n: s.n, name: s.name, color: s.color, won: won.includes(s), score: this.scored(scores, i), out: s.out !== null })).sort((a, b) => +b.won - +a.won || gone(a) - gone(b) || (b.score ?? 0) - (a.score ?? 0) || +a.out - +b.out || a.n - b.n); }
   log(...what: unknown[]): void {
     const run = this.root, who = this.whose; if (run.journal.length >= 2000) { run.journal.splice(1000, 1); run.dropped++; } // how it began and how it ended both stay
     run.journal.push([+this.time.toFixed(2), what.map((w) => words(w)).join(' ') + (who ? ` (${who.name})` : '')]);

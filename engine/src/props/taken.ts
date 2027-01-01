@@ -201,6 +201,6 @@ export const TAKEN: Record<string, Furniture> = {
 /** Names people try. */
 export const ALSO: Record<string, string> = {
   refrigerator: 'fridge', freezer: 'freezer_chest', oven: 'electric_stove', stove: 'electric_stove', microwave: 'microwave_80s', cupboard: 'base_cupboard', cabinet: 'base_cupboard', drawers: 'kitchen_drawers', dresser: 'dresser_dark', nightstand: 'nightstand_brown', wardrobe: 'wardrobe_old', closet: 'wardrobe_old', desk: 'desk_wood_old', locker: 'locker_metal', filing_cabinet: 'file_cabinet_grey', file_cabinet: 'file_cabinet_grey',
-  window: 'sash_window', curtain: 'curtains', mailbox: 'mailbox_us', dumpster: 'dumpster_green', trunk: 'trunk_old', trash_can: 'bin_pedal', bin: 'bin_pedal', washer: 'washing_machine', sliding_door: 'stage_door', breaker_box: 'fuse_box', tool_box: 'tool_chest', letterbox: 'letter_box',
+  window: 'sash_window', curtain: 'curtains', mailbox: 'mailbox_us', dumpster: 'dumpster_green', trunk: 'trunk_old', trash_can: 'bin_pedal', bin: 'bin_pedal', washer: 'washing_machine', sliding_door: 'stage_door', garage: 'garage_door', overhead_door: 'garage_door', roll_up_door: 'garage_door', breaker_box: 'fuse_box', tool_box: 'tool_chest', letterbox: 'letter_box', casket: 'coffin', barrier_gate: 'boom_gate', boom_barrier: 'boom_gate', toll_barrier: 'boom_gate',
 };
 void pull;

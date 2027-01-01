@@ -9,11 +9,11 @@ import { plays as atWork } from '../engine/src/people/moves/playing.ts';
 import { searchMoves } from '../engine/src/people/moves/search.ts';
 import { J } from '../engine/src/people/rig.ts';
 import { SMALL } from '../engine/src/people/small.ts';
-import { check, ready } from '../tools/moves/check.ts';
-import { clips, lab, load, slab } from '../tools/moves/bench.ts';
+import { check, Measure, ready } from '../tools/moves/check.ts';
+import { clips, DT, lab, load, slab } from '../tools/moves/bench.ts';
 import { lines, NAMES } from '../tools/moves/lines.mjs';
-import { codeOf, namesIn } from '../tools/moves/stage.ts';
-import { LIBRARY } from '../tools/moves/things.ts';
+import { codeOf, furnish, namesIn } from '../tools/moves/stage.ts';
+import { LIBRARY, propsOn } from '../tools/moves/things.ts';
 
 const all = Object.entries(MOVES), list = (s: string | undefined): string[] => (s ?? '').split(' ').filter(Boolean), recordings = (m: Move): string[] => [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...((m as { enters?: string[][] }).enters ?? []).flat(), m.duet?.m, m.duet?.f].filter((x): x is string => !!x);
 
@@ -46,6 +46,14 @@ describe('every movement on the bare stage', () => {
     }
     assert.deepEqual(wrong, []);
   });
+});
+test('what goes round goes round without a leap: its end goes over into its beginning, and hands stay on the shovel, the wall and the receiver; with nothing there to push nobody leaves his hands behind', async () => {
+  const names = ['dig', 'direct_traffic', 'paint_wall', 'shield_from_rain', 'vacuum', 'phone_listen', 'trolley'], wrong: string[] = []; await ready(names);
+  for (const n of names) {
+    const m = MOVES[n]!, l = lab(3, true); propsOn(l.g); const env: Record<string, unknown> = { g: l.g }, joe = l.people.add('man_denim_jacket', { at: [0, 0], facing: 180 }), c = [...clips.values()].flat().find((x) => x.name === m.m)!; env.joe = joe; if (n !== 'trolley') furnish(l.g, m, new Set(), env as never); l.run(0.6); joe.act(n, { loop: true }); l.run(1.5);
+    const M = new Measure(l.g, [joe]), round = (c.seconds - (m.from ?? 0)) / (m.speed ?? 1); for (let t = 0; t < Math.min(round + 2, 40); t += DT) { M.begin(); l.run(DT); M.end(t); } if (M.r.jolt.by > 4) wrong.push(`${n}: ${M.r.jolt.of} leaps ${M.r.jolt.by.toFixed(1)} at ${(M.r.jolt.at + 1.5).toFixed(1)} s, a round is ${round.toFixed(1)} s`);
+  }
+  assert.deepEqual(wrong, []);
 });
 describe('two of them', () => {
   test('come through a door together, whoever walks with whom: the other one falls in behind where it is narrow', async () => {

@@ -74,8 +74,9 @@ How one is put together stands in "How people move" of `DESIGN.md`. The way to o
 
 ## Words
 
-English is the only language, and nobody translates anything until the owner says so: no block of translations, no file, no example (`tests/words-lines.test.ts` watches over it).
-But every text has to be ready for the day it happens, by the rules of https://52in1.com/lib/hub/languages.md:
+Everything is written in English. Translations come after a text is final, by the rules of https://52in1.com/lib/hub/languages.md, and lie beside what they translate: `library/words/<code>.json` for the engine's own lines, once for all games, and
+`games/<name>/words/<code>.json`. `./gecam translate engine` (or a game) hands out what is missing in each language with rules, brief and notes, `--add` checks what comes back, every build puts what fits into its page, and
+`tests/translate.test.ts` says what is missing since an English line has changed. Nowhere else is there a word of another language. For every text:
 
 1. Write plain English in the code. It gets to the screen through `show(kind, text)` (`core/tongue.ts`), as late as possible but before anything is measured. How long a text
    stays, its voice, its sound and the journal are worked out from the English one, so that a run is the same in every language.

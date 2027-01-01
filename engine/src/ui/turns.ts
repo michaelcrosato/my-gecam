@@ -20,8 +20,9 @@ export class Turns {
   /** The card came back by itself: nobody is there, and the next world may be built at once. Whoever has just touched something would have to wait for that. */
   private alone = false;
   private card: number;
-  /** `card`: how long it stands; 0 for a picture without anything over it. */
-  constructor(card = CARD) { this.card = card; }
+  private between: number;
+  /** `card`: how long it stands before the first scene; 0 for a picture without anything over it. `between`: the same between two scenes; with 0 only for as long as the next one is being made. */
+  constructor(card = CARD, between = card ? CARD : 0) { this.card = card; this.between = between; }
   /** The card was called back a moment ago: a press right after that belongs to the same movement of the hand. */
   get waking(): boolean { return this.back < 0.45; }
 
@@ -30,7 +31,7 @@ export class Turns {
     this.back += dt; this.t = o.reading ? 0 : this.t + dt;
     if (this.away) { if (!o.ended) return null; this.away = false; this.t = 0; this.alone = true; return 'card'; }
     if (o.building) return null;
-    if (this.t < (o.page || this.card)) return this.alone && !o.ready ? 'build' : null;
+    if (this.t < (o.page || (this.alone ? this.between : this.card))) return this.alone && !o.ready ? 'build' : null;
     if (o.page) return 'close'; if (!o.ready) return 'build';
     this.away = true; this.t = 0; return 'clip';
   }

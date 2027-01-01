@@ -57,6 +57,8 @@ export interface BuiltMesh {
   opaque: Opaque | null;
   /** Null for so few triangles that there is nothing to open. */
   top: Top | null;
+  /** Of a shape whose corners move: which three of them each triangle has, leaf order (`bend`). */
+  corners?: Uint32Array;
 }
 /**
  * What of a shape can be in a camera's way, for the processor to look through: small enough for every phone, because every machine has to give the same answer. About 16 bytes per triangle, where the
@@ -75,7 +77,7 @@ export interface Opaque {
 /** What bodies walk on and shots hit: triangles with their search tree, and nothing for the eye. */
 export interface Body { pos: Float32Array; slot: Uint16Array; f32: Float32Array; order: Uint32Array; nodeCount: number; depth: number }
 
-export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000, /** Is not there for rays that have just left somebody made of blobs close to it (`skin` in trace.ts): in a crowd the figure for rays stands still while he moves. */ Shy: 0x20000000 } as const;
+export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000, /** Is not there for rays that have just left somebody made of blobs close to it (`skin` in trace.ts): in a crowd the figure for rays stands still while he moves. */ Shy: 0x20000000, /** A part that is not drawn: rays do not hear of it either. */ Unseen: 0x10000000 } as const;
 
 export function treeCore() {
   const BINS = 16, SMALL = 6, ALPHA = 0x80000000, HOLLOW = 0x40000000;
@@ -476,8 +478,8 @@ export function treeCore() {
     grow(0); return { at, step, nodes: nodes.slice(0, N * 4), leaves: leaves.slice(0, L) };
   }
 
-  /** The buffers the graphics card traces: nodes, leaf-ordered triangles and shading attributes. `matFlags`, for each material: TriFlag bits, plus average opacity (0-255) in bits 16-23. */
-  function buildMesh({ pos, nrm, uv, slot: mat }: RayTriangles, matFlags: Uint32Array): BuiltMesh {
+  /** The buffers the graphics card traces: nodes, leaf-ordered triangles and shading attributes. `matFlags`, for each material: TriFlag bits, plus average opacity (0-255) in bits 16-23. `list`: which corners each triangle has, for a shape whose corners move. */
+  function buildMesh({ pos, nrm, uv, slot: mat }: RayTriangles, matFlags: Uint32Array, list?: Uint32Array): BuiltMesh {
     const n = pos.length / 9, bvh = buildBvh2(triangleBoxes(pos, n), n), enc = encodeBvh2(bvh), { order } = enc;
     const tris = new Float32Array(n * 12), tu = new Uint32Array(tris.buffer), attrs = new Uint32Array(n * 6), of = (t: number): number => (mat[t] < matFlags.length ? mat[t] : 0); // one material for a shape with several parts is the material of all of them
     for (let i = 0; i < n; i++) {
@@ -487,7 +489,47 @@ export function treeCore() {
       for (let k = 0; k < 3; k++) { attrs[a + k * 2] = octNormal(nrm[p + k * 3], nrm[p + k * 3 + 1], nrm[p + k * 3 + 2]); attrs[a + k * 2 + 1] = toHalf(uv[w + k * 2]) | (toHalf(uv[w + k * 2 + 1]) << 16); }
     }
     const f = bvh.f32, covers = (t: number): number => { const fl = matFlags[of(t)]; return fl & HOLLOW ? 0 : fl & ALPHA ? (fl >>> 16) & 255 : 255; };
-    return { opaque: opaqueOf(pos, bvh, covers), top: topOf(enc.nodes, enc.nodeCount, enc.root, Math.min(4096, Math.ceil(n / 12))), nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
+    let corners: Uint32Array | undefined; if (list) { corners = new Uint32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) corners[i * 3 + k] = list[order[i] * 3 + k]; }
+    return { corners, opaque: opaqueOf(pos, bvh, covers), top: topOf(enc.nodes, enc.nodeCount, enc.root, Math.min(4096, Math.ceil(n / 12))), nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
+  }
+
+  /**
+   * The corners of a shape have moved and nothing else is new: its triangles, their normals and all boxes go along, and the tree keeps its branches. That takes a fifteenth of the time of a new one. `b` is as it lies on the card: its links
+   * count from node `at` and triangle `first` on, and all of it is moved by `by`. `P`: the corners, three numbers each; `N`: their normals, null if every triangle is flat; `told` has room for a number for each corner. `looks`: normals or
+   * places on the pictures (`T`) are others, too. Gives half the surface of all boxes together: what a ray has to do with a tree grows with that.
+   */
+  function bend(b: BuiltMesh, at: number, first: number, by: readonly number[], P: ArrayLike<number>, N: ArrayLike<number> | null, T: ArrayLike<number> | null, told: Uint32Array, looks: boolean): number {
+    const { tris, attrs, nodes, bounds, triCount: n, nodeCount } = b, C = b.corners!, f = new Float32Array(nodes.buffer, nodes.byteOffset, nodes.length), X = by[0], Y = by[1], Z = by[2];
+    if (looks && N) for (let i = 0, p = 0; i < told.length; i++, p += 3) told[i] = octNormal(N[p], N[p + 1], N[p + 2]);
+    for (let i = 0, o = 0, c = 0, a = 0; i < n; i++, o += 12, c += 3, a += 6) {
+      const u = C[c], v = C[c + 1], w = C[c + 2], p = u * 3, q = v * 3, r = w * 3, x = P[p] + X, y = P[p + 1] + Y, z = P[p + 2] + Z, ax = P[q] + X - x, ay = P[q + 1] + Y - y, az = P[q + 2] + Z - z, bx = P[r] + X - x, by = P[r + 1] + Y - y, bz = P[r + 2] + Z - z;
+      tris[o] = x; tris[o + 1] = y; tris[o + 2] = z; tris[o + 4] = ax; tris[o + 5] = ay; tris[o + 6] = az; tris[o + 8] = bx; tris[o + 9] = by; tris[o + 10] = bz;
+      if (N) { if (looks) { attrs[a] = told[u]; attrs[a + 2] = told[v]; attrs[a + 4] = told[w]; } } else { const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; attrs[a] = attrs[a + 2] = attrs[a + 4] = octNormal(nx, ny, nz); }
+      if (T && looks) { attrs[a + 1] = toHalf(T[u * 2]) | (toHalf(T[u * 2 + 1]) << 16); attrs[a + 3] = toHalf(T[v * 2]) | (toHalf(T[v * 2 + 1]) << 16); attrs[a + 5] = toHalf(T[w * 2]) | (toHalf(T[w * 2 + 1]) << 16); }
+    }
+    // From the last node to the first: those below a node come after it.
+    let sum = 0, x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; for (let k = nodeCount - 1; k >= 0; k--) {
+      const o = k * 16; for (let s = 0; s < 2; s++) {
+        const l = nodes[o + 12 + s], q = o + s * 4, z = o + 8 + s * 2;
+        if (l < ALPHA) { const c = (l - at) * 16; x0 = Math.min(f[c], f[c + 4]); x1 = Math.max(f[c + 1], f[c + 5]); y0 = Math.min(f[c + 2], f[c + 6]); y1 = Math.max(f[c + 3], f[c + 7]); z0 = Math.min(f[c + 8], f[c + 10]); z1 = Math.max(f[c + 9], f[c + 11]); }
+        else {
+          x0 = y0 = z0 = Infinity; x1 = y1 = z1 = -Infinity;
+          for (let c = (((l & 0x7fffffff) >>> 4) - first) * 3, e = c + (l & 15) * 3; c < e; c++) { const p = C[c] * 3, x = P[p] + X, y = P[p + 1] + Y, w = P[p + 2] + Z; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (w < z0) z0 = w; if (w > z1) z1 = w; }
+        }
+        f[q] = x0; f[q + 1] = x1; f[q + 2] = y0; f[q + 3] = y1; f[z] = z0; f[z + 1] = z1;
+      }
+      x0 = Math.min(f[o], f[o + 4]); x1 = Math.max(f[o + 1], f[o + 5]); y0 = Math.min(f[o + 2], f[o + 6]); y1 = Math.max(f[o + 3], f[o + 7]); z0 = Math.min(f[o + 8], f[o + 10]); z1 = Math.max(f[o + 9], f[o + 11]); const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0; sum += dx * dy + dy * dz + dz * dx;
+    }
+    if (!nodeCount) { x0 = y0 = z0 = Infinity; x1 = y1 = z1 = -Infinity; for (let c = 0; c < n * 3; c++) { const p = C[c] * 3, x = P[p] + X, y = P[p + 1] + Y, w = P[p + 2] + Z; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (w < z0) z0 = w; if (w > z1) z1 = w; } }
+    bounds[0] = x0 - X; bounds[1] = y0 - Y; bounds[2] = z0 - Z; bounds[3] = x1 - X; bounds[4] = y1 - Y; bounds[5] = z1 - Z; return sum;
+  }
+  /** Measures the upper nodes of a shape that has bent, before somebody looks into it again. */
+  function measure(b: BuiltMesh, by: readonly number[]): void {
+    const t = b.top; if (!t) return; const f = new Float32Array(b.nodes.buffer, b.nodes.byteOffset, b.nodes.length), node = new Uint32Array(t.count); node[0] = b.root; let last = Infinity;
+    for (let k = 0; k < t.count; k++) {
+      const o = node[k] * 16, q = k * 12, B = t.box; for (let s = 0; s < 2; s++) { const c = o + s * 4, z = o + 8 + s * 2, d = q + s * 6, on = t.next[k * 2 + s]; if (on >= 0) node[on] = t.link[k * 2 + s]; B[d] = f[c] - by[0]; B[d + 1] = f[c + 2] - by[1]; B[d + 2] = f[z] - by[2]; B[d + 3] = f[c + 1] - by[0]; B[d + 4] = f[c + 3] - by[1]; B[d + 5] = f[z + 1] - by[2]; }
+      const x = Math.max(B[q + 3], B[q + 9]) - Math.min(B[q], B[q + 6]), y = Math.max(B[q + 4], B[q + 10]) - Math.min(B[q + 1], B[q + 7]), z = Math.max(B[q + 5], B[q + 11]) - Math.min(B[q + 2], B[q + 8]); t.area[k] = last = Math.min(last, x * y + y * z + z * x);
+    }
   }
 
   /** How far the triangles of a shape reach, as the first node of their tree has it. */
@@ -504,9 +546,9 @@ export function treeCore() {
   function bodyOf(pos: Float32Array, slot: Uint16Array): Body { const b = buildBvh2(triangleBoxes(pos), pos.length / 9, { maxLeaf: 4 }); return { pos, slot, f32: b.f32.slice(0, b.nodeCount * 8), order: b.order, nodeCount: b.nodeCount, depth: b.depth }; }
 
   return {
-    triangleBoxes, buildBvh2, encodeBvh2, plant, flatten, buildMesh, bodyOf, reach,
-    /** A shape straight to what rays need, and to what bodies need. */
-    rays: (g: Raw, matFlags: Uint32Array): BuiltMesh => buildMesh(flatten(g), matFlags),
+    triangleBoxes, buildBvh2, encodeBvh2, plant, flatten, buildMesh, bodyOf, reach, bend, measure,
+    /** A shape straight to what rays need, and to what bodies need. `bends`: its corners move, and its tree has to be able to go along. */
+    rays: (g: Raw, matFlags: Uint32Array, bends = false): BuiltMesh => buildMesh(flatten(g), matFlags, bends ? listed(g).list : undefined),
     body: (g: Raw): Body => { const { list, slot } = listed(g); return bodyOf(places(g, list), slot); },
   };
 }

@@ -7,6 +7,7 @@ import { controlsOf, compileActions } from '../engine/src/input/actions.ts';
 import { actionsFor } from '../engine/src/input/sets.ts';
 import { halfOf, inputFor, sharesKeys } from '../engine/src/input/share.ts';
 import { say } from '../engine/src/input/prompts.ts';
+import { Couch } from '../engine/src/ui/join.ts';
 import { tokensOf } from '../engine/src/ui/told.ts';
 import { MemoryStorage } from './helpers/input.ts';
 
@@ -23,6 +24,15 @@ describe('controllers', () => {
     b.rumble({ strong: 1, weak: 0, seconds: 0.2 }); d.frame(3); assert.ok(d.pads[1]!.rumbles.length > 0); assert.equal(d.pads[0]!.rumbles.length, 0);
   });
   test('prompts show buttons before he has touched one', () => { const d = desk([new FakePad({ index: 0 })]); assert.equal(d.sit('walk', { kind: 'pad', pad: 0 }).device, 'pad'); assert.equal(d.sit('walk', { kind: 'keys' }).device, 'kbm'); });
+  test('whoever loses his controller after the others have gone on without somebody is missed as well, and the next free one is his', () => {
+    const g = globalThis as any, was = { addEventListener: g.addEventListener, document: g.document }, pads: (FakePad | null)[] = [0, 1, 2].map((index) => new FakePad({ index })), had = Object.getOwnPropertyDescriptor(navigator, 'getGamepads'); g.addEventListener = () => {}; g.document = new EventTarget(); Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => pads }); try {
+      let page = ''; const text = { set outerHTML(t: string) { page = t; }, set textContent(t: string) { page = t; } }, root: any = { querySelector: () => text }, s: any = { phase: 'play', round: null, pausedBy: null, run: { seats: ['RED', 'BLUE', 'GREEN'].map((name, i) => ({ n: i + 1, name, color: '#fff' })) }, pause(on: boolean) { s.phase = on ? 'pause' : 'play'; if (on) page = couch.word(); } }, couch: any = new Couch(s, {} as any, () => false); couch.devices = [0, 1, 2].map((pad) => ({ kind: 'pad', pad }));
+      const turns = (n = 3): string => { for (let i = 0; i < n; i++) if (s.phase === 'play') couch.watch(); else couch.seek(root); return `${s.phase}${s.phase === 'pause' ? `: ${page.replace(/<[^>]*>/g, '').replace(/:.*|\.$/, '')}` : ''}`; }, whose = (): number[] => couch.devices.map((d: any) => d.pad), press = (index: number): void => { pads[index] = new FakePad({ index }); pads[index]!.press('cross'); turns(1); pads[index]!.release('cross'); turns(1); };
+      assert.equal(turns(), 'play'); pads[0] = null; assert.equal(turns(), 'pause: RED'); s.pause(false); assert.equal(turns(), 'play', 'who goes on without him is not asked again'); pads[1] = null; assert.equal(turns(), 'pause: BLUE', 'nobody notices that the next one is helpless'); press(3); assert.deepEqual(whose(), [0, 3, 2]); assert.equal(turns(), 'pause: BLUE has a controller again'); s.pause(false); assert.equal(turns(), 'play'); press(4); assert.deepEqual(whose(), [4, 3, 2], 'and the first may come back at any time');
+      pads[4] = pads[3] = null; assert.equal(turns(), 'pause: RED', 'two at once: one after the other'); press(5); assert.deepEqual(whose(), [5, 3, 2]); assert.equal(turns(), 'pause: BLUE'); press(6); assert.deepEqual(whose(), [5, 6, 2]); assert.equal(turns(), 'pause: BLUE has a controller again'); pads[6] = null; assert.equal(turns(), 'pause: BLUE', 'gone once more while the page is up'); pads[6] = new FakePad({ index: 6 }); assert.equal(turns(), 'pause: BLUE has a controller again');
+      s.pause(false); pads[5] = null; turns(); s.pause(false); s.run = { seats: s.run.seats.map((p: any) => ({ ...p })) }; assert.equal(turns(), 'play', 'nor in the next run'); s.pausedBy = s.run.seats[2]; s.pause(true); assert.equal(turns(), 'pause: RED', 'whoever opens the page reads who is missing');
+    } finally { Object.assign(g, was); if (!was.document) delete g.document; if (!was.addEventListener) delete g.addEventListener; if (had) Object.defineProperty(navigator, 'getGamepads', had); else delete (navigator as any).getGamepads; }
+  });
   test('unplugged, it asks for a pause; another one may take its place', () => {
     const d = desk([new FakePad({ index: 0 }), new FakePad({ index: 1 }), new FakePad({ index: 2 })]), device = { kind: 'pad' as const, pad: 1 }, b = d.sit('drive', device), a = d.sit('drive', { kind: 'pad', pad: 0 }); d.pads[1]!.press('cross'); d.frame(2); d.pads[1]!.connected = false; d.frame();
     assert.equal(b.pressed('pause'), true); assert.equal(b.pauseReason, 'controller'); assert.equal(a.pressed('pause'), false); (device as { pad: number }).pad = 2; d.pads[2]!.set('R2', 1); d.frame(2); assert.ok(b.value('throttle') > 0.9);

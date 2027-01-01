@@ -11,12 +11,15 @@ import type { TreeKind } from '../nature/index.ts';
 type Mat = MeshStandardMaterial;
 const T = (look: Look, id: string, o: object, colour: string): Mat => (look.has(id) ? look.tile(id, o) : look.paint(colour, { rough: 0.9, age: 0.6 }));
 
-/** Roof with two slopes. The ridge runs along the longer side unless told; returns its height. */
-export function gable(b: Builder, look: Look, solids: Solids | null, x0: number, z0: number, x1: number, z1: number, y: number, o: { pitch?: number; over?: number; ridge?: 'x' | 'z'; tiles?: Mat; trim: Mat; wall: Mat; holes?: Random }): number {
-  const pitch = Math.tan(((o.pitch ?? 32) * Math.PI) / 180), over = o.over ?? 0.42, along = o.ridge ?? (x1 - x0 >= z1 - z0 ? 'x' : 'z'), half = (along === 'x' ? z1 - z0 : x1 - x0) / 2, H = half * pitch, m = o.tiles ?? T(look, 'roof_shingle', { tint: '#b8b0a6', age: 0.7 }, '#5c5650'), t = 1 / ((m.userData.metres as number) ?? 1), len = (along === 'x' ? x1 - x0 : z1 - z0) + 2 * over, run = Math.hypot(half + over, (half + over) * pitch), mid = along === 'x' ? (z0 + z1) / 2 : (x0 + x1) / 2, start = (along === 'x' ? x0 : z0) - over;
+/**
+ * Roof with two slopes. The ridge runs along the longer side unless told; returns its height. Where it is built against a higher wall it ends there, or its eaves would hang into the rooms behind: `meets` 'start'
+ * is the end its ridge begins at (low x or z), 'low' the slope on the side of the low x or z.
+ */
+export function gable(b: Builder, look: Look, solids: Solids | null, x0: number, z0: number, x1: number, z1: number, y: number, o: { pitch?: number; over?: number; ridge?: 'x' | 'z'; tiles?: Mat; trim: Mat; wall: Mat; holes?: Random; meets?: 'start' | 'low' }): number {
+  const pitch = Math.tan(((o.pitch ?? 32) * Math.PI) / 180), over = o.over ?? 0.42, along = o.ridge ?? (x1 - x0 >= z1 - z0 ? 'x' : 'z'), half = (along === 'x' ? z1 - z0 : x1 - x0) / 2, H = half * pitch, m = o.tiles ?? T(look, 'roof_shingle', { tint: '#b8b0a6', age: 0.7 }, '#5c5650'), t = 1 / ((m.userData.metres as number) ?? 1), first = o.meets === 'start' ? 0 : over, len = (along === 'x' ? x1 - x0 : z1 - z0) + first + over, mid = along === 'x' ? (z0 + z1) / 2 : (x0 + x1) / 2, start = (along === 'x' ? x0 : z0) - first;
   const P = (s: number, d: number, up = 0): V3 => { const h = y + H - Math.abs(d) * pitch + up; return along === 'x' ? [start + s, h, mid + d] : [mid + d, h, start + s]; };
   for (const k of [1, -1]) {
-    const flip = (along === 'x') === (k < 0), n = 8, e = half + over;
+    const flip = (along === 'x') === (k < 0), n = 8, bare = k < 0 && o.meets === 'low', e = half + (bare ? 0 : over), run = Math.hypot(e, e * pitch);
     // A little sag and unevenness: no roof is a plane.
     b.sheet(m, n, 5, (u, v) => { const s = (flip ? 1 - u : u) * len, d = k * e * (1 - v); return P(s, d, 0.02 - 0.035 * Math.sin((s / len) * Math.PI) * Math.sin(v * Math.PI)); }, (u, v) => [(flip ? 1 - u : u) * len * t, -v * run * t], (u, v) => 0.92 + 0.1 * Math.sin(u * 9 + v * 4 + k));
     const f = (s0: number, s1: number, d0: number, d1: number, h0: number, h1: number) => { const q = [P(s0, d0, h0), P(s1, d0, h0), P(s1, d1, h1), P(s0, d1, h1)] as V3[]; b.quad(o.trim, q, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); b.quad(o.trim, [...q].reverse(), [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); };
@@ -25,10 +28,10 @@ export function gable(b: Builder, look: Look, solids: Solids | null, x0: number,
     { const q = [P(0, k * e, -0.15), P(len, k * e, -0.15), P(len, k * half, -0.15), P(0, k * half, -0.15)] as V3[]; b.quad(o.trim, q, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], [0.7, 0.7, 0.7, 0.7]); b.quad(o.trim, [...q].reverse(), [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], [0.7, 0.7, 0.7, 0.7]); }
     if (solids) solids.hexa('tile', [P(0, k * e, -0.12), P(len, k * e, -0.12), P(len, 0, -0.12), P(0, 0, -0.12), P(0, k * e, 0), P(len, k * e, 0), P(len, 0, 0), P(0, 0, 0)]);
     // Gutter and pipe.
-    b.bar(o.trim, [P(0, k * (e + 0.04), -0.05), P(len, k * (e + 0.04), -0.07)], 0.05, 6);
+    if (!bare) b.bar(o.trim, [P(0, k * (e + 0.04), -0.05), P(len, k * (e + 0.04), -0.07)], 0.05, 6);
   }
   const w = 1 / ((o.wall.userData.metres as number) ?? 1), wp = b.part(o.wall);
-  for (const s of [over, len - over]) { const first = s === over, a = P(s, half), c = P(s, -half), top = P(s, 0), nrm: V3 = along === 'x' ? [first ? -1 : 1, 0, 0] : [0, 0, first ? -1 : 1], id = [a, c, top].map((p) => b.vertex(wp, p[0], Math.max(p[1], y), p[2], ...nrm, (along === 'x' ? p[2] : p[0]) * w * (first === (along === 'x') ? 1 : -1), -p[1] * w)); const ccw = (along === 'x') === first; wp.idx.push(id[0], ccw ? id[2] : id[1], ccw ? id[1] : id[2]); wp.idx.push(id[0], ccw ? id[1] : id[2], ccw ? id[2] : id[1]); }
+  for (const s of o.meets === 'start' ? [len - over] : [over, len - over]) { const first = s !== len - over, a = P(s, half), c = P(s, -half), top = P(s, 0), nrm: V3 = along === 'x' ? [first ? -1 : 1, 0, 0] : [0, 0, first ? -1 : 1], id = [a, c, top].map((p) => b.vertex(wp, p[0], Math.max(p[1], y), p[2], ...nrm, (along === 'x' ? p[2] : p[0]) * w * (first === (along === 'x') ? 1 : -1), -p[1] * w)); const ccw = (along === 'x') === first; wp.idx.push(id[0], ccw ? id[2] : id[1], ccw ? id[1] : id[2]); wp.idx.push(id[0], ccw ? id[1] : id[2], ccw ? id[2] : id[1]); }
   return y + H;
 }
 /** Steps down from a door: top at y, going to +z from z. */

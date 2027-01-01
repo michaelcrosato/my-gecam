@@ -128,6 +128,14 @@ export class SkyPart implements Contract {
     if ((this.stale -= dt) <= 0) { this.stale = 0.5; this.apply(); }
   }
 
+  /** Whoever turns the moonlight up in a night without a moon waits for it in vain: the tools say so, and name a night near by that has one. */
+  private moonless(at: string, sun: number, moon: { altitude: number; lit: number }, lat: number, lon: number): void {
+    const { notes } = this.g as unknown as { notes?: Set<string> }; if (!notes || this.noted || this.moonlight === 9 || sun > -6 || (moon.altitude > 3 && moon.lit > 0.2)) return; this.noted = true;
+    let day = ''; for (let i = 1; i <= 15 && !day; i++) for (const s of [-1, 1]) { const t = new Date(parse(at) + s * i * 864e5).toISOString().slice(0, 16).replace('T', ' '), m = moonAt(t, lat, lon); if (!day && m.altitude > 15 && m.lit > 0.6 && sunAt(t, lat, lon).altitude < -6) day = t; }
+    notes.add(`g.sky.moonlight is ${this.moonlight}, and on ${at} there is no moon to shine (${moon.altitude <= 3 ? 'it is below the horizon' : `${Math.round(moon.lit * 100)} % of it is lit`}): that changes nothing.${day ? ` On ${day} it stands high and bright.` : ''} Otherwise lamps and candles, or g.sky.glow, the light of a town on the clouds.`);
+  }
+  private noted = false;
+
   private apply(): void {
     const e = this.g.engine, w = this.now, spec = (this.g as any).spec, [lat, lon] = spec.where as [number, number], at = this.time.slice(0, 16);
     const key = `${at}|${KEYS.map((k) => w[k].toFixed(3))}|${this.glow}|${this.moonlight}|${e.sky.flash}`;
@@ -135,8 +143,8 @@ export class SkyPart implements Contract {
     e.wet = w.wet;
     e.heat = this.heat;
     if (key === this.drawn) return;
-    this.drawn = key;
-    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, veil: w.veil, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: this.shape, moonlight: this.moonlight });
+    this.drawn = key; const sun = sunAt(at, lat, lon), moon = moonAt(at, lat, lon); this.moonless(at, sun.altitude, moon, lat, lon);
+    e.sky.set({ sun, moon, cover: w.cover, dense: w.dense, haze: w.haze, veil: w.veil, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: this.shape, moonlight: this.moonlight });
   }
 }
 function parse(t: string): number {

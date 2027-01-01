@@ -69,10 +69,11 @@ fn before(id: vec3u, wall: f32) -> vec4f {
   if (far <= near) { px = vec2u(wall.xy); far = wall.z; } // nobody sees this air in that pixel
   var back = end; var front = near; if (far < end && atWall(id.z, far)) { back = far * 0.998; front = min(near, back - 0.3 * (end - near)); }
   let d = pixelRay(vec2i(px)); let ca = -dot(d, frame.z.xyz); let p = frame.pos.xyz + d * (mix(max(front, 0.0), back, j.z) / ca);
-  var L = vec3f(0.0);
+  var L = vec3f(0.0); var pure = 1.0;
   if (frame.lightCount > 0u) {
-    var best: LightSample; var ph = 0.0; var sum = 0.0;
-    for (var k = 0u; k < 4u; k++) { let c = pickLight(p, &s); if (bitcast<u32>(lights[c.light].a.w) == 0u && lights[c.light].c.w > 0.5) { continue; } let ls = sampleLight(c.light, rnd2(&s), p); let q = luma(ls.li) * phase(dot(ls.dir, d)); let w = q * c.inv; sum += w; if (rnd(&s) * sum < w) { best = ls; ph = q; } }
+    var best: LightSample; var ph = 0.0; var sum = 0.0; var who = 0u; var asked: array<u32, 4>; var much: array<f32, 4>;
+    for (var k = 0u; k < 4u; k++) { let c = pickLight(p, &s); if (bitcast<u32>(lights[c.light].a.w) == 0u && lights[c.light].c.w > 0.5) { continue; } let ls = sampleLight(c.light, rnd2(&s), p); let q = luma(ls.li) * phase(dot(ls.dir, d)); let w = q * c.inv; sum += w; asked[k] = c.light; much[k] = w; if (rnd(&s) * sum < w) { best = ls; ph = q; who = c.light; } }
+    if (sum > 0.0) { var same = 0.0; for (var k = 0u; k < 4u; k++) { if (asked[k] == who) { same += much[k]; } } pure = same / sum; } // how much of the light here comes from the lamp that was asked
     if (ph > 0.0 && !traceAny(p, best.dir, 0.0, best.dist * 0.999 - 2e-3, s)) { L += best.li * (phase(dot(best.dir, d)) * sum / (4.0 * ph)); }
   }
   if (frame.sunE.w > 0.0 && !traceAny(p, frame.sunDir.xyz, 0.0, 1e9, s)) { L += frame.sunE.xyz * phase(dot(frame.sunDir.xyz, d)); }
@@ -82,8 +83,27 @@ fn before(id: vec3u, wall: f32) -> vec4f {
   // One lucky ray next to a lamp must not leave a bright dot in the smoke: a new sample may outshine the old light only so far.
   if (o.w > 0.5 && air.tint.w < 1.0) { L *= min(1.0, (5.0 * luma(o.rgb * frame.rescale) + 0.3) / max(luma(L), 1e-4)); }
   if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, air.tint.w); }
-  textureStore(airOut, id, vec4f(L, 1.0));
-  textureStore(airOut, rest, vec4f(select(L, keep.rgb * frame.rescale, keep.w > 0.5 && air.tint.w < 0.2), 1.0));
+  var w0 = 0.6 + 0.4 * pure; if (o.w > 0.5) { w0 = mix(o.w, w0, air.tint.w); } let kept = keep.w > 0.5 && air.tint.w < 0.2;
+  textureStore(airOut, id, vec4f(L, w0));
+  textureStore(airOut, rest, vec4f(select(L, keep.rgb * frame.rescale, kept), select(w0, keep.w, kept)));
+}`;
+
+/**
+ * Where the light of several lamps meets, a stage, a fair, a street with signs, each cell of air has asked one of them at a time, and is redder or bluer than its neighbour: the smoke comes out in blotches that boil. Such cells look round
+ * themselves, the more the more mixed their light is (w: 1 all of it from one lamp, 0.6 from ever other ones): five by five of them in nine readings. Where one lamp shines, or the sun, nothing is touched, and a beam keeps its edge.
+ */
+const AIR_SOFT = /* wgsl */ `
+@group(0) @binding(0) var airRaw: texture_3d<f32>;
+@group(0) @binding(1) var airSamp: sampler;
+@group(0) @binding(2) var airSoft: texture_storage_3d<rgba16float, write>;
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(airRaw); if (any(id >= size)) { return; } let c = textureLoad(airRaw, id, 0); var o = c.rgb; let mixed = smoothstep(0.02, 0.14, 1.0 - c.w);
+  if (mixed > 0.0 && c.w > 0.5) {
+    let dot = 1.0 / vec3f(size); let at = (vec3f(id) + 0.5) * dot; var sum = vec3f(0.0);
+    for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { sum += textureSampleLevel(airRaw, airSamp, at + vec3f(f32(x), f32(y), 0.0) * 1.2 * dot, 0.0).rgb * select(0.3125, 0.375, x == 0) * select(0.3125, 0.375, y == 0); } }
+    o = mix(o, sum, mixed);
+  }
+  textureStore(airSoft, id, vec4f(o, c.w));
 }`;
 
 /** Walks from the lens to the surface, losing light and gaining what the air scatters. Then the see-through layer goes on top. */
@@ -214,8 +234,10 @@ ${ONE_FOR_TWO}`;
 export class AirVolume {
   readonly size: [number, number, number];
   /** Light in the air, for smoke and rain drawn by three.js: divided by white, laid out by `sliceOf`. */
-  get texture(): GPUTexture { return this.vol[this.flip]; }
+  get texture(): GPUTexture { return this.even ? this.soft : this.vol[this.flip]; }
   private vol: GPUTexture[];
+  /** The same evened out, if so many lamps shine that it may be mixed. */
+  private soft: GPUTexture; private even = false; private mixed = 0; private evens: ComputePass;
   private flip = 0;
   private fresh = 0;
   private u: GPUBuffer;
@@ -225,16 +247,16 @@ export class AirVolume {
   private gpu: Gpu;
   constructor(gpu: Gpu, size: [number, number, number], build: (src: string) => string) {
     this.gpu = gpu; this.size = size;
-    this.vol = [0, 1].map((i) => gpu.own(gpu.device.createTexture({ label: 'air ' + i, size, dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING })));
+    const volume = (label: string): GPUTexture => gpu.own(gpu.device.createTexture({ label, size, dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC })); this.vol = [volume('air 0'), volume('air 1')]; this.soft = volume('air soft');
     this.u = gpu.buffer('air', 48, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.light = gpu.pass('air light', build(AIR_LIGHT(...size)));
-    this.applyPass = gpu.pass('air', build(AIR_APPLY(...size)));
+    this.applyPass = gpu.pass('air', build(AIR_APPLY(...size))); this.evens = gpu.pass('air soft', AIR_SOFT);
   }
   /** The light changed at once (a cut, a shot, an explosion): forget the air as it was. */
   restart(): void { this.fresh = 0; }
-  /** Lights the air. Skipped in clear air with nothing floating in it. `tiles`: how far one sees, `Recorder.scout`. `weak`: little work goes into each picture. */
-  shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean, tiles: GPUTexture, weak = false): void {
+  /** Lights the air. Skipped in clear air with nothing floating in it. `tiles`: how far one sees, `Recorder.scout`. `lamps`: how many shine. `weak`: little work goes into each picture. */
+  shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean, tiles: GPUTexture, lamps = 0, weak = false): void {
     // Every cell gets new light in every second picture; where there is no fog, but only a puff of smoke here and there, and on slow machines, in every fourth, and then it counts for more.
     // After a while without any it begins anew: what is in the cells is the light of another time and place.
     const calm = weak || air.density <= 0; if (!needed && air.density <= 0) this.fresh = 0; else this.fresh++;
@@ -243,9 +265,10 @@ export class AirVolume {
     const old = this.vol[this.flip];
     this.flip ^= 1;
     this.light.run(enc, { ...shared, air: this.u, airOld: old, airSamp: this.samp, airOut: this.vol[this.flip], tiles }, [this.size[0] / 2, this.size[1], this.size[2]], [4, 4, 4]);
+    this.mixed = lamps > 2 ? 60 : Math.max(0, this.mixed - 1); this.even = this.mixed > 0; /* a second longer, or it would come and go with a beacon */ if (this.even) this.evens.run(enc, { airRaw: this.vol[this.flip], airSamp: this.samp, airSoft: this.soft }, [...this.size], [4, 4, 4]);
   }
   /** Puts air and the see-through layer between the lens and the world. `lit` is only read; the result goes to `out`. */
   apply(enc: GPUCommandEncoder, shared: Record<string, Bindable>, lit: GPUTexture, dist: GPUTexture, layer: GPUTexture, out: GPUTexture): void {
-    this.applyPass.run(enc, { ...shared, air: this.u, airVol: this.vol[this.flip], airSamp: this.samp, lit, dist, layer, outC: out }, [out.width, out.height]);
+    this.applyPass.run(enc, { ...shared, air: this.u, airVol: this.texture, airSamp: this.samp, lit, dist, layer, outC: out }, [out.width, out.height]);
   }
 }

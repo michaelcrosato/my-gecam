@@ -1,10 +1,13 @@
-import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Playing, Surface } from '../contract.ts';
+import { fail } from '../core/errors.ts';
 import { tells } from '../core/link.ts';
 import { camOf, handsOf, inNameOf, nearestEye } from '../core/seats.ts';
 import { TriggerEffect } from '../input/index.ts';
 import type { Car } from './car.ts';
 import type { Vehicles } from './index.ts';
+import { type Deck, placed, turnOf } from '../world/carry.ts';
+import type { World } from '../world/index.ts';
 
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** Library sounds this part plays, by what they are for. Any that is missing is simply not heard. */
@@ -19,7 +22,7 @@ const LOOSE: Partial<Record<Surface, true>> = { gravel: true, dirt: true, grass:
 interface Hands {
   hum: boolean; readonly look: { yaw: number; pitch: number; lean: number }; held: number; flash: number; jolt: number; triggers: string;
   /** Where his car stood well, some 40 m apart, the place where he got in first, and which car that was. */
-  readonly trail: Spot[]; of: Car | null; due: number;
+  readonly trail: Spot[]; of: Car | null; due: number; /** Steps it has stood on its wheels since. */ stood: number;
   /** The place Reset last went to, and when: pressed again there, it goes further back. */
   readonly went: { at: number; t: number };
   /** How long he has been holding Reset, 0 while he does not, and how long he is still told that it has to be held. */
@@ -30,7 +33,7 @@ export class Feel {
   private v: Vehicles;
   private ears = new Map<Car, Ears>();
   private hands = new Map<unknown, Hands>();
-  private at(who: unknown): Hands { let h = this.hands.get(who); if (!h) this.hands.set(who, (h = { hum: false, look: { yaw: 0, pitch: 0, lean: 0 }, held: 0, flash: 0, jolt: 0, triggers: '', trail: [], of: null, due: 0, went: { at: 0, t: -99 }, wish: 0, told: 0 })); return h; }
+  private at(who: unknown): Hands { let h = this.hands.get(who); if (!h) this.hands.set(who, (h = { hum: false, look: { yaw: 0, pitch: 0, lean: 0 }, held: 0, flash: 0, jolt: 0, triggers: '', trail: [], of: null, due: 0, stood: 0, went: { at: 0, t: -99 }, wish: 0, told: 0 })); return h; }
   constructor(v: Vehicles) { this.v = v; }
 
   private effects: any;
@@ -115,7 +118,8 @@ export class Feel {
     if (have('headlights') && !c.given) { if (i.held('headlights')) { me.held += dt; if (me.held > 0.55 && me.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; me.flash = 0; } } else { if (me.held > 0 && me.held < 0.55) me.flash = 0.62; me.held = 0; } }
     me.flash = Math.max(0, me.flash - dt); if (!c.given) c.flashing = me.flash > 0.4 || (me.flash > 0 && me.flash < 0.24);
     // ---- always a way out: the last place where it stood well
-    const T = me.trail, now = (): Spot => ({ x: c.position.x, y: c.position.y, z: c.position.z, h: c.heading, soft: !!LOOSE[b.wheels[0].surface] }); if (me.of !== c) { me.of = c; T.length = 0; T.push(now()); me.due = 0; }
+    const T = me.trail, now = (): Spot => new Spot(c, !!LOOSE[b.wheels[0].surface], (g.world as World).carry?.deck(c) ?? null); if (me.of !== c) { me.of = c; T.length = 0; T.push(now()); me.due = 0; me.stood = 0; }
+    else if (me.stood < 14 && c.grounded && ++me.stood === 14) T[0] = now(); // what it stands on, the deck of a ferry, is known a fifth of a second later (world/carry.ts looks that seldom while nothing moves)
     if ((me.due -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && v > 4 && c.slide < (LOOSE[b.wheels[0].surface] ? 0.6 : 0.2)) { me.due = 1.2; const s = now(), n = T.length; if (n > 1 && apart(T[n - 1], T[n - 2]) < 40) T[n - 1] = s; else T.push(s); if (T.length > 16) T.splice(1, 1); }
     // R lies beside F, and Create beside Square: at speed and on the road one touch must not throw a race away. There it has to be held, and says so. Slow, stuck, beside the road or on his roof he is back at once.
     let wants = false; if (!have('reset') || who.frozen || who.alive === false) me.wish = me.told = 0;
@@ -129,12 +133,19 @@ export class Feel {
   }
   /** The last place where it stood well. Firm ground close by comes first: that is the road it came off. On gravel or in snow, gravel and snow will do. */
   private back(c: Car, me: Hands, cam: { cut(change: () => void): void }): void {
+    const own = c.onReset?.(); if (own) { if (!own.at) fail('vehicle.onReset', 'what it gave back is no place', 'give { at: [x, y, z], facing: 90 }, or nothing for the place the engine has chosen.'); me.trail.length = 0; me.of = null; me.went.t = this.v.time; cam.cut(() => { c.place(own.at, own.facing ?? c.heading, 0); if (c.controls.gear !== undefined) c.controls.gear = c.gear; }); return; }
     const T = me.trail, w = me.went, p = c.position; let k = T.length - 1;
     if (this.v.time - w.t < 20 && w.at < T.length && apart(T[w.at], p) < 15) for (k = Math.max(0, w.at - 1); k > 0 && apart(T[k], T[w.at]) < 30; k--); // again, and still here: further back
     else for (let i = k; i >= 0; i--) if (!T[i].soft && apart(T[i], p) < 120) { k = i; break; }
     const s = T[k]; T.length = k + 1; w.at = k; w.t = this.v.time; me.due = 1.2; cam.cut(() => { c.place([s.x, s.y + 0.1, s.z], s.h, 0); if (c.controls.gear !== undefined) c.controls.gear = c.gear; /* a lever he had just moved is moved back as well */ });
   }
 }
-interface Spot { x: number; y: number; z: number; h: number; soft: boolean }
+/** Where a car stood well. On a ferry that is a place on its deck, wherever it has got to since. */
+class Spot {
+  readonly soft: boolean; private readonly on: Deck | null; private readonly at: Vector3; private readonly faces: number;
+  constructor(c: Car, soft: boolean, on: Deck | null) { this.soft = soft; this.on = on; this.at = c.position.clone(); this.faces = c.heading; if (on) { const m = placed(on); this.at.applyMatrix4(inv.copy(m).invert()); this.faces -= turnOf(m); } }
+  private get now(): Vector3 { return this.on ? at.copy(this.at).applyMatrix4(placed(this.on)) : this.at; }
+  get x(): number { return this.now.x; } get y(): number { return this.now.y; } get z(): number { return this.now.z; } get h(): number { return this.faces + (this.on ? turnOf(placed(this.on)) : 0); }
+}
 const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
-const at = new Vector3(), dir = new Vector3(), UP = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0), tilt = new Quaternion();
+const at = new Vector3(), inv = new Matrix4(), dir = new Vector3(), UP = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0), tilt = new Quaternion();

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Driver, Game, Route, Target, Vehicle } from '../contract.ts';
 import { Random } from '../core/random.ts';
+import type { Afoot } from './afoot.ts';
 import type { Car } from './car.ts';
 import { onPicture } from './crew.ts';
 import { damp, Line } from './line.ts';
@@ -10,7 +11,7 @@ import { type Other, type Self, shift, thread } from './thread.ts';
 
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** Everybody a driver has to watch out for. */
-export interface Company { readonly g: Game; readonly all: readonly Car[]; readonly time: number; /** Picture it is, and the one in which somebody last worked out the speeds for a wetter or drier road. */ readonly tick: number; tables: number; /** How wet the road is, 0..1. */ readonly wet: number }
+export interface Company { readonly g: Game; readonly all: readonly Car[]; readonly time: number; /** Picture it is, and the one in which somebody last worked out the speeds for a wetter or drier road. */ readonly tick: number; tables: number; /** How wet the road is, 0..1. */ readonly wet: number; /** Who is on foot, and what is shut. */ readonly afoot: readonly Afoot[] }
 /** Where a car is on a road, worked out at most once per step and shared by everyone who looks. */
 export function onLine(c: Car, l: Line, now: number): { d: number; side: number; v: number; high: number } {
   const o = c as Car & { road?: { line: Line; at: number; d: number; side: number; v: number; high: number } };
@@ -51,7 +52,8 @@ const table = Array.from({ length: 33 }, (_, i) => { let s = 0; while (s < 1 && 
 const slipFor = (share: number): number => { const x = clamp(share, 0, 1) * 32, i = Math.min(31, Math.floor(x)); return table[i] + (table[i + 1] - table[i]) * (x - i); };
 
 export interface FollowOptions {
-  /** The speed it wants, 0..400; bends, traffic and its engine may allow less. */ kmh?: number; /** 0 learner .. 1 the best there is (0.75). */ skill?: number; /** Keeps to this lane, 0 is the leftmost. */ lane?: number; /** false: never passes anybody who drives in front of him. In a lane of his own he does not leave it, and whoever is slower in another one stays behind. */ overtake?: boolean;
+  /** The speed it wants, 0..400; bends, traffic and its engine may allow less. */ kmh?: number; /** 0 learner .. 1 the best there is (0.75). */ skill?: number; /** Keeps to this lane, 0 is the leftmost. Without it to the one he is in, and along a list of places exactly to them. */ lane?: number; /** false: never passes anybody who drives in front of him. In a lane of his own he does not leave it, and whoever is slower in another one stays behind. */ overtake?: boolean;
+  /** false: he drives on when somebody is on the road or a barrier is down. Without it he stops for both, as long as he keeps to a lane. */ careful?: boolean;
   /** The car it duels with: it stays about `ahead` metres in front of it (30; below 0: behind), comes back with all it has and lifts when it gets too far away. In the first seven seconds its engine is as strong as it must be to get away from him (not with help: 0). */ duel?: Vehicle; ahead?: number;
   /** How much more its engine and its `kmh` may give when it has fallen back: 0.1 = a tenth, 0 = nothing, and a faster car leaves it behind. Without it: an engine as strong as the other one's, and a tenth more. */ help?: number;
 }
@@ -70,6 +72,8 @@ export class Follow implements Driver {
   lap = 0;
   race: boolean;
   overtake: boolean;
+  /** Stops for whoever is on the road, and for what is shut. */
+  careful: boolean;
   /** Seconds this one has been stuck. */
   stuck = 0;
   /** Drives on the other side, against the route's direction. */
@@ -96,10 +100,10 @@ export class Follow implements Driver {
   private busy = 0; private crowd = 0;
   /** Sideways speed of the place it steers for, how hard its plan wants to brake (m/s2), and the lane and pedal it has decided on. */
   /** @internal */ mate: Mate | null = null; /** Speed it holds to be where it wants to be, and seconds since it began. */ private held = 999; private since = 0; private more = 1;
-  /** This road leads onto another one, or whoever sent it out takes it off at the end: no stop there. @internal */ leads = false; /** Seconds of driving the wrong way or beside the road. */ private astray = 0;
+  /** This road leads onto another one, or whoever sent it out takes it off at the end: no stop there. @internal */ leads = false; /** Metres before the end at which he comes to rest. */ private readonly stops: number; /** Seconds of driving the wrong way or beside the road. */ private astray = 0;
   /** Seconds it still hurries for somebody behind. */ private hurry = 0; /** How far down the throttle may go on a wet road. */ private ease = 1; private readonly feet = [0, 0]; /** Speed and wish while it is on a rail. @internal */ rolling = 0; /** @internal */ wish = 0; /** @internal */ slide = 0; /** @internal */ push = 0; private slow = 0; private waits = 0; private chosen = -1; private pedal = 0; private swerve = 1.25; private most = 1.6;
   constructor(company: Company, route: Route, o: FollowOptions) {
-    this.company = company; this.route = route; this.skill = 0; this.able(o.skill ?? 0.75); this.kmh = o.kmh ?? 400; this.lane = o.lane ?? null; this.overtake = o.overtake ?? true;
+    this.company = company; this.route = route; this.skill = 0; this.able(o.skill ?? 0.75); this.kmh = o.kmh ?? 400; const places = !!(route as { places?: boolean }).places; this.stops = places ? 0 : 12; this.lane = o.lane ?? (places && this.kmh < 150 ? (route.lanes - 1) / 2 : null); this.overtake = o.overtake ?? true; this.careful = o.careful ?? true;
     if (o.duel) this.mate = { who: o.duel, ahead: o.ahead ?? 30, help: o.help ?? null, hunts: false };
     this.race = o.lane === undefined && this.kmh >= 150;
   }
@@ -123,7 +127,7 @@ export class Follow implements Driver {
     const look = clamp(5 + v * (this.race ? 0.42 : 0.55), 6, 55), edge = Math.max(0.2, l.half - own - 0.15), told = car.orders, mid = told?.side ?? this.goal ?? (this.race ? l.fast(r.d + look) : l.lane(this.lane ?? 0));
     // The place it steers for moves like a car does: sideways acceleration has a limit, well below a quarter of a g at speed.
     if (told?.side != null) { const q = clamp(v * 0.36, 1, v > 20 ? 3.2 : 5) * dt, was = this.side; this.side += clamp(mid - this.side, -q, q); this.slide = dt > 0 ? (this.side - was) / dt : 0; this.push = 0; }
-    else if (!this.race || this.chosen >= 0) { if (!this.race) { this.swerve = 1.25; this.most = clamp(v * 0.06, 0.4, 1.8); } shift(this, mid, this.most, this.swerve, dt); }
+    else if (!this.race || this.chosen >= 0) { if (!this.race) { this.swerve = 1.25; this.most = across(v, 1.8); } shift(this, mid, this.most, this.swerve, dt); }
     else { this.push = 0; const e = mid - this.side, a = swerveAt(v) * 0.85, most = clamp(v * 0.075, 0.6, 4.2), want = Math.sign(e) * Math.min(most, Math.sqrt(1.7 * a * Math.abs(e)), Math.abs(e) * 6); this.slide += clamp(want - this.slide, -a * dt, a * dt); this.side += this.slide * dt; }
     if ((this.wobble += (this.wobbleTo - this.wobble) * dt * 0.7, Math.abs(this.wobble - this.wobbleTo) < 0.1)) this.wobbleTo = rng.range(-1, 1);
     const sway = this.wobble * (0.06 + 0.36 * (1 - s)) * Math.min(1, l.half / 4) * (this.gap < 40 ? 0.4 : 1), t = told?.side != null ? this.side : clamp(this.side + sway, -edge, edge);
@@ -134,7 +138,7 @@ export class Follow implements Driver {
       this.speeds = l.speeds(g, down, g0 * spec.bite * hand, this.race, wet, spec.brakes * hand); this.lanes = this.race ? l.speeds(g * 0.95, down, g0 * spec.bite * hand, false, wet, spec.brakes * hand) : this.speeds;
     }
     const zone = Math.floor(r.d / 180); if (zone !== this.errorAt) { this.errorAt = zone; this.error = 1 + rng.bell(0.022 * (1 - s) + 0.003) + (s < 0.8 && rng.chance((1 - s) * 0.035) ? 0.07 : 0); } // now and then too brave
-    const worse = Math.sqrt(car.hold), off1 = this.race && Math.abs(r.side - l.fast(r.d)) > 0.9, table = off1 ? this.lanes! : this.speeds, limit = (d: number) => l.limit(table, d) * this.pace * worse * Math.min(1.05, this.error) * (1 - 0.15 * this.busy), near = limit(r.d + v * 0.12), next = limit(r.d + v * 0.12 + 12), halt = this.race ? 0.55 * Math.min(spec.brakes, grip * spec.bite) * G : 2.2, last = l.closed || this.leads ? 1e9 : Math.sqrt(2 * halt * Math.max(0, (this.against ? r.d : l.length - r.d) - 12)), cap = Math.min(near, this.most0(car) * (this.hurry > 0 ? 1.25 : 1), this.free, told?.top ?? 99, last); // where the road ends, everybody stops
+    const worse = Math.sqrt(car.hold), off1 = this.race && Math.abs(r.side - l.fast(r.d)) > 0.9, table = off1 ? this.lanes! : this.speeds, limit = (d: number) => l.limit(table, d) * this.pace * worse * Math.min(1.05, this.error) * (1 - 0.15 * this.busy), near = limit(r.d + v * 0.12), next = limit(r.d + v * 0.12 + 12), halt = this.race ? 0.55 * Math.min(spec.brakes, grip * spec.bite) * G : 2.2, last = Math.sqrt(2 * halt * Math.max(0, this.rest(l, r.d))), cap = Math.min(near, this.most0(car) * (this.hurry > 0 ? 1.25 : 1), this.free, told?.top ?? 99, last); // where the road ends, everybody stops
     // Off the road there is less grip, and the way back is not a race.
     const off = Math.abs(r.side) > l.half + 0.5 && told?.side == null, target = off ? Math.min(cap, 13) : cap, over = v - target, slope = target === near ? (near * near - next * next) / 24 : 0;
     const chasing = target === this.free && over > 0 ? (this.race ? 5.8 : 2.4) : 0; let gas = clamp(0.32 + (target - v) * 0.45, 0, this.race && !(this.mate && this.held > v + 1) ? Math.min(1, 1.06 - (1 - s) * 1.2) : 1), stop = 0; /* whoever has to catch up gives all it has */ if (over > 0.4 || slope > 2.5) { stop = clamp(Math.max(slope > 0 ? slope : 0, chasing, target === last ? halt : 0) / (spec.brakes * G) + over * 0.13, 0, 1); if (stop > 0.05) gas = 0; }
@@ -232,17 +236,19 @@ export class Follow implements Driver {
    */
   private plan(car: Car, l: Line, r: { d: number; side: number }, v: number): void {
     const now = this.company.time, race = this.race, own = car.plan.half, len = car.plan.to - car.plan.from, reach = 45 + v * 5, edge = Math.max(0.2, l.half - own - 0.15), s0 = r.side, sign = this.against ? -1 : 1, wish = Math.min(90, this.most0(car) * (this.hurry > 0 ? 1.25 : 1)), before = this.goal;
-    others.length = 0; this.ahead = null; this.gap = 1e9; this.slow = 0;
-    if (race && !car.orders && this.overtake && this.through(car, l, r, v)) return; this.chosen = -1;
+    others.length = 0; this.ahead = null; this.gap = 1e9; this.slow = 0; const rest = race ? 1e9 : this.rest(l, r.d), exact = this.lane !== null && this.lane % 1 > 0; /* between the lanes: along the places of a list */
+    if (race && !car.orders && this.overtake && this.through(car, l, r, v)) return; this.chosen = -1; let calm = 99;
     for (const o of this.company.all) {
       if (o === car || o.gone) continue; const dx = o.position.x - car.position.x, dz = o.position.z - car.position.z; const far = Math.max(reach, o.body.speed * 10); if (dx * dx + dz * dz > far * far) continue;
-      const q = onLine(o, l, now), g = l.ahead(r.d, q.d) * sign, size = (len + o.plan.to - o.plan.from) / 2; if (g < -size - Math.max(130, (q.v * sign - v) * 10) || g > reach || (g < -size - 25 && q.v * sign < v + 4) || Math.abs(q.side) > l.half + 3 || Math.abs(q.high) > 3) continue; if (race && g - size > 55 && g - size > (v - q.v * sign) * 5) continue; // no worry yet
-      const w = o.detour ?? o.driver, f = w instanceof Follow && w.line === l ? w : null, to = f && o.orders?.side != null ? o.orders.side : f && f.goal !== null ? f.goal : o.indicator === 'left' ? q.side - l.route.laneWidth : o.indicator === 'right' ? q.side + l.route.laneWidth : q.side; others.push({ gap: g < 0 ? Math.min(0, g + size) : Math.max(0, g - size), side: q.side, to, v: q.v * sign, half: (this.mate?.hunts && o === (this.mate.who as unknown)) || (race && !this.overtake && g > size + 1.2 && q.v * sign > 2) ? 30 : o.plan.half /* as wide as the road: there is no way past the one he hunts, nor past anybody for whoever must not overtake */, car: o, size, beside: Math.abs(g) < size + 1.2 });
+      const q = onLine(o, l, now), g = (l.ahead(r.d, q.d) + (race ? 0 : l.beyond(o.position, q.d))) * sign, size = (len + o.plan.to - o.plan.from) / 2; if (g < -size - Math.max(130, (q.v * sign - v) * 10) || g > reach || g - size > rest || (g < -size - 25 && q.v * sign < v + 4) || Math.abs(q.side) > l.half + 3 || Math.abs(q.high) > 3) continue; if (race && g - size > 55 && g - size > (v - q.v * sign) * 5) continue; // no worry yet
+      const stood = !race && !o.driver && !o.player && o.body.speed < 0.5; let wide = o.plan.half; if (stood) { l.at(q.d); const n = Math.min(1, Math.abs(o.body.bx * l.hx + o.body.bz * l.hz)), real = wide * n + o.half[2] * Math.sqrt(1 - n * n); if (v > 3) wide = real; else if (real > wide + 0.3 && g > 0 && g < size + 14 && Math.abs(q.side - s0) < own + real + 1) calm = 2.5; } // a wreck across the road takes as much of it as it is long: nobody drives into its end. At walking pace he squeezes past it
+      const w = o.detour ?? o.driver, f = w instanceof Follow && w.line === l ? w : null, to = f && o.orders?.side != null ? o.orders.side : f && f.goal !== null ? f.goal : o.indicator === 'left' ? q.side - l.route.laneWidth : o.indicator === 'right' ? q.side + l.route.laneWidth : q.side; others.push({ gap: g < 0 ? Math.min(0, g + size) : Math.max(0, g - size), side: q.side, to, v: q.v * sign, half: (this.mate?.hunts && o === (this.mate.who as unknown)) || (race && !this.overtake && g > size + 1.2 && q.v * sign > 2) ? 30 : wide /* as wide as the road: there is no way past the one he hunts, nor past anybody for whoever must not overtake */, car: o, size, beside: Math.abs(g) < size + 1.2, more: stood ? 6 : 0, near: stood ? 0.3 : 0 });
     }
+    if (!race && this.careful) calm = Math.min(calm, this.minds(car, l, r, v, reach, sign));
     const line = race ? clamp(l.fast(r.d + v * 0.9), -edge, edge) : l.lane(this.lane ?? l.laneOf(s0));
     this.crowd = 0; if (race) for (const o of others) if (o.beside) this.crowd = Math.max(this.crowd, 0.2); else if (o.gap > 0 && o.gap < 18 + Math.max(0, v - o.v) * 2.4) this.crowd = Math.max(this.crowd, clamp((v - o.v - 1) / 11, 0.12, 1)); if (race && !others.length) { this.goal = null; this.free = 90; return; }
     // In a bend the tyres are busy already: moving across takes longer.
-    const used = Math.min(1, (Math.abs(l.at(r.d + v * 0.8).k) * v * v) / (car.spec.grip * G * car.press)), move = (race ? clamp(v * 0.06, 1.2, 3.2) : clamp(v * 0.06, 0.4, 1.5)) * Math.max(0.3, 1 - used * 0.8), shy = 1 - this.skill, room = race ? 0.48 + shy * 1.3 : 0.55, a = race ? 6 - shy * 6 : 2.6, n = l.route.lanes; let best = clamp(s0, -edge, edge), top = -1e9, free = 0;
+    const used = Math.min(1, (Math.abs(l.at(r.d + v * 0.8).k) * v * v) / (car.spec.grip * G * car.press)), move = (race ? clamp(v * 0.06, 1.2, 3.2) : across(v, 1.5)) * Math.max(0.3, 1 - used * 0.8), shy = 1 - this.skill, room = race ? 0.48 + shy * 1.3 : 0.55, a = race ? 6 - shy * 6 : 2.6, n = l.route.lanes; let best = clamp(s0, -edge, edge), top = -1e9, free = 0, out = false;
     // Somebody in a hurry sits right behind: he steps on it until the other one is past, or three abreast would block the road for minutes.
     if (!race) this.hurry = others.some((o) => o.gap <= 0 && !o.beside && -o.gap < 12 + v * 0.9 && Math.abs(o.side - s0) < 1.8 && (o.car.player || o.car.siren || (o.car.driver instanceof Follow && o.car.driver.race))) ? 4 : Math.max(0, this.hurry - 0.1);
     // A siren behind him in his lane: he moves over as long as nobody fast is less than five seconds away, and nobody pulls out in front of one.
@@ -251,37 +257,65 @@ export class Follow implements Driver {
     // Somebody storms up from behind: an ordinary driver stays in his lane, or finishes what he began.
     const stay = !race && !over && others.some((o) => o.gap < 0 && o.v > v + 9 && -o.gap < (o.v - v) * 9), begun = before !== null && Math.abs(s0 - l.lane(this.lane ?? l.laneOf(s0))) > 0.7;
     const hot = this.pressed(car, l, r, v);
-    for (let i = 0; i < n + (race ? 2 : 0); i++) {
-      const at = i < n ? clamp(l.lane(i), -edge, edge) : i === n ? line : clamp(before ?? s0, -edge, edge); let can = 90, ok = true;
+    // Something stands in his own lane and will not drive on: he goes round it in another one, also who never overtakes, as soon as nobody comes the other way.
+    let stands = 1e9; if (!race) for (const o of others) if (o.more && o.gap > 0 && o.gap < stands && o.gap < 12 + v * 4 && Math.abs(o.side - line) < own + o.half + 0.3) stands = o.gap; const round = stands < 1e9 ? (stands + 16) / Math.max(v, 4) + 1.5 : 0; if (round) this.rounds = true; else if (Math.abs(s0 - line) < 0.5) this.rounds = false;
+    let left = -l.half, right = l.half; if (this.rounds) for (const o of others) if (o.more && (o.beside || (o.gap > 0 && o.gap < 12 + v * 4))) if (o.side < 0) left = Math.max(left, o.side + o.half); else right = Math.min(right, o.side - o.half);
+    for (let i = 0, all = n + (race ? 2 : (this.rounds ? 3 : 0) + (exact ? 1 : 0)); i < all; i++) {
+      const at = i < n ? clamp(l.lane(i), -edge, edge) : !race ? (i === n + 3 || !this.rounds ? line : i === n ? -edge : i === n + 1 ? edge : clamp((left + right) / 2, -edge, edge)) /* or right at the edge of the road, past what lies in the middle of it, and in the middle between cars that are parked at both kerbs */ : i === n ? line : clamp(before ?? s0, -edge, edge); let can = 90, ok = true, dead = false;
       for (const o of others) {
         const clear = own + o.half + room, hits = (x: number, y: number) => { const lo = Math.min(x, y) - clear, hi = Math.max(x, y) + clear; return (o.side > lo && o.side < hi) || (o.to > lo && o.to < hi); };
-        if (o.beside) { const lo = Math.min(s0, at) - clear, hi = Math.max(s0, at) + clear; if (Math.abs(at - s0) > 0.35 && o.side > lo && o.side < hi && (o.side - s0) * (at - s0) > 0) ok = false; continue; }
+        const apart = Math.min(Math.abs(at - o.side), Math.abs(at - o.to)), slowly = o.near > 0.25 ? 2.5 : 5;
+        if (o.beside) { if (o.more && apart < clear) can = Math.min(can, slowly); const lo = Math.min(s0, at) - clear, hi = Math.max(s0, at) + clear; if (Math.abs(at - s0) > 0.35 && o.side > lo && o.side < hi && (o.side - s0) * (at - s0) > 0) ok = false; continue; }
         if (o.gap > 0) {
           // Where it would be across the road from the moment it draws level until it is past.
-          const over = v - o.v, late = race ? 0.45 : 0.6, from = over > 0.5 ? o.gap / over : 99, past = over > 0.5 ? (o.gap + o.size * 2 + 2) / over : 99, a1 = s0 + clamp(at - s0, -move * Math.max(0, from - late), move * Math.max(0, from - late)), a2 = s0 + clamp(at - s0, -move * past, move * past); if (!hits(a1, a2)) continue;
-          const keep = race ? 3 + Math.max(0, v) * (0.07 + shy * 0.7) : 3.5 + Math.max(0, v) * 0.95, g = o.gap - keep, slow = Math.max(0, o.v); can = Math.min(can, g > 0 ? Math.sqrt(slow * slow + 2 * a * g) : Math.max(0, slow + g * 0.4));
+          const over = v - o.v, late = race ? 0.45 : 0.6, from = over > 0.5 ? o.gap / over : 99, past = over > 0.5 ? (o.gap + o.size * 2 + 2) / over : 99, a1 = s0 + clamp(at - s0, -move * Math.max(0, from - late), move * Math.max(0, from - late)), a2 = s0 + clamp(at - s0, -move * past, move * past); const keep = (race ? 3 + Math.max(0, v) * (0.07 + shy * 0.7) : 3.5 + Math.max(0, v) * 0.95) + o.more, g = o.gap - keep, slow = Math.max(0, o.v), stop = g > 0 ? Math.sqrt(slow * slow + 2 * a * g) : Math.max(0, slow + g * 0.4);
+          if (o.more && apart >= clear - o.near) { // past what stands there: slowly, where there is little room or he is not out of his lane in time; but nobody gets out sideways on the spot, right behind it
+            const little = apart < clear, lacks = (o.side - s0) * (at > o.side ? 1 : -1) + clear - (little ? o.near : 0), soon = lacks <= (over > 0.5 ? move * Math.max(0, from - late) : 0); if (soon || lacks < o.gap * 0.7) { if (little || !soon) can = Math.min(can, Math.max(soon ? slowly : 2.2, stop)); continue; }
+          } else if (!hits(a1, a2)) continue;
+          if (o.more && o.gap < 12 + v * 4) dead = true; if (round && o.v < -1 && Math.abs(at - line) > 0.5 && o.gap < over * round) ok = false;
+          can = Math.min(can, stop);
         } else if (!race && Math.abs(at - s0) > 0.5 && !(begun && Math.abs(at - before!) < 0.4) && Math.abs(s0 - o.side) > own + o.half && hits(at, at) && -o.gap < 4 + Math.max(0, o.v) * 0.45) ok = false; // no room in front of him
         else if (o.v > v + 0.5 && Math.abs(s0 - o.side) >= clear && (o.side - s0) * (at - s0) > 0 && Math.abs(at - s0) > Math.abs(o.side - s0) - clear && -o.gap < (o.v - v) * (race ? 3.4 : 9.5) + 5) ok = false; // somebody faster is coming up there, or in a lane it would have to cross
       }
-      if (((!this.overtake && !over && !(siren !== null && Math.abs(at - s0) < 0.5)) || car.orders?.hold) && Math.abs(at - line) > l.route.laneWidth * 0.4) ok = false; if (!race && Math.abs(at - s0) > l.route.laneWidth * 1.35) ok = false; if (stay && Math.abs(at - s0) > 0.5 && !(begun && Math.abs(at - before!) < 0.4)) ok = false;
+      if (((!this.overtake && !over && !this.rounds /* also while he is beside it: else he would turn back into it */ && !(siren !== null && Math.abs(at - s0) < 0.5)) || car.orders?.hold) && Math.abs(at - line) > l.route.laneWidth * 0.4) ok = false; if (!race && Math.abs(at - s0) > l.route.laneWidth * 1.35) ok = false; if (stay && Math.abs(at - s0) > 0.5 && !(begun && Math.abs(at - before!) < 0.4)) ok = false;
       if (hot !== null && Math.abs(at - hot) < own + 1.2) can -= 25; // rather lets him by than be rammed
-      const score = Math.min(can, wish) - (siren !== null && Math.abs(at - siren) < 1.9 && (over || Math.abs(at - s0) > 0.5) ? 12 : 0) - Math.abs(at - s0) * (race ? 0.45 : 0.7) - Math.abs(at - line) * (race ? 0.5 : 0.25) - (before !== null && Math.abs(at - before) > 0.4 ? (race ? 1.4 : 1.8) : 0) - (ok ? 0 : 500); if (score > top) { top = score; best = at; free = can; }
+      const score = Math.min(can, wish) * (dead ? 0.3 : 1) - (dead && this.rounds ? 20 : 0) /* slow ones, too, pull out in time and not right behind it, and nobody turns back into it */ - (siren !== null && Math.abs(at - siren) < 1.9 && (over || Math.abs(at - s0) > 0.5) ? 12 : 0) - Math.abs(at - s0) * (race ? 0.45 : 0.7) - Math.abs(at - line) * (race ? 0.5 : (this.rounds || exact) && !round ? 3 /* past it he goes back to where he belongs, and does not stay on the other side of the road */ : 0.25) - (before !== null && Math.abs(at - before) > 0.4 ? (race ? 1.4 : 1.8) : 0) - (ok ? 0 : 500); if (score > top) { top = score; best = at; free = can; out = !dead; }
     }
     // Nothing on the way: back to the fast line, or to its own lane.
     this.goal = best; if (race && Math.abs(best - line) < 0.3 && free > 85) this.goal = null;
     for (const o of others) if (o.gap > 0 && o.gap < this.gap && Math.abs(o.side - s0) < own + o.half + 0.2) { this.gap = o.gap; this.ahead = o.car; }
     // As long as it still sticks out behind the one in front, that one counts in full.
-    if (this.ahead && this.gap < 60) { const o = others.find((x) => x.car === this.ahead)!, when = v - o.v > 0.5 ? this.gap / (v - o.v) : 99, there = s0 + clamp(best - s0, -move * Math.max(0, when - 0.4), move * Math.max(0, when - 0.4)); if (Math.abs(there - o.side) < own + o.half + 0.3) { const g = this.gap - (race ? 2.5 : 3), slow = Math.max(0, o.v); free = Math.min(free, g > 0 ? Math.sqrt(slow * slow + 2 * (race ? 6.5 : 3.5) * g) : slow * 0.8); } }
-    this.free = free; if (this.ahead && this.gap < 9 && v > 14 && v - this.ahead.speed > 9 && this.rng!.chance(0.12)) car.horn(0.5);
+    if (this.ahead && this.gap < 60) { const o = others.find((x) => x.car === this.ahead)!, when = v - o.v > 0.5 ? this.gap / (v - o.v) : 99, there = s0 + clamp(best - s0, -move * Math.max(0, when - 0.4), move * Math.max(0, when - 0.4)); if (Math.abs(there - o.side) < own + o.half + 0.3 && !(o.more && out)) { const g = this.gap - (race ? 2.5 : 3) - o.more, slow = Math.max(0, o.v); free = Math.min(free, g > 0 ? Math.sqrt(slow * slow + 2 * (race ? 6.5 : 3.5) * g) : slow * 0.8); } }
+    this.free = Math.min(free, calm); if (this.ahead && this.gap < 9 && v > 14 && v - this.ahead.speed > 9 && this.rng!.chance(0.12)) car.horn(0.5);
   }
+  /**
+   * Those on foot are others, too: whoever stands on the road is passed like a car that stands there, in another lane, if there is one. Somebody on his way across, or about to
+   * step onto it, and a barrier that is down, take its whole width: nobody swerves round them. Who is not let through for a few seconds hoots.
+   * Gives back how fast one drives past those who stand on the road itself.
+   */
+  private minds(car: Car, l: Line, r: { d: number; side: number }, v: number, reach: number, sign: number): number {
+    const now = this.company.time, own = car.plan.half, size = (car.plan.to - car.plan.from + 0.6) / 2, rest = this.rest(l, r.d); let held = false, calm = 99;
+    for (const w of this.company.afoot) {
+      const dx = w.position.x - car.position.x, dz = w.position.z - car.position.z, far = reach + w.half; if (dx * dx + dz * dz > far * far) continue; const q = w.on(l, now), g = l.ahead(r.d, q.d) * sign; if (g < size || g > reach || g - size > rest + (w.shut ? 0 : 0.6) /* well beyond the place where he comes to rest */ || q.high > 2.2 || q.high < -1.5) continue;
+      const gap = g - size, near = (x: number): boolean => Math.abs(x - r.side) < own + 1, soon = q.side + q.across * Math.min(2.2, (gap + size * 2) / Math.max(3, v)) /* by the time his tail is past as well: nobody is to walk into his side */, crosses = Math.abs(q.across) > 0.35 && (near(q.side) || near(soon) || (q.side - r.side) * (soon - r.side) < 0); if (w.shut && Math.abs(q.side - r.side) > own + q.wide) continue;
+      others.push({ gap, side: w.shut ? r.side : q.side, to: w.shut ? r.side : soon, v: w.shut || crosses ? 0 : q.along * sign, half: w.shut || crosses ? 30 : w.half, car: w as unknown as Car, size, beside: false, more: w.shut ? 0 : 3.5, near: 0.2 }); if (!w.shut && Math.abs(q.side) < l.half && Math.abs(q.side - r.side) < own + 3) calm = Math.min(calm, 6 + gap * 0.25); if (gap < 9 && !w.shut && !w.lies && near(q.side)) held = true;
+    }
+    const goes = car.running && !car.stay && this.most0(car) > 1 && rest > 8; /* whoever has got to the end of his way, or is held there, asks nobody to make room */ if (!held || !goes || v > 1) this.patience = 3.5; else if ((this.patience -= 0.1) <= 0) { this.patience = this.rng!.range(4, 9); car.horn(0.35); }
+    return calm;
+  }
+  /** Metres he still has to go; no end to it on a way that is closed or leads on. */
+  private rest(l: Line, d: number): number { return l.closed || this.leads ? 1e9 : (this.against ? d : l.length - d) - this.stops; }
+  private patience = 3.5; /** He has left his lane to get round something. */ private rounds = false;
 }
+/** How fast an ordinary driver moves across the road, m/s: a little of his speed on the open road, a good deal of it in town, where he goes round what stands there. */
+const across = (v: number, most: number): number => clamp(Math.max(v * 0.06, Math.min(v * 0.5, 1.08)), 0.5, most);
 /** Sideways acceleration it allows itself for a change of lanes, m/s2: gentle at speed, quick in a pack at corner speed, lazy in traffic. */
 const swerveAt = (v: number): number => 2.2 + 2.6 * clamp((54 - v) / 24, 0, 1) ** 1.3;
 const threaded: Other[] = [], ahead = new Float64Array(47);
 const NOWHERE = { d: 0, side: 0, v: 0, high: 0 };
 /** The cars of the last plan belong to a world that may be over. @internal */
 export const forget = (): void => { others.length = 0; };
-const others: { gap: number; side: number; to: number; v: number; half: number; car: Car; size: number; beside: boolean }[] = [];
+const others: { gap: number; side: number; to: number; v: number; half: number; car: Car; size: number; beside: boolean; /** Metres more that one stays behind: what stands there is gone round, and that takes room. */ more: number; /** And so much closer one goes past it slowly, where there is little room. */ near: number }[] = [];
 
 export interface ChaseOptions { /** Metres it stays behind (12); at speed a little more. */ distance?: number; /** Runs into them. */ ram?: boolean; /** 0..1 (0.95). */ skill?: number; /** How much more than built its engine may give when it falls back: 0.25 = a quarter, 0 = nothing, and a faster car gets away. Without it: as much as theirs. */ help?: number; /** The road they are on, when no traffic and no driver of yours uses it. */ route?: Route }
 /**
@@ -298,7 +332,7 @@ export class Chase implements Driver {
   private backing = 0; private stuck = 0;
   /** Seconds since the chased one was last in reach. */
   lost = 0;
-  /** The road it drives on, and how. @internal */ on: Follow | null = null; private next = 0; private places = new Map<Line, number | null>(); private given: Line | null; private slow = 0;
+  /** The road it drives on, and how. @internal */ on: Follow | null = null; private next = 0; private places = new WeakMap<Line, number | null>(); private given: Line | null; private slow = 0;
   constructor(company: Chase['company'], who: Target, o: { distance: number; ram: boolean; skill: number; help?: number; route?: Route }) { this.company = company; this.who = who; this.o = o; this.given = o.route ? Line.of(o.route) : null; }
 
   /** The road both are on, if there is one and it leads to them. Looked for four times a second. */

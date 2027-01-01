@@ -19,8 +19,13 @@ test('the sun rises and sets when the almanac says so', () => {
 /** The sky of a game without the rest of it, and the number its clouds are made of. */
 const skyOf = (spec: object, run = 1) => {
   let shape = NaN; const g: any = { seed: run, rng: new Random(run), fx: null, spec: { title: 'THE HOLLOW', date: '1994-01-01 12:00', where: [39, -77], weather: 'broken', ...spec }, engine: { sky: { drift: [0, 0], set: (s: { seed: number }) => { shape = s.seed; } }, air: {} } }, sky = new SkyPart(g);
-  return { sky, shape, go: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) sky.step(1 / 60); } };
+  return { sky, shape, g, go: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) sky.step(1 / 60); } };
 };
+test('who turns the moonlight up in a night without a moon is told so once, with a night near by that has one; otherwise nobody says anything', () => {
+  const said = (date: string, light?: number): string[] => { const s = skyOf({ date, where: [41, -93] }), notes = new Set<string>(); s.g.notes = notes; if (light !== undefined) s.sky.moonlight = light; s.go(3); return [...notes]; };
+  const [note, more] = said('1989-12-31 23:55', 20); assert.match(note!, /moonlight is 20.*1989-12-31 23:55.*below the horizon.*1990-01-\d\d 23:55/); assert.equal(more, undefined); const [, day] = /On (\d{4}-\d\d-\d\d \d\d:\d\d) it stands/.exec(note!)!;
+  assert.deepEqual(said(day!, 20), [], 'the night it names has no moon either'); assert.deepEqual(said('1989-12-31 23:55'), []); assert.deepEqual(said('1989-12-31 12:00', 20), []);
+});
 test('the clouds of a game go by its title or its number, in one with new runs by the run, and shaders can reckon with it', () => {
   const shape = (seed: unknown, run = 1) => skyOf({ seed }, run).shape, title = shape(1);
   assert.ok(title > 1 && title < 9973, `${title}`); assert.equal(shape(undefined), title); assert.deepEqual([shape(7), shape(1994)], [7, 1994]); assert.equal(shape(19941021), 19941021 % 9973);

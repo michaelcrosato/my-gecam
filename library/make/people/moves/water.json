@@ -1,0 +1,14 @@
+[
+ {"name": "water_breast", "raw": "new/water_breast", "loop": true},
+ {"name": "water_crawl", "raw": "new/water_crawl", "loop": true},
+ {"name": "water_back", "raw": "new/water_back", "loop": true},
+ {"name": "water_tread", "raw": "new/water_tread", "loop": true},
+ {"name": "water_help", "raw": "new/water_help", "loop": true},
+ {"name": "water_drown", "raw": "new/water_drown", "loop": true},
+ {"name": "water_rest", "raw": "new/water_rest", "loop": true},
+ {"name": "water_dead", "raw": "new/water_dead", "loop": true},
+ {"name": "water_jump", "raw": "new/water_jump"},
+ {"name": "water_dive", "raw": "new/water_dive"},
+ {"name": "water_out", "raw": "new/water_out"},
+ {"name": "water_aboard", "raw": "new/water_aboard"}
+]

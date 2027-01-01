@@ -1,7 +1,8 @@
-import { Vector3 } from 'three/webgpu';
-import type { Done, Route, Vehicle } from '../contract.ts';
+import { type Object3D, Vector3 } from 'three/webgpu';
+import type { Done, Place, Route, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { driverOf, lensesOf } from '../core/seats.ts';
+import { RoadLine, through, xzh } from '../place/roads/line.ts';
 import type { Car } from './car.ts';
 import { Crew, onPicture } from './crew.ts';
 import { Follow, onLine } from './drivers.ts';
@@ -10,8 +11,17 @@ import { Line } from './line.ts';
 
 /** What g.place.raceTrack() gives. Only `route` is needed; with a pit road and stalls there are pit stops. */
 export interface Track { route: Route; pit?: Route; stalls?(n: number): { point: Vector3; heading: number }; readonly stallCount?: number; grid?(n: number): { point: Vector3; heading: number }; lights?: any }
-/** The road itself, whether somebody passes a route or a whole place. */
-export function roadOf(w: Route | Track): Route { const r = typeof (w as Route)?.at === 'function' ? w : (w as Track)?.route; return ((r as any)?.wide ?? r) as Route; }
+/** Places one after the other are a way as well, a yard or a street that a place gives as `path`: two lanes of three metres along them, 0 left of the points and 1 right of them; whoever keeps to no lane drives exactly along them, and goes up to the last one. The same list is always the same way. */
+export type Points = readonly Place[];
+/** Ways along lists of places, by the places themselves: whoever writes the same ones down again, for every car a new list, means the same way. */
+export type Laid = Map<string, Route>;
+/** `point`: where a place lies in the world. Whoever gives only [x, z] means the ground there and all along between two such places, over a hill as well: drivers pass over whatever is three metres above or below their way. */
+function wayOf(all: Points, point?: (p: Place) => { x: number; y: number; z: number }, laid?: Laid): Route {
+  const w = all.map((q) => { const v = q as Vector3 | null; return v && !Array.isArray(q) && v.y === undefined && !(q as Object3D).isObject3D ? ([v.x, v.z] as [number, number]) : q; }), sound = (n: readonly number[]): boolean => (n.length === 2 || n.length === 3) && n.every(Number.isFinite), P = w.map((q) => { if (!point || !q || (Array.isArray(q) && !sound(q))) return q ? xzh(q) : []; const p = point(q); return [p.x, p.z, p.y]; }), none = P.findIndex((p) => !sound(p)), of = P.map((p, i) => `${(w[i] as { length?: number } | null)?.length === 2 ? 'ground ' : ''}${p}`).join('; ') /* over the hill or straight through it, and place by place */, was = laid?.get(of); if (was) { laid!.delete(of); laid!.set(of, was); return was; } if (P.length < 2 || none >= 0) fail('vehicles.follow', P.length < 2 ? 'a way needs two places at least' : `place ${none + 1} of the way is none`, 'g.vehicles.follow([[0, 40], [0, -20], [30, -20]], { kmh: 25, lane: 1 }), or the path of a street: street.path.');
+  const plan = through(P, false), lies = (i: number): boolean => { const q = w[i]; return !!point && Array.isArray(q) && q.length === 2; }, y = plan.t.map((u, k) => { const i = Math.min(P.length - 2, Math.floor(u)), a = P[i]![2] ?? 0; return lies(i) && lies(i + 1) ? point!([plan.x[k]!, plan.z[k]!]).y : a + ((P[i + 1]![2] ?? 0) - a) * (u - i); }), r = Object.assign(new RoadLine(plan, { lanes: 2, laneWidth: 3, y }), { places: true }); laid?.set(of, r); return r;
+}
+/** The road itself, whether somebody passes a route, a whole place or only the places it goes through. */
+export function roadOf(w: Route | Track | Points, point?: (p: Place) => { x: number; y: number; z: number }, laid?: Laid): Route { if (Array.isArray(w)) return wayOf(w as Points, point, laid); const r = typeof (w as Route)?.at === 'function' ? w : (w as Track)?.route; return ((r as any)?.wide ?? r) as Route; }
 
 export interface RaceOptions {
   /** Whoever takes part, in grid order: pole first. */

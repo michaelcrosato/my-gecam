@@ -58,6 +58,12 @@ def quack(s,f0=236,drop=.13,wide=1.):    # a brass reed under a rubber ball: its
         for i in range(len(t)): w=2*np.sin(np.pi*(lo+(hi-lo)*beak[i])/SR); l+=w*b; h=x[i]-l-b/q; b+=w*h; out[i]+=g*b/q*2
     out=bp(out,560,7000); return np.tanh(1.6*out/np.abs(out).max())*env(len(t),.006,.045)*(1-.35*u)     # so small a bell has no deep notes
 add("duck_horn","loop",90,"Rubber-ball horn of a cart that quacks like a polite duck, twice at a touch, on and on while it is held","horn honk duck quack toy cart golf loop",np.concatenate([quack(.165),np.zeros(int(.05*SR)),.92*quack(.2,226,.16,.92),np.zeros(int(.325*SR))]))
+def bell_buoy(s=34.,f=392.,hits=23):    # a bronze bell on a buoy: four clappers hang round it and strike as the sea pleases, soft and hard, twice in a row and then not at all
+    r=np.random.default_rng(4); out=np.zeros(int(s*SR)); at=0.; t=T(5.); parts=[(.5,.5,3.4),(1.,1.,2.4),(1.19,.8,2.),(1.5,.35,1.5),(2.,.9,1.3),(2.52,.35,.8),(3.01,.4,.6),(4.16,.25,.35),(5.43,.18,.22)]
+    for _ in range(hits):
+        at+=float(r.choice([.55,.9,1.4,2.3],p=[.3,.3,.25,.15]))*float(r.uniform(.85,1.2)); hard=float(r.uniform(.25,1.)); x=sum(a*hard**(.4*i)*np.exp(-t/d*2.2)*(sin(f*k,t+r.uniform(0,1))+.6*sin(f*k*1.0035,t+r.uniform(0,1))) for i,(k,a,d) in enumerate(parts))*hard; x[:96]*=np.linspace(0,1,96); i=(int(at*SR)+np.arange(len(x)))%len(out); np.add.at(out,i,x)
+    return out
+add("bell_buoy","loop",96,"Bell of a buoy that the waves ring, irregular, now hard, now soft","sea harbour navigation fog bell buoy clapper loop",bell_buoy())
 if __name__=="__main__":
     for id,kind,spl,desc,tags,x,ex in S:
         loop=kind=="loop"; x=x-x.mean(); L=len(x)

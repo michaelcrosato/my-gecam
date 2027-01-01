@@ -35,8 +35,22 @@ g.run(function* () {
 
 **Look**: title, results, captions, banner and board share one, picked from camera and controls. Choose with `style` in game(): `tape` cassette label (hi8, vhs) - `evidence` police label
 (dashcam, cctv, shooter) - `race` Japanese street-race video (onboard, drive) - `film` documentary (film16, film16color) - `station` local television, `station: '6'` (betacam) -
-`network` American sports of the 1980s, `station: 'CTN'` (betacam with drive). Results: `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found'] })`, four lines. With `score:
+`network` American sports of the 1980s, `station: 'CTN'` (betacam with drive). Results: `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found'] })`, four lines; `{grip}` in one is the player's button. With `score:
 1240` (and three lines) the best so far stands below, or NEW BEST. After a loss they offer "From Moose Bar" after `g.checkpoint('Moose Bar')`.
+
+**Pages of your own**, where the ready-made look will not do. Rows, focus, every device and the way back stay the engine's; you draw on the whole window, sharp, in the units of `g.ui.draw`, and `p.free` is the largest part that none of its rows cover, in every shape (`p.menu` is where they stand).
+```ts
+screens: {                                               // in game(), below build
+  title(c, p) { write(c, 'DEAD LINE', p.free.left, p.free.top + 80, { size: 80, face: 'film', width: p.free.right - p.free.left }); return true; },   // in place of the title card; true: it moves with p.time, draw it for every picture
+  pause(c, p, g, s) { write(c, `Door ${s.door} of 5`, p.free.left, p.free.top + 40); },   // beside the rows of the pause, in place of its heading and the goal
+  results(c, p) { write(c, p.end!.title, p.free.left, p.free.top + 60); },     // p.end: won, title, lines, score, best, record, players
+  behind: { args: { shot: 'poster' } },                  // what is seen behind the title first: g.args.shot in build, none of the clips
+  rows: { pause: {                                       // more rows, also in `title` and `results`: label 26 letters, or a function that gives one or null
+    map: { label: 'The map', draw(c, p, g, s) { c.fillRect(0, 0, p.width, p.height); } },        // a page you draw; read: ['Lines', 'to read'] is one to read
+    act: { label: 'This act again', sure: true, go: (g, s) => ({ from: { act: s.act } }) },       // begins a new run with that in g.from; without it the game goes on
+  } },
+},
+```
 
 **Date stamps** belong to the camera: `g.cam.stamp('camcorder')` REC, counter and date; `'dashcam'` big clock with M and L; `'cctv'` camera name and date, `lines: () => ['CAM 03
 LOBBY']`; `'bodycam'` one line, `lines: () => ['UNIT 2217']`. `corner: 'tl' | 'tr' | 'bl' | 'br'`.
@@ -59,7 +73,8 @@ g.ui.draw((c, time, p) => { write(c, 'WIND 14', p.left, p.bottom - 90, { color: 
 Units are square and one line high: `p.width` x `p.height` is 640 x 480 at 4:3, 853 x 480 at 16:9, 377 x 816 on a phone held upright. Between `p.left`, `p.right`, `p.top` and `p.bottom` (40, 600, 32,
 446 at 4:3) things are read well, clear of notch and thumbs. `c.fillRect(0, 0, p.width, p.height)` covers everything. Without `whole` you get 720 x 480 narrow samples: `c.scale(1.125, 1)`, then 640 x 480.
 They are the middle of a wide picture, and on an upright one all you draw is moved to the side it stands on as one piece.
-`every` (seconds) keeps the last drawing in between; without it every picture costs 1 to 2 ms. `write(c, text, x, y, o)` gives back the width it took: `x += write(...) + 8`. `size` 28,
+`every` (seconds) keeps the last drawing in between; without it every picture costs 1 to 2 ms. `sharp: true` instead of `whole`: the same units, but it lies before the picture as sharp as the screen is, for a map, a meter, small letters; not on saved clips.
+Several on a divided screen have one each: `g.players.forEach((p) => p.ui.draw(...))`. `write(c, text, x, y, o)` gives back the width it took: `x += write(...) + 8`. `write(c, 'Hold {interact} to climb', 60, 400)` shows the player's own button, as in all texts. `size` 28,
 `face` broadcast network race gothic (Japanese) hand typewriter film, `color`, `align` left center right, `width` at most, `edge` shadow ring none. Also from 'gecam': `FACE` (font
 families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', x, y)` for camera lettering (DISPLAY, DECODER, MATRIX); all give back
 their width. Under size 22, or strokes under 3 units, nothing survives the tape. `write`, `fillText` and `measureText` take English words as well and draw and measure what the player reads:

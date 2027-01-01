@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { WISHES } from '../games/backlot/shots.ts';
 import { Stage } from '../tools/lib/stage.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..'), soft = process.env['GC_GPU'] === 'swiftshader', gpu = soft ? 'swiftshader' : undefined;
@@ -60,15 +61,15 @@ describe('whoever comes while the game runs', { timeout: 1200000 }, () => {
       assert.ok(r.gt > 3, `the car from the start: ${r.gt.toFixed(1)} of a thousand dots`); assert.deepEqual(r.spot, [], 'built while everybody waited'); assert.ok(r.taxi > 3, `the one that came later: ${r.taxi.toFixed(1)}`);
     } finally { await s.close(); }
   });
-  // Ten seconds after the beginning BACKLOT's show cuts to the set of the creatures: they are added and seen in the same picture. Their shaders have to be there by then (`Director.doubles`).
+  // Soon after the beginning BACKLOT's show cuts to the set of the creatures: they are added and seen in the same picture. Their shaders have to be there by then (`Director.doubles`). Which pictures are wanted today is drawn anew with every one that is added to the list: here the creatures are the second.
   test('the creatures of BACKLOT, to whom the show cuts from one picture to the next: the card has met them before', { skip: soft && 'hundreds of pictures: only with a graphics card' }, async () => {
     const s = await Stage.open(path.join(ROOT, 'games/backlot'), { width: 960, height: 540, whole: true }); try {
       await s.call('begin', false, 1); await s.page.evalWith({ timeout: 60000 }, WATCH);
-      const r: { spot: string[]; came: number | null; left: boolean } = await s.page.evalWith({ timeout: 300000 }, async () => {
-        const w = globalThis as any, S = w.gecam.session, e = S.engine, g = S.run; S.asPlayer = true; S.selfPlay(); let came: number | null = null; const breath = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r))), ape = () => g.people.all.find((p: any) => p.id === 'creature_ape');
-        for (let k = 1; g.time < 30 && !g.over && (came === null || g.time < came + 0.5); k++) { S.step(); if (came === null && ape()) came = g.time; if (k % 6) continue; void e.draw(); await e.device.queue.onSubmittedWorkDone(); await breath(); }
+      const r: { spot: string[]; came: number | null; left: boolean } = await s.page.evalWith({ timeout: 300000 }, async (wish: number) => {
+        const w = globalThis as any, S = w.gecam.session, e = S.engine, g = S.run; S.asPlayer = true; const seen = new Set<object>(), look = (q: any, n: number): any => { if (!q || typeof q !== 'object' || seen.has(q) || n > 3) return null; seen.add(q); try { if (q.shots?.today && q.d?.programmes) return q; } catch { return null; } for (const k of Object.keys(q)) { let v: any; try { v = q[k]; } catch { continue; } const r = look(v, n + 1); if (r) return r; } return null; }, sheet = look(S, 0).shots.today; sheet.splice(0, sheet.length, ...sheet.filter((x: any) => x.n !== wish)); sheet.splice(1, 0, { n: wish, done: false, at: null }); S.selfPlay(); let came: number | null = null; const breath = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r))), ape = () => g.people.all.find((p: any) => p.id === 'creature_ape');
+        for (let k = 1; g.time < 60 && !g.over && (came === null || g.time < came + 0.5); k++) { S.step(); if (came === null && ape()) came = g.time; if (k % 6) continue; void e.draw(); await e.device.queue.onSubmittedWorkDone(); await breath(); }
         let doubles = 0; g.scene.traverse((o: any) => { if (/^double of/.test(o.name)) doubles++; }); return { spot: w.spot, came, left: !doubles };
-      });
+      }, WISHES.findIndex((x) => /\bwalk_ape\b/.test(x.moves)));
       assert.ok(r.came, 'the show never came to them: this proves nothing'); assert.deepEqual(r.spot.filter((x) => /creature/.test(x)), [], 'built while everybody waited'); assert.ok(r.left, 'the doubles are still there');
     } finally { await s.close(); }
   });

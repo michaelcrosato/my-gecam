@@ -50,6 +50,8 @@ interface Figure {
   holds?(look: Look): void;
   remove(): void;
 }
+/** What a ghost can be copied from: an aircraft, a boat, or the model of one. */
+interface Craft { readonly object: Object3D; readonly craft?: { readonly root: Object3D }; readonly gone?: boolean }
 const at = new Vector3(), speed = new Vector3(), turn = new Quaternion(), eye = new Vector3(), back = new Matrix4();
 /** Lamps of a ghost and his name shine with the same strength whatever the light: a share of what the film can hold. */
 const film = uniform(1), lit = uniform(0).onObjectUpdate(({ object }: any) => object.userData.lit ?? 0);
@@ -116,14 +118,14 @@ class Rolling implements Figure {
   remove(): void { this.object.removeFromParent(); }
 }
 
-/** An aircraft: a copy of the one the player flies himself. */
+/** An aircraft or a boat: a copy of one that is here, see `Ghosts.craft`. */
 class Flying implements Figure {
   readonly object: Object3D; readonly tall: number; readonly from = 30; readonly size = 4;
-  constructor(g: GameRun, own: Vehicle, h: Haunt) {
+  constructor(g: GameRun, own: Craft, h: Haunt) {
     const from = own.object, out = (this.object = new Group()); out.name = 'ghost'; this.tall = 2.6; from.updateWorldMatrix(true, true); back.copy(from.matrixWorld).invert();
     // As it stands at this moment, every piece where it is: rudders and flaps of a ghost do not move, and his propeller is a disc that nobody sees anyway.
     const walk = (o: Object3D): void => { if (!o.visible) return; const m = o as Mesh; if (m.isMesh && !(m as any).isInstancedMesh && !(m as any).isSkinnedMesh) { const c = new Mesh(m.geometry, m.material); c.matrixAutoUpdate = false; c.matrix.multiplyMatrices(back, m.matrixWorld); out.add(c); } o.children.forEach(walk); };
-    walk((own as any).craft.root); g.scene.add(out); haunt(out, h, 7);
+    walk(own.craft?.root ?? own.object); g.scene.add(out); haunt(out, h, 7);
   }
   show(s: readonly number[]): void { this.object.position.set(s[X], s[X + 1], s[X + 2]); this.object.quaternion.set(s[A], s[A + 1], s[A + 2], s[D]).normalize(); }
   hide(): void { this.object.visible = false; }
@@ -185,7 +187,7 @@ export class Ghosts {
   // ---- what this copy tells ---------------------------------------------------------------------------------------
   private look(): Look {
     const g = this.g, p = this.player, v = p?.vehicle as any, gun = (g as any).made?.get('weapons')?.current as { id: string } | null | undefined, holder = (g.cam as any).holder, torch = gun && /^torch/.test(gun.id) ? gun.id : p?.hasTorch && p.torch.at !== 'camera' ? 'torch' : null;
-    return { as: (p?.person as unknown as Person | null)?.id ?? this.body(this.round.me), ride: v ? (v.flight ? `air ${v.id}` : (v.look as string)) : null, hand: gun && !/^torch/.test(gun.id) ? gun.id : null, torch, films: !v && !gun && !!holder?.own && g.engine.view.model.id !== 'cctv' };
+    return { as: (p?.person as unknown as Person | null)?.id ?? this.body(this.round.me), ride: v ? (v.flight ? `air ${v.id}` : 'helm' in v ? `sea ${v.id}` : (v.look as string)) : null, hand: gun && !/^torch/.test(gun.id) ? gun.id : null, torch, films: !v && !gun && !!holder?.own && g.engine.view.model.id !== 'cctv' };
   }
   /** Whose body somebody has who walks about without one: the game's choice, or an adult who is packed anyway, each player another one. */
   private body(n: number): string | null {
@@ -218,10 +220,14 @@ export class Ghosts {
     const h: Haunt = { share: 0, tint: new Color(who.color) }, figure = this.figure(look, h, who.id); return { look, haunt: h, figure, tag: new Tag(this.g, who.name, who.color), there: 0, kept: new Map([[figureOf(look), figure]]), next: null, built: -9, guess: true };
   }
   private figure(look: Look, h: Haunt, n: number): Figure | null {
-    const g = this.g, items = g.assets.source.items, own = this.player?.vehicle as any;
-    if (look.ride === 'air') return own?.flight ? new Flying(g, own, h) : null;
+    const g = this.g, items = g.assets.source.items; if (look.ride === 'air' || look.ride?.startsWith('sea ')) { const c = this.craft(look.ride); return c ? new Flying(g, c, h) : null; }
     if (look.ride) return look.ride === ELSE ? null : new Rolling(g, look.ride, h);
     const as = look.as && items[look.as]?.kind === 'person' && g.assets.has(look.as) ? look.as : this.body(n); return as ? new Walker(g, look, as, h, n) : null;
+  }
+  /** What a ghost in the air or on the water is a copy of: the aircraft the player flies himself, or one in his own world; a boat as it comes from the library, for on one that lies in his own world stands what he has put there, and it may not be drawn just now; that one only if the library has none. */
+  private craft(ride: string): Craft | null {
+    const { g } = this, { items } = g.assets.source, own = this.player?.vehicle as any, fleet = (g as any).made?.get('vehicles') as Vehicles | undefined; if (ride === 'air') return own?.flight ? own : (fleet?.flying as readonly Craft[] | undefined)?.find((a) => !a.gone) ?? null;
+    const id = ride.slice(4); return Object.hasOwn(items, id) && items[id]!.kind === 'boat' && g.assets.has(id) ? { object: g.assets.get<{ scene: Object3D }>(id, 'boat').scene } : (fleet?.boats as readonly (Craft & Vehicle)[] | undefined)?.find((b) => b.id === id && !b.gone) ?? null;
   }
   /**
    * Another copy says what its player looks like, or asks. It is somebody else's page, and he can make it say anything: what counts is a person, a car or a thing for the hand that this page has.
@@ -233,7 +239,7 @@ export class Ghosts {
   private read(m: { [K in keyof Look]?: unknown }): Look {
     const { g } = this, { items } = g.assets.source, one = (v: unknown, kind: string): string | null => (typeof v === 'string' && Object.hasOwn(items, v) && items[v]!.kind === kind && g.assets.has(v) ? v : null), thing = (v: unknown): string | null => (typeof v === 'string' && holdable(g, v) ? v : null);
     const car = (v: string): string => { const [id, wear, more] = v.split('|'); return one(id, 'vehicle') && more === undefined && (wear === undefined || Object.hasOwn(WEARS, wear)) ? v : ELSE; };
-    return { as: one(m.as, 'person'), ride: typeof m.ride !== 'string' ? null : m.ride.startsWith('air ') ? 'air' : car(m.ride), hand: thing(m.hand), torch: thing(m.torch), films: m.films === true };
+    return { as: one(m.as, 'person'), ride: typeof m.ride !== 'string' ? null : m.ride.startsWith('air ') ? 'air' : m.ride.startsWith('sea ') ? (this.craft(m.ride) ? m.ride : ELSE) : car(m.ride), hand: thing(m.hand), torch: thing(m.torch), films: m.films === true };
   }
   private dress(s: Shown, n: number): void {
     const look = s.next!, key = figureOf(look); if (s.guess && key !== figureOf(s.look)) { s.figure?.remove(); s.figure = null; s.kept.clear(); } s.guess = false; // somebody he never was

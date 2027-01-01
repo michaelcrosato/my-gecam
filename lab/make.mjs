@@ -1,5 +1,5 @@
 // node lab/make.mjs   The start page as 52in1.com/lab has it: PACKAGE/games/gecam/, one folder with the page, its footage and the finished games, and PACKAGE/covers/gecam/.
-// Before it: ./gecam package for BACKLOT and each of the five games, ./gecam build games/interview, node lab/film.mjs. Then, over there: pnpm ingest <this folder>/PACKAGE
+// Before it: ./gecam package for BACKLOT and each of the seven games, ./gecam build games/interview, node lab/film.mjs. Then, over there: pnpm ingest <this folder>/PACKAGE
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 import { loadingScreen, stagesOf, TEXT } from '../tools/lib/loading.mjs';
@@ -8,21 +8,23 @@ import { glyph } from '../engine/src/input/glyphs.ts';
 import { DISPLAY, dots, romSVG } from '../engine/src/ui/rom.ts';
 
 const HERE = import.meta.dirname, ROOT = path.join(HERE, '..'), RAW = path.join(HERE, 'out/raw'), OUT = path.join(HERE, 'PACKAGE/games/gecam'), COVERS = path.join(HERE, 'PACKAGE/covers/gecam');
-const GAMES = { backlot: 'tape', 'big-feet': 'station', wangan: 'race', kestrel: 'film', warrant: 'evidence', tape4: 'tape' }, WHO = { model: 'Claude Opus 5.6', effort: 'max', harness: 'Claude Code' };
+const GAMES = { backlot: 'tape', 'night-ferry': 'tape', 'lights-out': 'tape', 'big-feet': 'station', wangan: 'race', kestrel: 'film', warrant: 'evidence', tape4: 'tape' }, WHO = { model: 'Claude Opus 5.6', effort: 'max', harness: 'Claude Code' };
 const read = (f) => fs.readFileSync(path.join(HERE, f), 'utf8'), mb = (n) => `${(n / 1e6).toFixed(1)} MB`, stop = (t) => { console.error(t); process.exit(1); }, newer = (a, b) => !fs.existsSync(b) || fs.statSync(a).mtimeMs > fs.statSync(b).mtimeMs;
 for (const d of ['film', 'pics', 'play', 'fonts']) fs.mkdirSync(path.join(OUT, d), { recursive: true }); fs.mkdirSync(COVERS, { recursive: true });
 const ffmpeg = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a], { stdio: 'inherit' });
 
 // ---- the games, each with the way back to this page
-const loads = [], USAGE = '<meta name="gecam:usage" content="added on import">';
+const loads = [], saves = [], USAGE = '<meta name="gecam:usage" content="added on import">';
 /** What their first versions took (bench/README.md), for the credits of each: the packer leaves that line to whoever publishes. */
-const FIRST = { backlot: 'One night, and a dozen agents side by side', 'big-feet': '52 minutes and $4.63', wangan: '61 minutes and $3.32', kestrel: '57 minutes and $4.36', warrant: '73 minutes and $5.82', tape4: '47 minutes and $4.47' };
+const FIRST = { backlot: 'One night, and a dozen agents side by side', 'night-ferry': '104 minutes', 'lights-out': '92 minutes', 'big-feet': '52 minutes and $4.63', wangan: '61 minutes and $3.32', kestrel: '57 minutes and $4.36', warrant: '73 minutes and $5.82', tape4: '47 minutes and $4.47' };
 for (const [id, style] of [...Object.entries(GAMES), ['post-and-all', 'station']]) {
   const dir = path.join(ROOT, 'games', id === 'post-and-all' ? 'interview' : id), packed = path.join(dir, 'PACKAGE/games'), from = id === 'post-and-all' ? path.join(dir, 'game.html') : fs.existsSync(packed) ? path.join(packed, fs.readdirSync(packed).find((f) => f.endsWith('.html'))) : '';
   if (!from || !fs.existsSync(from)) stop(`${path.relative(ROOT, dir)} is not built yet.`); const page = fs.readFileSync(from), at = page.indexOf('<title>'); if (at < 0 || at > 2e5) stop(`${from}: no title in its head`);
   const home = Buffer.from(`<meta name="gecam:home" content="../index.html#/${id}">\n`), took = FIRST[id], use = page.indexOf(USAGE); if (took && use < at) stop(`${from}: the line for what it took is not where it was`);
   const rest = took ? [page.subarray(at, use), Buffer.from(USAGE.replace('added on import', took.includes('$') ? `${took} of tokens for the first version. It has grown since` : took)), page.subarray(use + USAGE.length)] : [page.subarray(at)];
   fs.writeFileSync(path.join(OUT, 'play', `${id}.html`), Buffer.concat([page.subarray(0, at), home, ...rest]));
+  // For 52in1 all of this is one thing, and so is what a player keeps in it: the first page names the keys of all the games (https://52in1.com/lib/hub/saves.md).
+  saves.push(.../<meta name="hub:saves" content="([^"]*)">/.exec(page.subarray(0, page.indexOf('</head>') < 0 ? 2e5 : page.indexOf('</head>')).toString())?.[1].split(', ') ?? []);
   const title = /<title>(.*?)(?: — .*)?<\/title>/.exec(page.subarray(at, at + 400).toString())[1]; loads.push(`<template id="load-${id}">${loadingScreen({ title, style, text: TEXT, stages: stagesOf(), id }).html}</template>`);
 }
 
@@ -37,7 +39,8 @@ for (const f of fs.readdirSync(RAW).filter((x) => x.endsWith('.mkv') && !x.inclu
 // ---- the page
 const fonts = ['broadcast', 'hand', 'typewriter', 'race', 'gothic-jp', 'film']; for (const f of fonts) fs.copyFileSync(path.join(ROOT, 'library/fonts', `${f}.woff2`), path.join(OUT, 'fonts', `${f}.woff2`));
 const css = read('page/page.css').replace('{{loading-css}}', () => loadingScreen({ title: '', text: TEXT, stages: stagesOf(), id: '' }).css.trim()), js = read('page/page.js').replace('{{glyphs}}', () => JSON.stringify({ cross: glyph('cross'), a: glyph('cross', 'xbox'), enter: glyph('Enter', 'playstation', 'Enter') }));
-const html = read('page/index.html').replace('{{css}}', () => css).replace('{{js}}', () => js).replace('{{loading}}', () => loads.join('\n')).replace(/\{\{rom:([^}]*)\}\}/g, (_, t) => romSVG(t)).replace(/\{\{(\w+)\}\}/g, (_, k) => WHO[k] ?? stop(`{{${k}}} in the page`));
+const html = read('page/index.html').replace('{{css}}', () => css).replace('{{js}}', () => js).replace('{{loading}}', () => loads.join('\n')).replace(/\{\{rom:([^}]*)\}\}/g, (_, t) => romSVG(t)).replace(/\{\{(\w+)\}\}/g, (_, k) => ({ ...WHO, saves: saves.join(', ') })[k] ?? stop(`{{${k}}} in the page`));
+if (saves.length > 16 || saves.join(', ').length > 300) stop(`hub:saves would have ${saves.length} names in ${saves.join(', ').length} letters: 52in1 takes 16 in 300`);
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 
 // ---- its emblem: the deck's own arrow on its own blue

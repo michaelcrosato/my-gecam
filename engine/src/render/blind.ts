@@ -13,7 +13,7 @@ export class Blind {
   readonly lighting = { width: 480, height: 324 };
   readonly overscan = 1.12;
   /** As the rules see him: what his own window is like only his copy knows. */
-  readonly shape = TV;
+  readonly shape = TV; whole = false;
   readonly settings = undefined;
   readonly settling = false;
   index = 0;

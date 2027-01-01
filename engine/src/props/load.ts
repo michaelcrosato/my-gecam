@@ -105,12 +105,13 @@ function keep(m: Material): void { m.userData.keep = true; for (const k in m) { 
 /** Registers the loaders. Called once by the props part. */
 export function registerLoaders(): void {
   // data.surfaces: { materialName or '*': Surface } says how its materials treat light (lampshade, curtain, mirror, ...).
-  Assets.loader('model', async (item, get): Promise<Prefab> => {
+  const model = async (item: LibraryItem, get: (name: string) => Promise<Uint8Array<ArrayBuffer>>): Promise<Prefab> => {
     const scene = await glb(await get('model'), item.covers, item.id), special = item.data?.surfaces as Record<string, object> | undefined;
     if (item.met) Assets.shapes(scene).forEach((g, i) => { if (item.met![i] === '1') askBody(g); }); // the first world stands bodies on them as soon as it has them
     if (special) scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) for (const x of Array.isArray(m.material) ? m.material : [m.material]) { const s = special[x.name] ?? special['*']; if (s) x.userData.surface = { ...x.userData.surface, ...s }; } });
     const cut = cutOuts(scene); return { item, scene, size: item.data?.size ?? [1, 1, 1], ground: item.data?.surface, covers: cut.length ? cut.map((m) => m.userData.cover) : undefined };
-  });
+  };
+  Assets.loader('model', model);
   Assets.loader('material', async (item, get): Promise<Tile> => {
     const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { of: item.id, srgb: k === 'color', tile: true, cut: k === 'color' && !!item.data?.cut && !item.covers }) : null)));
     const m = new MeshStandardMaterial({ map: color, normalMap: normal, roughnessMap: orm, metalnessMap: item.data?.metal ? orm : null, roughness: orm ? 1 : item.data?.rough ?? 0.85, metalness: item.data?.metal ? 1 : 0, color: new Color(item.data?.tint ?? 0xffffff) });

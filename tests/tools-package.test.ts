@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 
 /** What `package.mjs` gets instead of a build, a browser, a place on the graphics card and 52in1's checker. */
 const G = globalThis as any, checks: string[] = (G.checks = []), stub = (code: string): string => `data:text/javascript,${encodeURIComponent(code)}`, INSTEAD: Record<string, string> = {
-  './more.mjs': stub('export const kb = (n) => `${n} B`, author = () => ({ model: "m", effort: "max", harness: "h" }), buildGame = (...a) => globalThis.builds(...a);'), './queue.mjs': stub('export const takeSlot = async () => () => {}, running = () => 1;'), './chrome.mjs': stub('export const launch = (...a) => globalThis.launches(...a);'),
+  './more.mjs': stub('export const kb = (n) => `${n} B`, asks = () => "", author = () => ({ model: "m", effort: "max", harness: "h" }), buildGame = (...a) => globalThis.builds(...a);'), './queue.mjs': stub('export const takeSlot = async () => () => {}, running = () => 1;'), './chrome.mjs': stub('export const launch = (...a) => globalThis.launches(...a);'),
   'node:child_process': stub('export const spawn = (_, [, dir]) => ({ once: (_, f) => setImmediate(f, globalThis.checks.push(dir) && 0) });'),
 };
 registerHooks({ resolve: (what, from, next) => (INSTEAD[what] && /tools\/lib\/package\.mjs/.test(from.parentURL ?? '') ? { url: INSTEAD[what], shortCircuit: true } : next(what, from)) });

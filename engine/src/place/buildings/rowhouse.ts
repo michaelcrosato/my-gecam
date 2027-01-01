@@ -15,7 +15,7 @@ import { SEED, seeded } from './seed.ts';
 import { surround } from './surround.ts';
 
 export interface RowhouseOptions {
-  at?: Place; facing?: Facing; state?: State; clutter?: number; lights?: 'some' | 'on' | 'off';
+  at?: Place; facing?: Facing; state?: State; clutter?: number; /** What has doors and drawers opens: listed in `.opens`. */ opens?: boolean; lights?: 'some' | 'on' | 'off';
   /** Is the front door locked? A raid kicks it in. */
   locked?: boolean;
   /** The street with the rows of neighbours, and the alley behind. */
@@ -59,7 +59,7 @@ export function facingIn(b: any): number { const e = b.m.elements; return 180 + 
 
 /** Run-down brick row house in Baltimore, 1996: street, two storeys of rooms, back yard, alley. */
 export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
-  const v = options('place.rowhouse', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'squalid'], clutter: 'number?', lights: ['some|on|off', 'some'], locked: ['boolean', true], street: ['boolean', true], cars: ['integer', 3], trees: 'any?', seed: SEED }), trees = new Trees('place.rowhouse', v.trees);
+  const v = options('place.rowhouse', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'squalid'], clutter: 'number?', opens: ['boolean', false], lights: ['some|on|off', 'some'], locked: ['boolean', true], street: ['boolean', true], cars: ['integer', 3], trees: 'any?', seed: SEED }), trees = new Trees('place.rowhouse', v.trees);
   const rng = seeded(g, 'rowhouse', v.seed), look = new Look(g), age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.35, old = '#c8bea4', D = (o: object = {}) => ({ style: 'panel', color: old, open: rng.chance(0.5) ? rng.range(0.55, 1) : 0, ...o });
   const rooms = [room('living', 0, [[-2.2, 1.6, 2.2, 6.0]]), room('hallway', 0, [[1.08, -2.0, 2.2, 1.6]], 'stairs'), room('dining', 0, [[-2.2, -2.0, 1.08, 1.6]]), room('kitchen', 0, [[-2.2, -6.0, 2.2, -2.0]]),
     room('hallway', 1, [[-0.1, -3.0, 2.2, 1.6], [0.3, -4.2, 2.2, -3.0]], 'landing'), room('bedroom', 1, [[-2.2, 1.6, 2.2, 6.0]]), room('child', 1, [[-2.2, -3.0, -0.1, 1.6]]), room('bedroom', 1, [[-2.2, -6.0, 0.3, -3.0]]), room('bathroom', 1, [[0.3, -6.0, 2.2, -4.2]])];
@@ -70,7 +70,7 @@ export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
   cutWindow(plan, 0, 'x', 6.0, 0.95, 1.75, 0.8, 1.5, sash); for (const x of [-1.1, 1.1]) cutWindow(plan, 1, 'x', 6.0, x, 0.9, 0.62, 1.5, sash); cutWindow(plan, 0, 'x', -6.0, -0.6, 1.0, 1.02, 1.15, sash); cutWindow(plan, 1, 'x', -6.0, -1.0, 0.9, 0.7, 1.4, sash); cutWindow(plan, 1, 'x', -6.0, 1.25, 0.6, 1.25, 0.8, sash);
   const p = placeOf(g, v.at, v.facing), out = skin('brick', look, rng.fork('skin'), age)!; p.at.y += DROP; out.plinth = { material: out.wall, height: DROP };
   out.skip = (w) => w.axis === 'z'; // the neighbours' walls
-  return construct({ g, where: 'place.rowhouse', at: p.at, facing: p.facing, plan, state: v.state, rng, outside: out, furniture: true, clutter: v.clutter, lights: v.lights, windowLight: 0.65, extra: function* (c) {
+  return construct({ g, where: 'place.rowhouse', at: p.at, facing: p.facing, plan, state: v.state, rng, outside: out, furniture: true, clutter: v.clutter, opens: v.opens, lights: v.lights, windowLight: 0.65, extra: function* (c) {
     const { b, solids } = c, r = rng.fork('outside'), F = 6.0 + out.depth, B = -6.0 - out.depth; b.zone = 'outside';
     flatRoof(c, 0.1); const topY = TOP + 0.35; b.at(-W / 2, 0, F, 0, () => { b.box(out.wall, 0, TOP - 0.04, -0.3, W, topY, 0, 'YZz'); cornice(b, look.paint('#4a3a30', { rough: 0.6, age: 0.8 }), W, topY - 0.5); });
     const marble = tileOr(look, 'stucco_white', { age: 0.7, tint: '#dcd7cb' }, '#cfcac0'); // three worn white steps, straight onto the pavement
@@ -82,7 +82,7 @@ export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
     yield; yardAndAlley(c, r, B, v.street ? END : W / 2, trees); yield; if (v.street) yield* street(c, r, F, B, v.cars);
     if (trees.left) { const G = new Garden(g, look, r.fork('more trees'), undefined, trees), y = -DROP - 0.01; G.fill(c, v.street ? [{ at: [27 - END, B - 17.6, END - 27, B - 13.6], y: () => y }] : []); c.zone('outside').add(G.commit(solids)); } // in the strip of grass beyond the alley
     yield; // The street is paved from the row to the alley and to the doors across; the neighbours' yards and what lies round the corners is plain ground.
-    const E = END, a = B - 12.6, far = F + 14.1; surround(c, 'city', v.street ? [-E, a - 6, E, F + 27] : [-3, B - 13, 3, F + 3], -DROP, r.fork('far'), v.street, v.street ? ([[-E, a + 4.4, -2.2, B], [2.2, a + 4.4, E, B], [-E, B, 26 - E, F], [E - 26, B, E, F], [-E, a - 6, 26 - E, a], [E - 26, a - 6, E, a], [-E, far, E, F + 27]] as [number, number, number, number][]).map((at) => ({ at })) : []);
+    const E = END, a = B - 12.6, far = F + 14.1; surround(c, 'city', v.street ? [-E, a - 6, E, F + 27] : [-3, B - 13, 3, F + 3], -DROP, r.fork('far'), v.street, v.street ? ([[-E, a + 4.4, -2.2, B], [2.2, a + 4.4, E, B], [-E, B, 26 - E, F], [E - 26, B, E, F], [-E, a - 6, 26 - E, a], [E - 26, a - 6, E, a], [-E, far, E, F + 27]] as [number, number, number, number][]).map((at) => ({ at })) : [], null, undefined, v.street ? { road: F + 7.05 } : {});
     void steps; void wire;
   }, after: (c, h) => { const w = (x: number, z: number, y = -DROP) => c.root.localToWorld(new Vector3(x, y, z)); h.spots.street = w(-1.45, 13.2); h.spots.pavement = w(-1.45, 8.2); h.spots.yard = w(0, -10.5); h.spots.alley = w(-1, -16.6); (h.door('living', 'outside') as any).front = true; } });
 }
@@ -91,7 +91,9 @@ function yardAndAlley(c: Construction, r: Random, B: number, wide: number, trees
   for (let z = Z; z < B - 0.05; z += 2.05) for (const x of [-2.2, 0]) b.tinted(r.range(0.75, 1.05), () => b.box(slab, x + 0.006, y - 0.1, z + 0.006, x + 2.194, y + r.bell(0.008), z + 2.044, 'xXYzZ')); solids.box('concrete', -wide, y - 0.5, Z - 4.4, wide, y, B);
   wireFence(b, solids, look, [[-2.2, B], [-2.2, Z]], 1.25, y); boardFence(b, solids, look, [[2.2, B], [2.2, Z]], 1.7, () => y, r); wireFence(b, solids, look, [[-2.2, Z], [0.7, Z]], 1.25, y); // a gap at the back is the gate
   const put = (id: string, x: number, z: number, f: number, q: object = {}) => { if (look.has(id)) g.props.add(id, { on: zone, at: [x, y, z], facing: f, ...q }); };
-  put('trash_can_rusty', -1.7, B - 1.0, 180); put('trash_can_full', -1.65, B - 1.9, 90); put('trash_bag', -1.1, B - 0.6, 30); put('clothesline', 0, B - 4.4, 90); put('bicycle', 1.75, B - 4.0, 182); put('mattress_double', -1.95, B - 5.6, 90, { tilt: 84 }); put('milk_crate', 0.9, B - 5.2, 20); put('tyre_old', -1.4, Z + 0.8, 0); put('litter_spread', 0.4, Z - 1.5, 0); put('shopping_cart', -1.0, Z - 1.9, 100);
+  put('trash_can_rusty', -1.7, B - 1.0, 180); put('trash_can_full', -1.65, B - 1.9, 90); put('trash_bag', -1.1, B - 0.6, 30); put('clothesline', 0, B - 4.4, 90); put('bicycle', 1.9, B - 4.0, 92); put('mattress_double', -1.95, B - 5.6, 90, { tilt: 84 }); put('milk_crate', 0.9, B - 5.2, 20); put('tyre_old', -1.4, Z + 0.8, 0); put('litter_spread', 0.4, Z - 1.5, 0); put('shopping_cart', -1.0, Z - 1.9, 100);
+  // The lines go over both fences, to a post in either neighbour's yard.
+  if (look.has('clothesline')) { const iron = look.paint('#6d6f6c', { rough: 0.6, metal: 0.3, age: 0.8 }); for (const x of [-3.62, 3.62]) { b.bar(iron, [[x, y - 0.1, B - 4.4], [x, y + 2.12, B - 4.4]], 0.036, 8); b.bar(iron, [[x, y + 2.08, B - 6.75], [x, y + 2.08, B - 2.05]], 0.024, 6); solids.box('metal', x - 0.04, y, B - 4.44, x + 0.04, y + 2.1, B - 4.36); } }
   const G = new Garden(g, look, r.fork('weeds'), undefined, trees); for (let i = 0; i < 90; i++) { const s = r.pick([[-2.1, r.range(Z, B)], [2.08, r.range(Z, B)], [r.range(-2.1, 2.1), Z + 0.1], [r.range(-14, 14), Z - 0.2], [r.range(-14, 14), Z - 4.2]]); G.tuft(s[0] + r.bell(0.05), y, s[1] + r.bell(0.05), r.range(0.4, 1.3)); } if (r.chance(0.7) || trees.left) G.tree(-6.6, y, Z + 2.4, 7); zone.add(G.commit(solids));
 }
 function* street(c: Construction, r: Random, F: number, B: number, cars: number): Generator<unknown, void, void> {

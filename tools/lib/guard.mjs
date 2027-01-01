@@ -15,6 +15,8 @@ async function family(root) {
   const ours = (pid) => { for (let p = pid, n = 0; p && n < 40; p = all.get(p)?.up, n++) if (p === root) return true; return false; };
   return [...all].filter(([pid]) => ours(pid)).map(([pid, x]) => ({ pid, bytes: x.bytes }));
 }
+/** Bytes that these programs hold together, what several of them share counted once; null where nobody says so. */
+export function heldBy(pids) { let all = 0; for (const p of pids) try { all += +/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))[1] * 1024; } catch { /* ended meanwhile, or no Linux */ } return all || null; }
 /** What one program of a game or a test may hold: far more than any needs, far less than the computer has. */
 export const LIMIT = +(process.env.GECAM_LIMIT ?? 0) || Math.min(6e9, os.totalmem() * 0.4);
 /** Watches a program and everything it started. `over({ pid, bytes })` is called once for each of them that holds more than `limit` bytes: a run of tests goes on after one of them was stopped, and the next may be as bad. Returns the function that ends the watch. */

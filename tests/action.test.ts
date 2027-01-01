@@ -143,6 +143,16 @@ describe('effects', () => {
   test('every kind bursts, streams, and is gone again by itself', () => {
     for (const k of KINDS) { const { fx, run } = lab({ player: false }); fx.burst(k, V(0, 1, -4)); assert.ok(fx.sprites.n + Object.values((fx.bits as any).bits as { moving: boolean }[][]).flat().filter((b) => b.moving).length > 0, k); const s = fx.stream(k, V(1, 0.5, -4)); run(1); s.stop(); run(k === 'explosion' ? 22 : 13); assert.equal(fx.sprites.n, 0, `${k} left ${fx.sprites.n}`); assert.equal((fx as any).streams.length, 0, k); }
   });
+  test('smoke, steam and dust take a colour, and only what is made with it has it; what glows has its own', () => {
+    const { fx, run } = lab({ player: false }), tones = (): number[] => { const f = (fx.sprites as any).f as Float32Array[]; return Array.from({ length: fx.sprites.n }, (_, i) => f[13]![i]! / f[15]![i]!); };
+    fx.burst('smoke', [0, 1, -4], { color: '#c8401e' }); assert.ok(fx.sprites.n > 5 && tones().every((t) => t > 20), `${tones()}`); const n = fx.sprites.n; fx.burst('smoke', V(0, 1, -4)); assert.ok(tones().slice(n).every((t) => t < 1.2), 'the next one is grey again');
+    fx.sprites.clear(); fx.stream('smoke', [0, 0, -4], { color: '#2a50c8' }); run(1); assert.ok(fx.sprites.n > 1 && tones().every((t) => t < 0.1), `${tones()}`);
+    explains(() => fx.burst('fire', V(0, 0, 0), { color: '#c8401e' }), /colour of its own/, /smoke/); explains(() => fx.stream('smoke', V(0, 0, 0), { color: 'orange' }), /orange/, /#c8401e/);
+  });
+  test('a place is also a thing that is there: an effect goes off and a mark is left where it stands now, whatever it hangs on', () => {
+    const { g, fx, run } = lab({ player: false }), deck = new THREE.Group(), spot = new THREE.Object3D(); deck.position.set(4, 0, -6); spot.position.set(3, 0.02, 0); deck.add(spot); g.scene.add(deck); const near = (x: number, z: number): boolean => Math.hypot(x - 7, z + 6) < 0.8;
+    const m = new THREE.Matrix4(), p = V(0, 0, 0); let marks = 0; fx.burst('dust', spot); fx.mark('scorch', spot, V(0, 1, 0)); run(1 / 60); assert.ok(fx.sprites.n > 3); for (let i = 0; i < fx.sprites.n; i++) { fx.sprites.place(i, p); assert.ok(near(p.x, p.z), `dust at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); } for (let i = 0; i < fx.marks.mesh.count; i++) { fx.marks.mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); if (near(p.x, p.z)) marks++; } assert.equal(marks, 1);
+  });
   test('never more than there is room for, however much is asked', () => { const { fx, run } = lab({ player: false }); for (let i = 0; i < 60; i++) fx.burst('smoke', V(0, 1, -4), { count: 400 }); for (let i = 0; i < 40; i++) fx.burst('glass', V(0, 1, -4), { size: 3 }); assert.ok(fx.sprites.n <= 4096); run(0.2); for (let i = 0; i < 2000; i++) for (const m of MARKS) fx.mark(m, V(i * 0.01, 0, 0), V(0, 1, 0)); run(0.1); assert.ok(fx.marks.mesh.count < 1100); });
   test('streams follow their object and end with it', () => { const { g, fx, run } = lab({ player: false }), o = new THREE.Object3D(); g.scene.add(o); fx.stream('fire', o); run(1, () => { o.position.x += 0.05; }); const lamp = (fx as any).streams[0].lamp; assert.ok(Math.abs(lamp.position.x - o.position.x) < 0.2, 'the light comes along'); assert.ok(lamp.level > 0.3); o.removeFromParent(); run(4); assert.equal((fx as any).streams.length, 0); assert.equal(lamp.parent, null); });
   test('a fire ends with whatever it hangs on, also with what that was a part of, and its crackling with it; put out it falls silent as well', () => {
@@ -242,6 +252,10 @@ test('the button acts on what one looks at; a house\'s doors and switches give w
   g.player.heading = 0; add(at(0.15, 1.4, -1), 'switch', { weak: true }); assert.equal(use(), 'switch', 'alone it works'); const box = add(at(-0.2, 1.1, -1.4), 'box'); assert.equal(use(), 'box');
   add(at(-0.2, 0.05, -1.2), 'cable on the floor'); g.player.pitch = -45; run(0.02); g.player.pitch = -45; assert.equal(use(), 'cable on the floor', 'looking down'); g.player.pitch = 0; assert.equal(use(), 'box'); box.remove(); g.player.heading = 180; assert.equal(use(), '', 'nothing behind the back');
 });
+test('a door right before him gives way to whatever he looks at beyond it; a note beside it does not keep it shut', () => {
+  for (const order of ['the door first', 'the door last']) { const { g, press, run } = lab(), got: string[] = [], me = g.player.position, add = (x: number, y: number, z: number, label: string, o = {}) => g.player.usable([me.x + x, me.y + y, me.z + z], { label, use: () => got.push(label), ...o }), use = (): string => { got.length = 0; press('interact'); run(0.05); return got.join(); }, door = (): void => { add(0, 1.5, -0.7, 'door', { weak: true }); }, line = (): any => add(0, 1.5, -2, 'line');
+    g.player.heading = 0; let far: any; if (order === 'the door first') { door(); far = line(); } else { far = line(); door(); } assert.equal(use(), 'line', order); far.remove(); assert.equal(use(), 'door'); add(0.75, 1.5, -1.1, 'note'); assert.equal(use(), 'door', `${order}: he looks at the door, and the note hangs beside it`); g.player.heading = 34; run(0.02); assert.equal(use(), 'note', 'he looks at the note'); }
+});
 test('one long press is one use, and he may let go of the button anywhere', () => {
   const { g, pad, run } = lab(), got: string[] = [], a = g.player.usable(V(0, 1.2, -1.2), { label: 'A', hold: 0.5, use: () => got.push('A') }), b = g.player.usable(V(0, 1.2, 1.2), { label: 'B', hold: 0.5, use: () => got.push('B') });
   pad.down.add('interact'); run(0.8); assert.deepEqual(got, ['A']); g.player.heading = 180; run(0.8); assert.deepEqual(got, ['A'], 'still the same press'); g.player.heading = 90; run(0.1); pad.down.delete('interact'); run(0.3); pad.down.add('interact'); run(0.1); g.player.heading = 180; run(0.8); assert.deepEqual(got, ['A', 'B'], 'let go of and pressed again while nothing was at hand');
@@ -284,6 +298,40 @@ test('a wall as thin as those of a house stands before what lies right behind it
   { const it = lies(0, 0.6, -0.8); with_([box(0, 0.45, -0.8, 1, 0.9, 0.5)], () => { run(0.3); assert.equal(use(), 'it', 'in a chest of drawers'); }); it.remove(); }
   { const it = lies(0, 0.05, -1); with_([box(0, 0.72, -0.9, 1.6, 0.06, 0.8)], () => { run(0.3); assert.equal(use(), 'it', 'under a table'); }); it.remove(); }
   { const it = lies(0, 0.05, -1.25); with_([box(0, 0.25, -0.85, 1.6, 0.5, 0.5)], () => { run(0.3); assert.equal(use(), 'it', 'behind a bench'); }); it.remove(); } assert.ok(me.length() < 0.1);
+});
+describe('what holds him', () => {
+  test('under something low he stays down until he is out from under it, however he lets go of the button', () => {
+    for (const y of [1.25, 1.7]) { const { g, pad, run } = lab({ lens: 'hand' }); g.world.add(box(0, y + 0.1, -3, 4, 0.2, 3)); pad.down.add('crouch'); run(0.5); pad.y = 1; run(3.2); pad.y = 0; pad.down.delete('crouch'); run(1.5); assert.ok(g.player.crouching && g.engine.eye.position.y < 1, `under ${y} m: his eyes are at ${g.engine.eye.position.y.toFixed(2)}`); pad.y = 1; run(2.6); assert.ok(g.player.position.z < -4.8 && !g.player.crouching && g.engine.eye.position.y > 1.4, 'out of it he stands up by himself'); }
+    const { g, pad, run } = lab(); pad.down.add('crouch'); run(0.5); pad.down.delete('crouch'); run(0.1); assert.ok(!g.player.crouching, 'in the open at once');
+  });
+  test('whom a scene holds still, or who falls, has let go of what he was at', () => {
+    for (const stop of ['frozen', 'dead']) { const { g, pad, run } = lab(); let used = 0; g.player.usable([0, 0, -1], { label: 'Saw', hold: 2, use: () => used++ }); pad.down.add('interact'); run(1.4); const [saw] = g.player.usables; assert.ok(g.player.progress(saw) > 0.6); if (stop === 'dead') g.player.hurt(1e6); else g.player.frozen = true; run(0.5); assert.ok(g.player.progress(saw) === 0 && g.player.atHand === null, stop); g.player.frozen = false; run(1.4); assert.equal(used, 0, 'it begins anew'); run(0.8); assert.equal(used, stop === 'dead' ? 0 : 1); }
+  });
+  test('along a line: to its ends, round its corners, over its heights; and he sees no further than he is allowed to', () => {
+    const { g, pad, run } = lab(), p = g.player, at = () => p.position.toArray().map((x: number) => +(x + 0).toFixed(1)); let yaw = 0, pitch = 0; pad.look = () => ({ yaw, pitch }); g.world.add(box(1.5, 1, 3, 0.2, 2, 2));
+    p.walk({ at: [0, 3.4], facing: 0 }); p.limits({ along: [[-2.6, 3], [2.6, 3]], turn: [-60, 30], tilt: 20 }); assert.deepEqual(at(), [0, 0, 3], 'put on it at once'); pad.x = 1; run(1); assert.ok(Math.abs(p.speed - 1.75) < 0.02); run(1.5); assert.deepEqual(at(), [2.6, 0, 3], 'through whatever stands in the way'); assert.equal(p.speed, 0); pad.x = 0; pad.y = 1; run(1); assert.deepEqual(at(), [2.6, 0, 3], 'straight across is neither way');
+    pad.y = 0; yaw = -0.05; pitch = 0.05; run(1); assert.ok(Math.abs(p.heading - 30) < 0.01 && Math.abs(p.pitch - 20) < 0.01, `${p.heading}, ${p.pitch}`); yaw = 0.05; pitch = -0.05; run(1.5); assert.ok(Math.abs(p.heading - 300) < 0.01 && Math.abs(p.pitch + 20) < 0.01, `${p.heading}, ${p.pitch}`); yaw = pitch = 0;
+    p.warp([1, 3], 0); p.limits({ along: [[0, 0], [0, -4], [4, -4]] }); p.warp([0, -4], 90); pad.y = 1; run(1); assert.ok(p.position.x > 1.4 && Math.abs(p.position.z + 4) < 0.01, 'from the corner on round it'); p.limits({ along: [[0, 0, 0], [0, 3, -4]] }); p.heading = 0; run(5); assert.deepEqual(at(), [0, 3, -4], 'up to where it ends'); p.limits(null); run(2); assert.ok(p.position.y < 0.1 && p.position.z < -5, `and off it he falls and walks: ${at()}`);
+  });
+  test('he stays: no stick, no floor, no blow moves him; a faster or slower pace holds until it is changed; the next walk frees him', () => {
+    const { g, pad, run } = lab(), p = g.player; g.world.add(box(5, 0.25, 5, 0.5, 0.5, 0.5)); p.walk({ at: [5, -0.4, 5], facing: 90 }); p.limits({ stay: true, turn: 0 }); pad.y = 1; pad.fresh.add('jump'); run(1); p.hurt(30, V(0, 1, 5)); run(0.5); assert.deepEqual(p.position.toArray(), [5, -0.4, 5]); assert.equal(p.heading, 90); pad.fresh.delete('jump');
+    p.walk({ at: [0, 0], facing: 0 }); p.pace = 0.5; run(1); assert.ok(Math.abs(p.speed - 0.875) < 0.01); p.pace = 0; run(1); assert.ok(p.speed < 0.01); p.pace = 1; run(1); assert.ok(p.speed > 1.7);
+    explains(() => p.limits({ stay: true, along: [[0, 0], [1, 0]] }), /cannot stay/, /leave out/); explains(() => p.limits({ turn: [30, -30] }), /turn/, /-90, 30/); explains(() => p.limits({ tilt: 100 }), /tilt/, /-30, 10/); explains(() => p.limits({ along: [[0, 0]] }), /two different places/, /5\.2 m/); explains(() => { p.pace = -1; }, /-1/, /0\.6/);
+  });
+  test('whoever is let go from a chair stands on the floor and does not fall through it, whatever it is made of and however he is let go; who has hidden under a table stays under it', () => {
+    const { g, run } = lab(), p = g.player; for (const [i, thick] of [0, 0.1, 0.5, 1].entries()) {
+      const x = 20 + i * 15, floor = thick ? box(x, 2 - thick / 2, 0, 6, thick, 6) : new THREE.Mesh(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial()); if (!thick) floor.position.set(x, 2, 0); g.world.add(floor, { surface: 'wood' });
+      for (const next of [null, { turn: 90 }]) { p.walk({ at: [x, 1.6, 0], facing: 0 }); p.limits({ stay: true, turn: 60 }); run(0.5); assert.equal(p.position.y, 1.6, 'he sits'); p.limits(next); run(0.5); assert.ok(Math.abs(p.position.y - 2) < 0.02, `let go with ${JSON.stringify(next)} on boards of ${thick} m he is at ${p.position.y.toFixed(2)}`); }
+    }
+    g.world.add(box(0, 0.72, 0, 1.6, 0.04, 1)); p.walk({ at: [0, 0, 0], facing: 0 }); p.limits({ stay: true }); run(0.2); p.limits(null); run(0.5); assert.ok(p.position.y < 0.02 && Math.hypot(p.position.x, p.position.z) < 0.01, `he has come through the table, to ${p.position.y.toFixed(2)}`);
+  });
+  test('a brook slows him down as it always did; more than that only deep water does, in which he swims', () => {
+    for (const [deep, slow] of [[false, 0.6], [true, 0.42]] as const) { const { g, pad, run } = lab(), p = g.player; g.world.add(box(0, 0.01, 0, 60, 0.02, 60), { surface: 'water' }); (g as any).seas = new Set([{ swims: () => deep, height: () => 1.4, wet: () => true, covers: () => true }]); pad.y = 1; run(2); assert.ok(Math.abs(p.speed - 1.75 * slow) < 0.01, `${deep ? 'swimming' : 'wading'} he does ${p.speed.toFixed(2)} m/s`); }
+  });
+  test('a jump that comes a moment after the edge still counts, one in the air does not', () => {
+    const far = (late: number): number => { const { g, pad, run } = lab(); g.world.add(box(0, 1, 0, 3, 2, 3)); g.player.walk({ at: [0, 2, 0], facing: 0 }); pad.y = 1; let off = -1, top = 0; run(1.6, () => { const p = g.player; if (off < 0 && !p.grounded && p.position.z < -1) off = g.time; if (off > 0 && g.time - off >= late && late >= 0) { pad.fresh.add('jump'); late = -2; } else if (late === -2) pad.fresh.delete('jump'); if (off > 0) top = Math.max(top, p.position.y); }); return top; };
+    assert.ok(far(0.05) > 2.4, `${far(0.05)}`); assert.ok(far(0.25) < 2.1, `${far(0.25)}`);
+  });
 });
 describe('leaning', () => {
   const tilt = (g: any) => (new THREE.Euler().setFromQuaternion(g.cam.quaternion, 'YXZ').z * 180) / Math.PI;
