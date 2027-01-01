@@ -27,7 +27,7 @@ export function reading(g: GaugeSpec, v: string | number | null | undefined): Re
   const mid = !bar || !g.range ? null : g.range.length === 3 ? (g.range[1] - lo) / (hi - lo) : lo < 0 && hi > 0 ? -lo / (hi - lo) : null;
   const share = !bar ? null : mid !== null ? Math.round(along * STEPS) / STEPS : Math.max(0, Math.ceil(along * DOTS - 1e-6)) / DOTS;
   const text = share !== null ? '' : typeof v === 'string' ? show('gauge', v) : PICTURE[g.id] === 'tape' && g.label === undefined ? `${Math.ceil(n)}MIN` : Number.isInteger(n) || Math.abs(n) >= 100 ? String(Math.round(n)) : n.toFixed(1);
-  return { text, share, mid, hot: !!g.warn && Number.isFinite(n) && g.warn(n), mute: false };
+  return { text: ofCamera(g) ? text : tongue.digits(text) /* what the camera itself counts stays in its own */, share, mid, hot: !!g.warn && Number.isFinite(n) && g.warn(n), mute: false };
 }
 
 /** How long a jump stays up, and how long a value may take for one. */
@@ -43,7 +43,7 @@ export class Jumps {
     if (!Number.isFinite(n)) { this.from = NaN; this.until = -1; return null; } // gone, or words: what comes next is a beginning
     const d = n - this.from; if (Number.isNaN(d)) { this.from = n; this.at = t; } else if (Math.abs(d) >= least - 1e-9) { this.sum = t < this.until ? this.sum + d : d; this.until = t + STAY; this.from = n; this.at = t; } else if (t - this.at > WITHIN) { this.from = n; this.at = t; } // whatever moves slowly is followed
     const share = typeof v === 'number' && !g.range && (g.bar ?? PICTURE[g.id] === 'battery'), a = Math.abs(this.sum) * (share ? 100 : 1), text = share || a >= 10 || Number.isInteger(a) ? String(Math.round(a)) : a.toFixed(1);
-    return t < this.until && +text > 0 ? { text: `${this.sum > 0 ? '+' : '-'}${text}${share ? '%' : !m?.[2] ? '' : /[a-z]/i.test(m[2]) ? ` ${m[2]}` : m[2]}`, good: this.sum > 0 === g.flash! > 0 } : null;
+    return t < this.until && +text > 0 ? { text: `${this.sum > 0 ? '+' : '-'}${tongue.digits(text)}${share ? '%' : !m?.[2] ? '' : /[a-z]/i.test(m[2]) ? ` ${m[2]}` : m[2]}`, good: this.sum > 0 === g.flash! > 0 } : null;
   }
 }
 export const JUMP = { good: '#ffe14a', bad: '#ff5a45' } as const;
@@ -85,16 +85,20 @@ export function twoSides(c: Ink, r: Reading, x: number, cy: number, w: number, h
 }
 
 const TWO = 134;
-/** One reading per row, in the camera's own display. Returns its width; without ink it only measures. */
-export function paintGauge(c: Ink | null, g: GaugeSpec, r: Reading, x: number, y: number, right: boolean, fill: Paint): number {
+/** One reading per row, in the camera's own display. Returns its width; without ink it only measures. What is longer than `most` is set in narrower letters: a list of three things on a phone held upright. */
+export function paintGauge(c: Ink | null, g: GaugeSpec, r: Reading, x: number, y: number, right: boolean, fill: Paint, most = Infinity): number {
   const cell = SIZE.rom.w * SIZE.dx, kind = PICTURE[g.id], two = r.mid !== null, label = g.label ?? (kind ? '' : show('gauge_label', g.id)), cells = kind === 'battery' && !two, bar = r.share !== null && !two && !cells;
-  const words = `${label}${label && (r.text || two || bar) ? ' ' : ''}${r.text}`, pic = cells ? 54 : kind === 'tape' ? 48 : 0, gap = pic && words ? 6 : 0, long = words ? romWide(SIZE, words) : 0, all = pic + gap + long + (two ? TWO : bar ? CELLS * cell : 0), more = r.jump ? r.jump.text.length * cell + 14 : 0, wide = all + more;
+  const words = `${label}${label && (r.text || two || bar) ? ' ' : ''}${r.text}`, pic = cells ? 54 : kind === 'tape' ? 48 : 0, gap = pic && words ? 6 : 0, free = most - pic - gap - (two ? TWO : bar ? CELLS * cell : 0), usual = words ? romWide(SIZE, words) : 0, size: Size = usual > free ? { ...SIZE, dx: SIZE.dx * Math.max(0.66, free / usual) } : SIZE, long = words ? romWide(size, words) : 0, all = pic + gap + long + (two ? TWO : bar ? CELLS * cell : 0), more = r.jump ? r.jump.text.length * cell + 14 : 0, wide = all + more;
   if (!c) return wide;
   let at = right ? x - all : x;
   if (r.jump) romText(c, SIZE, r.jump.text, right ? x - wide : x + all + 14, y, { fill: JUMP[r.jump.good ? 'good' : 'bad'] }); // the reading itself does not move
   if (cells) at += battery(c, at, y + 8, r.share ?? 1) + gap;
   if (kind === 'tape') at += cassette(c, at, y + 6) + gap;
-  if (words.trim()) romText(c, SIZE, words, at, y, { fill });
+  if (tongue.dir === 'rtl' && label && words.trim()) { // the word at the right, what it says left of it: in one piece the sign of "22%" would change sides, and a bar would stand where the word ends
+    const tail = r.text ? romWide(size, r.text, words) : 0, air = Math.max(0, long - romWide(size, label, words) - tail), from = at; if (bar) { blocks(c, at, y, r.share!); at += CELLS * cell; } if (two) { twoSides(c, r, at + 2, y + 18, TWO - 4, 10, ['#77776f', '#e4e4e0', WHITE as string]); at += TWO; }
+    if (r.text) { romText(c, size, r.text, at, y, { fill, line: words }); at += tail; } romText(c, size, label, at > from ? at + air : at, y, { fill, line: words }); return wide;
+  }
+  if (words.trim()) romText(c, size, words, at, y, { fill });
   if (bar) blocks(c, at + long, y, r.share!);
   if (two) twoSides(c, r, at + long + 2, y + 18, TWO - 4, 10, ['#77776f', '#e4e4e0', WHITE as string]);
   return wide;

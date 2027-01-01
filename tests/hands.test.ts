@@ -158,4 +158,9 @@ describe('on foot', () => {
   test('one long press is one use, and a hold begun at one thing is not finished at another', () => {
     const r = rig({ actions: presets.walk() }), { g, run } = lab({ player: true, input: r.input }); g.ui.offer = () => {}; let n = 0; const t = g.player.usable([0, 1.2, -1.2], { label: 'Generator', hold: 0.5, use: () => { n++; } }); run(0.2); r.keys.down('E'); run(1.8); r.keys.up('E'); run(0.2); assert.equal(n, 1); r.keys.down('E'); run(0.7); r.keys.up('E'); run(0.1); assert.equal(n, 2); void t;
   });
+  test('what the game itself offers on that button goes before the furniture beside him, and takes the press; what it has placed itself does not wait', () => {
+    const r = rig({ actions: presets.walk() }), { g, run } = lab({ player: true, input: r.input }); let own = true, n = 0; g.ui.offer = () => {}; g.ui.offers = (a: string) => own && a === 'interact'; g.player.usable([0, 1.2, -1.2], { label: 'Open the drawer', weak: true, use: () => { n++; } });
+    run(0.2); assert.equal(g.player.atHand, null); r.keys.down('E'); run(0.1); r.keys.up('E'); run(0.2); assert.equal(n, 0, 'the drawer took it'); own = false; run(0.3); assert.equal(g.player.atHand, 'Open the drawer'); r.keys.down('E'); run(0.1); r.keys.up('E'); run(0.2); assert.equal(n, 1);
+    own = true; g.player.usable([0.1, 1.2, -1.2], { label: 'Take the key', use: () => {} }); run(0.3); assert.equal(g.player.atHand, 'Take the key');
+  });
 });

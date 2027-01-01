@@ -153,7 +153,7 @@ export class Session {
 
   static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' | 'phone'; window?: Window } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
-    const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs'), spec.captions === false ? { captions: 'off' } : {}), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
+    const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs'), spec.captions === false && tongue.lang === tongue.own ? { captions: 'off' } : {} /* the voices stay English: whoever reads another language has only the captions */), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
     // Things are unpacked while the graphics card is still being opened. If something goes wrong with them, `load` says so.
     const assets = new Assets(source); Assets.hurry = true; hire(); void assets.loadAll(Session.wanted(spec, source).filter((id) => source.items[id]?.kind !== 'backdrop')).catch(() => {}); // panoramas go straight to the card
     const wants = Session.wanted(spec, source).map((id) => source.items[id]), make = async (quality?: 'high' | 'low' | 'phone'): Promise<Engine> => {

@@ -1,7 +1,8 @@
 import { Random } from '../core/random.ts';
-import { letters, show, tongue, width } from '../core/tongue.ts';
+import { letters, show, SPACES, tongue, width } from '../core/tongue.ts';
 import { balanced, wordsOf } from './banner.ts';
-import { fit, fontOf, type Ink, penOn } from './lettering.ts';
+import { seamOf } from './cues.ts';
+import { fit, fontOf, type Ink, lacks, penOn } from './lettering.ts';
 import { handed } from './pen.ts';
 import { flow } from './rom.ts';
 
@@ -25,12 +26,15 @@ export function breakRows(text: string, wide: number, measure: (t: string) => nu
   const out: string[] = [];
   for (const line of text.trim().split(/\r?\n/)) {
     let row = '', gap = '';
-    const whole = line.trim().replace(/\s+/g, ' ');
+    const whole = line.trim().replace(SPACES, ' ');
     if (whole && measure(whole) <= wide * squeeze) { out.push(whole); continue; }
     for (const { t, gap: next } of tongue.words(whole)) {
       const both = `${row}${gap}${t}`; gap = next; if (row && measure(both) <= wide) { row = both; continue; }
       if (row) out.push(row);
-      let w = letters(t); while (w.length > 1 && measure(w.join('')) > wide) { let n = w.length - 1; while (n > 1 && measure(w.slice(0, n).join('')) > wide) n--; out.push(w.slice(0, n).join('')); w = w.slice(n); }
+      let w = letters(t); while (w.length > 1 && measure(w.join('')) > wide) {
+        const all = w.join(''), at = /^ja/.test(tongue.lang) ? seamOf(all, Math.floor((wide / measure('あ')) * 2)) : 0; let n = at ? letters(all.slice(0, at)).length : w.length - 1; while (n > 1 && measure(w.slice(0, n).join('')) > wide) n--;
+        if (n > 1 && /^\p{P}/u.test(w[n]!)) n--; /* no row begins with a full stop */ out.push(w.slice(0, n).join('')); w = w.slice(n);
+      }
       row = w.join('');
     }
     if (row || out[out.length - 1]) out.push(row);
@@ -177,10 +181,10 @@ export function paintPaper(p: Page, lit: Lit): Leaf {
 }
 /** What was printed on the sheet before anybody wrote on it. */
 function form(c: Ink, p: Page, w: number, h: number, r: Random): void {
-  const k = KINDS[p.kind], ink = p.kind === 'form' ? '#23312c' : '#20356d';
+  const k = KINDS[p.kind], ink = p.kind === 'form' ? '#23312c' : '#20356d', back = tongue.dir === 'rtl', head = (t: string, at: number, y: number, size: number, room: number): void => print(c, t, back ? w - at : at, y, size, room, back); // where one begins to read
   if (p.kind === 'diary') { for (let y = k.first + 7; y < h; y += k.pitch) rule(c, 0, y, w, 'rgba(74,104,158,.42)', 1.7); c.fillStyle = 'rgba(186,62,62,.5)'; c.fillRect(54, 0, 1.8, h); }
   else if (p.kind === 'form') {
-    c.fillStyle = ink; c.fillRect(20, 24, w - 40, 38); c.fillStyle = k.base; const t = tongue.upper(p.title || show('engine', 'Report')), two = width(t) > 32 ? breakRows(t, w - 170, (q) => width(q) * 11.6) : [t]; if (two.length > 1) { c.fillStyle = ink; c.fillRect(20, 24, w - 40, 48); c.fillStyle = k.base; } two.length > 1 ? [two[0], two.slice(1).join(' ')].forEach((q, i) => print(c, q, 32, 44 + i * 22, 19, w - 170)) : print(c, t, 32, 51, 25, w - 170); print(c, show('engine', p.of > 1 ? `PAGE ${p.index + 1} OF ${p.of}` : `No. ${String((hash(p.title + p.by + p.rows.join(' ')) % 89999) + 10000)}` /* four licences are four numbers, and each keeps its own */), w - 32, 50, 18, 120, true);
+    c.fillStyle = ink; c.fillRect(20, 24, w - 40, 38); c.fillStyle = k.base; const t = tongue.upper(p.title || show('engine', 'Report')), two = width(t) > 32 ? breakRows(t, w - 170, (q) => width(q) * 11.6) : [t]; if (two.length > 1) { c.fillStyle = ink; c.fillRect(20, 24, w - 40, 48); c.fillStyle = k.base; } two.length > 1 ? [two[0], two.slice(1).join(' ')].forEach((q, i) => head(q, 32, 44 + i * 22, 19, w - 170)) : head(t, 32, 51, 25, w - 170); print(c, show('engine', p.of > 1 ? `PAGE ${p.index + 1} OF ${p.of}` : `No. ${String((hash(p.title + p.by + p.rows.join(' ')) % 89999) + 10000)}` /* four licences are four numbers, and each keeps its own */), back ? 32 : w - 32, 50, 18, 120, !back);
     c.strokeStyle = ink; c.lineWidth = 2.4; c.strokeRect(20, 24, w - 40, h); for (let y = k.first + 8; y < k.foot + 20; y += k.pitch) rule(c, 21, y, w - 21, 'rgba(35,49,44,.34)', 1.4);
   } else if (p.kind === 'postcard') {
     c.fillStyle = 'rgba(60,60,70,.62)'; c.fillRect(352, 34, 1.8, h - 68); const a = addressOf(c, p.title); for (let i = 0; i < Math.max(4, a.rows.length); i++) rule(c, 374, 188 + i * a.pitch, w - 22, 'rgba(60,60,70,.5)', 1.6);
@@ -189,7 +193,7 @@ function form(c: Ink, p: Page, w: number, h: number, r: Random): void {
     c.fillStyle = r.pick(['#9a4438', '#35618a', '#4d7a52']); c.fillRect(8, 9, 58, 72); c.fillStyle = 'rgba(255,250,236,.85)'; c.beginPath(); c.arc(46, 32, 8, 0, 7); c.fill(); c.beginPath(); c.moveTo(8, 66); c.lineTo(26, 40); c.lineTo(38, 56); c.lineTo(48, 46); c.lineTo(66, 66); c.fill(); print(c, '15', 12, 28, 18, 30); c.restore();
     c.save(); c.translate(w - 108, 74); c.rotate(-0.2); c.strokeStyle = 'rgba(28,26,30,.66)'; c.lineWidth = 2.5; for (const q of [35, 25]) { c.beginPath(); c.arc(0, 0, q, 0, 7); c.stroke(); } for (let i = 0; i < 5; i++) { c.beginPath(); for (let x = 0; x <= 78; x += 6) c.lineTo(-38 - x, -24 + i * 12 + Math.sin(x * 0.16) * 3.4); c.stroke(); } c.restore();
   } else if (p.kind === 'label') {
-    c.fillStyle = ink; c.fillRect(0, 0, w, 52); c.fillStyle = '#d8472c'; c.fillRect(0, 44, w, 5); c.fillStyle = '#e9a23a'; c.fillRect(0, 49, w, 5); c.fillStyle = k.base; print(c, p.title || show('engine', 'Contents'), 24, 32, 24, w - 48);
+    c.fillStyle = ink; c.fillRect(0, 0, w, 52); c.fillStyle = '#d8472c'; c.fillRect(0, 44, w, 5); c.fillStyle = '#e9a23a'; c.fillRect(0, 49, w, 5); c.fillStyle = k.base; head(p.title || show('engine', 'Contents'), 24, 32, 24, w - 48);
     for (let i = 0; i < p.rows.length; i++) rule(c, 24, k.first + 11 + i * k.pitch, w - 24, 'rgba(100,120,160,.5)', 1.6);
   }
 }
@@ -203,7 +207,7 @@ function words(c: Ink, p: Page, h: number, r: Random): void {
   c.fillStyle = c.strokeStyle = k.ink;
   let y: number = k.first;
   if (p.kind === 'postcard' && p.title) { // the address, in a smaller hand rather than cut off
-    const a = addressOf(c, p.title); a.rows.forEach((t, i) => { c.font = fontOf('hand', a.size, p.title); c.save(); c.translate(378, 180 + i * a.pitch); c.scale(Math.min(1, 176 / c.measureText(t).width), 1); scrawl(c, t, 0, 0, a.size, r, p.title); c.restore(); });
+    const a = addressOf(c, p.title); a.rows.forEach((t, i) => { c.font = fontOf('hand', a.size, p.title); const full = c.measureText(t).width, much = Math.min(1, 176 / full); c.save(); c.translate(tongue.dir === 'rtl' ? KINDS.postcard.w - 24 - full * much : 378, 180 + i * a.pitch); c.scale(much, 1); scrawl(c, t, 0, 0, a.size, r, p.title); c.restore(); });
   }
   for (const t of p.head) { const { x, wide } = line(t, y, size * 1.04); if (p.hand && p.kind === 'diary') { c.lineWidth = 2.6; c.beginPath(); c.moveTo(x - 2, y + 7); c.quadraticCurveTo(x + wide * 0.5, y + 4.5, x + wide + 6, y + 8); c.stroke(); } y += pitch; }
   if (p.of > 1 && p.kind !== 'form' && p.kind !== 'label' && (p.index || !p.head.length)) { c.save(); c.globalAlpha = 0.75; if (p.kind !== 'postcard') scrawl(c, String(p.index + 1), KINDS[p.kind].w - 30, 36, 26, r); c.restore(); }
@@ -214,8 +218,8 @@ function words(c: Ink, p: Page, h: number, r: Random): void {
   }
   if (!p.by) return;
   if (p.kind === 'form') { // signed on the line at the foot of the form
-    const at = Math.min(k.foot + 26, Math.max(y + 12, 250)); rule(c, 220, at + 6, KINDS.form.w - 34, '#23312c', 1.8); c.fillStyle = '#23312c'; print(c, show('engine', 'Signature'), 34, at + 4, 17, 160); c.fillStyle = c.strokeStyle = '#1c2450'; c.font = fontOf('hand', 36, p.by); c.save(); c.translate(236, at + 1); c.scale(Math.min(1, (KINDS.form.w - 266) / c.measureText(p.by).width), 1); scrawl(c, p.by, 0, 0, 36, r); c.restore(); return; // a long name gets narrower before it leaves the sheet
+    const at = Math.min(k.foot + 26, Math.max(y + 12, 250)), W = KINDS.form.w, back = tongue.dir === 'rtl'; rule(c, back ? 34 : 220, at + 6, back ? W - 220 : W - 34, '#23312c', 1.8); c.fillStyle = '#23312c'; print(c, show('engine', 'Signature'), back ? W - 34 : 34, at + 4, 17, 160, back); c.fillStyle = c.strokeStyle = '#1c2450'; c.font = fontOf('hand', 36, p.by); const full = c.measureText(p.by).width, much = Math.min(1, (W - 266) / full); c.save(); c.translate(back ? W - 236 - full * much : 236, at + 1); c.scale(much, 1); scrawl(c, p.by, 0, 0, 36, r); c.restore(); return; // a long name gets narrower before it leaves the sheet
   }
-  const name = k.hand * p.scale * 1.14; c.save(); c.font = fontOf('hand', name, p.by); const full = c.measureText(p.by).width, wide = Math.min(k.wide, full), x = k.left + k.wide - wide - 14, down = p.draw ? k.foot + 12 : Math.min(y + (p.kind === 'label' ? -4 : 6), h > 480 ? k.foot + 12 : h - 16);
+  const name = k.hand * p.scale * 1.14; c.save(); c.font = fontOf('hand', name, p.by); const full = c.measureText(p.by).width, wide = Math.min(k.wide, full), x = tongue.dir === 'rtl' ? k.left + 14 : k.left + k.wide - wide - 14, down = p.draw ? k.foot + 12 : Math.min(y + (p.kind === 'label' ? -4 : 6) + (lacks('hand', p.by) ? 12 : 0) /* the device's letters fill their line from top to bottom */, h > 480 ? k.foot + 12 : h - 16);
   c.fillStyle = c.strokeStyle = p.hand ? k.ink : '#1c2450'; c.translate(Math.max(k.left, x), down); c.rotate(-0.045); c.scale(wide / full, 1); scrawl(c, p.by, 0, 0, name, r); c.restore();
 }

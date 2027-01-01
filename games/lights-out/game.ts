@@ -222,7 +222,7 @@ export default game({
     if (q.bed === 2) {
       g.ui.offer('interact', d < 4.5 ? 'Get up (he is still near)' : 'Get up');
       if (g.input.consume('interact')) {
-        const room = s.home.roomAt(q.at!)!; Object.assign(q, { bed: 0, bedroom: '', free: g.time + 3 }); g.sound.play('bed_creak', { at: p }); g.log('up', p.n);
+        const room = s.home.roomAt(q.at!)!; Object.assign(q, { bed: 0, bedroom: '', free: g.time + 3 }); p.frozen = false; g.sound.play('bed_creak', { at: p }); g.log('up', p.n);
         g.cam.cut(() => { p.limits(null); p.walk({ at: s.home.rooms[room].at, facing: s.home.views[room] }); g.cam.held('hand'); });
       }
     }

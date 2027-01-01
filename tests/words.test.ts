@@ -1,5 +1,5 @@
 // How a text finds its line and comes out in the player's language: the runtime alone, without a page. Nothing in here is a translation: where a test needs one, it is the
-// English line with a mark in front, so that one can see which entry was taken. English is the only language of this repository until its owner says otherwise.
+// English line with a mark in front, so that one can see which entry was taken. What has really been translated lies in library/words and games/*/words, and tests/translate.test.ts looks after it.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { FAKES, type Kind, languageName, letters, Tongue, width, wordy } from '../engine/src/core/tongue.ts';
@@ -176,6 +176,44 @@ describe('letters and words', () => {
   test('a unit has a line like any word, beside a number and alone', () => {
     const lines = { 'gauge_label.kmh': 'KM/H', 'write.gap': '{gap} m', 'write.lead': '+{gap} m', 'end_line.top': 'Top speed {top} km/h' }, t = speaks('de', { lines: J({ ...LINES, lines }), more: J({ de: { by: 'nobody', lines: Object.fromEntries(Object.entries(lines).slice(0, 3).map(([id, l]) => [id, `de<${l}>`])) } }) });
     assert.deepEqual([t.show('gauge_label', 'KM/H'), t.show('write', '58 m'), t.show('write', '-7 m'), t.show('write', '+12000 m'), t.show('end_line', 'Top speed 204 km/h')], ['de<KM/H>', 'de<58 m>', 'de<-7 m>', 'de<+12.000 m>', 'Top speed 204 km/h']); assert.equal(t.missing.size, 0);
+  });
+  test('Chinese sets one comma between things and another between statements', () => {
+    const lines = { 'word.petrol': 'petrol', 'word.cable': 'cable', 'end_line.out': '{count} brought out', 'end_line.dead': '{count} dead' }, t = speaks('zh-Hans', { lines: J({ ...LINES, lines }), more: J({ 'zh-Hans': { by: 'nobody', lines: { 'word.petrol': '汽油', 'word.cable': '电缆', 'end_line.out': '带出{count}人', 'end_line.dead': '死亡{count}人' } } }) });
+    assert.equal(t.show('word', 'petrol, cable'), '汽油、电缆'); assert.equal(t.show('end_line', '5 brought out, 2 dead'), '带出5人，死亡2人');
+  });
+  test('behind a colon an action begins with a small letter, except in German; a name and an abbreviation stay as they are', () => {
+    const lines = { 'engine.how.stick': 'Left thumb: {what}', 'action.move': 'Move', 'action.hud': 'Display' }, says = (l: string, move: string, hud: string): string[] => { const t = speaks(l, { lines: J({ ...LINES, lines }), more: J({ [l]: { by: 'nobody', lines: { 'engine.how.stick': 'Pouce : {what}', 'action.move': move, 'action.hud': hud } } }) }); return ['Move', 'Display'].map((w) => t.show('engine', t.line('Left thumb: {what}', { what: w }))); };
+    assert.deepEqual(says('fr', 'Se déplacer', 'HUD'), ['Pouce : se déplacer', 'Pouce : HUD']); assert.deepEqual(says('de', 'Gehen', 'HUD')[0], 'Pouce : Gehen'); assert.equal(says('ja', '移動', 'HUD')[0], 'Pouce : 移動');
+    const fr = speaks('fr', { more: J(all('fr')) }); assert.deepEqual([[2, false], [2, true], [9, false], [9, true]].map(([n, w]) => fr.month(n as number, w as boolean).toLowerCase()), ['mars', 'mars', 'oct', 'octobre']);
+  });
+  test('in Russian a word of one letter stays with the next one, and in Arabic a small one', () => {
+    const t = speaks('ru', { lines: J({ ...LINES, lines: { 'say.x': 'He sits in the car.' } }), more: J({ ru: { by: 'nobody', lines: { 'say.x': 'И он сидит в машине, а я не сижу и с тобой.' } } }) }); assert.deepEqual(t.words(t.show('say', 'He sits in the car.')).map((w) => w.t), ['И\u00a0он', 'сидит', 'в\u00a0машине,', 'а\u00a0я\u00a0не\u00a0сижу', 'и\u00a0с\u00a0тобой.']);
+    const ar = speaks('ar', { lines: J({ ...LINES, lines: { 'say.x': 'Side by side.' } }), more: J({ ar: { by: 'nobody', lines: { 'say.x': 'جنبًا إلى جنب.' } } }) }); assert.deepEqual(ar.words(ar.show('say', 'Side by side.')).map((w) => w.t), ['جنبًا', 'إلى\u00a0جنب.']);
+  });
+  test('a score is written in the digits of the language', () => {
+    assert.deepEqual(['fr', 'bn', 'es-419'].map((l) => speaks(l, { more: J(all(l)) }).percent(0.854)), ['85\u202f%', '৮৫%', '85%'].map((x, i) => (i ? x : x.replace('\u202f', new Intl.NumberFormat('fr', { style: 'percent' }).format(0.85)[2]!)))); assert.equal(new Tongue().percent(0.854), '85%');
+    assert.deepEqual(['ru', 'ja', 'fr'].map((l) => speaks(l, { more: J(all(l)) }).day(1996, 2, 9)), ['09.02.96', '96/02/09', '09/02/96']); assert.equal(new Tongue().day(1996, 2, 9), '02/09/96'); assert.deepEqual(['ru', 'ja', 'ar', 'bn'].map((l) => speaks(l, { more: J(all(l)) }).order), ['dmy', 'ymd', 'dmy', 'dmy']); assert.equal(new Tongue().order, 'mdy');
+    assert.deepEqual([speaks('bn', { more: J(all('bn')) }).digits('+22%'), speaks('de', { more: J(all('de')) }).digits('+22%'), new Tongue().digits('437')], ['+২২%', '+22%', '437']);
+    assert.deepEqual([speaks('bn', { more: J(all('bn')) }).figure('7380'), speaks('de', { more: J(all('de')) }).figure('12800'), speaks('bn', { more: J(all('bn')) }).figure('1:05.3 min'), new Tongue().figure('12800')], ['৭৩৮০', '12.800', '1:05.3 min', '12800']);
+  });
+  test('a name of a single letter is spelled as the list of names has it', () => {
+    const t = speaks('ru', { lines: J({ ...LINES, names: ['G', 'TULLY'], lines: { 'draw.tully': 'TULLY' } }), more: J({ ru: { by: 'nobody', names: { G: 'ДЖ', TULLY: 'ТАЛЛИ' }, lines: { 'draw.tully': 'ТАЛЛИ' } } }) }); assert.deepEqual([t.show('draw', 'G'), t.show('draw', 'TULLY'), t.show('draw', 'X'), t.show('draw', '7')], ['ДЖ', 'ТАЛЛИ', 'X', '7']);
+  });
+  test('a Japanese row ends where a phrase does, and a figure stays with what it counts', () => {
+    assert.ok(['免許証を拝見します。', '視聴者の皆様へ。', '無線機で呼べ。'].every((x) => speaks('ja', { more: J(all('ja')) }).words(x).some((w) => /免許証|視聴者|無線機/.test(w.t))), 'words of three characters are cut'); assert.ok(speaks('ja', { more: J(all('ja')) }).words('帰りはロブスター。').some((w) => w.t.includes('ロブスター')), 'a word in katakana is cut'); assert.ok(speaks('zh-Hans', { more: J(all('zh-Hans')) }).words('手都举起来了！你干了什么？').every((w, i) => !i || !/^[了的着过吗呢吧啊们儿]$/.test(w.t)), 'a particle stands alone');
+    const zh = speaks('zh-Hans', { lines: J({ ...LINES, names: ['Port Alder'] }), more: J({ 'zh-Hans': { ...marked('zh-Hans'), names: { 'Port Alder': '奥尔德港' } } }) }); assert.ok(zh.words('这里是奥尔德港。').some((w) => w.t.includes('奥尔德港')), 'a name is torn'); assert.ok(zh.words('灯是你关的吗？').every((w) => w.t !== '吗？'));
+    assert.ok(speaks('ja', { more: J(all('ja')) }).words('リストにお名前がありません。').some((w) => w.t.startsWith('お名前')), 'the polite お is parted from its word');
+    const t = speaks('ja', { more: J(all('ja')) }), cuts = (x: string): string => t.words(x).map((w) => w.t).join('|'); for (const x of ['わかった！わかった！', 'コーヒーを沸かしといてくれ。', '手に持っているのはなんだ？', '五人と、26年間と、5時に来い。']) { const w = t.words(x).map((q) => q.t); assert.ok(w.length > 1, x); assert.equal(w.join(''), x); for (let i = 1; i < w.length; i++) assert.ok(!/^[\u3041-\u309f\u30fc]/.test(w[i]!) || /[\p{P}\p{S}]$/u.test(w[i - 1]!), cuts(x)); assert.ok(!/\d\|/.test(cuts(x)), cuts(x)); assert.ok(Math.max(...w.map((q) => q.length)) <= 13, cuts(x)); }
+  });
+  test('a word in a blank for what a button does finds the line of that button, and never one that only the dev mode says', () => {
+    const lines = { 'dev.free.move': 'Move', 'engine.set.detail_light': 'Light', 'action.move': 'Move', 'action.light': 'Light', 'engine.thumb': 'Left thumb: {what}', 'engine.swap': 'Swapped with {action}.', 'engine.shows': 'Shows {part}' }, de = { 'engine.set.detail_light': 'leicht', 'action.move': 'Gehen', 'action.light': 'Lampe', 'engine.thumb': 'Linker Daumen: {what}', 'engine.swap': 'Getauscht mit {action}.', 'engine.shows': 'Zeigt {part}' }, t = speaks('de', { lines: J({ ...LINES, lines }), more: J({ de: { by: 'nobody', lines: de } }) });
+    assert.deepEqual(['Left thumb: Move', 'Left thumb: Light', 'Swapped with Light.', 'Shows Move'].map((x) => t.show('engine', x)), ['Linker Daumen: Gehen', 'Linker Daumen: Lampe', 'Getauscht mit Lampe.', 'Zeigt Gehen']); assert.equal(t.show('engine', 'Light'), 'leicht');
+    const hindi = speaks('hi', { lines: J({ ...LINES, lines: { 'tell.recorder': "Owen's recorder", 'checkpoint.recorder': "Owen's recorder", 'engine.from': 'From {place}', 'plane.cause.wing': 'the left wing hit a tree' } }), more: J({ hi: { by: 'nobody', lines: { 'tell.recorder': 'ओवन का रिकॉर्डर', 'checkpoint.recorder': 'ओवन के रिकॉर्डर', 'engine.from': '{place} से', 'plane.cause.wing': 'बायाँ पंख पेड़ से टकराया' } } }) });
+    assert.equal(hindi.show('engine', "From Owen's recorder"), 'ओवन के रिकॉर्डर से'); assert.equal(hindi.show('end_line', 'The left wing hit a tree.'), 'बायाँ पंख पेड़ से टकराया।'); for (let n = 0; n < 12; n++) assert.ok(!/[.\u0970]$/.test(hindi.month(n)), hindi.month(n));
+  });
+  test('a row never ends before a French question mark or inside French quotation marks, and a name stands before speech as that language has it', () => {
+    const t = new Tongue(); assert.deepEqual(t.words("la lumière l'attire\u202f? «\u00a0Non\u00a0» dit  Sam\u00a0: viens").map((w) => w.t), ['la', 'lumière', "l'attire\u202f?", '«\u00a0Non\u00a0»', 'dit', 'Sam\u00a0:', 'viens']);
+    for (const [lang, colon] of [['fr', '\u00a0: '], ['ja', '：'], ['zh-Hans', '：'], ['de', ': '], ['ar', ': ']] as const) assert.equal(speaks(lang, { more: J(all(lang)) }).colon, colon, lang); assert.equal(new Tongue().colon, ': ');
   });
   test('text is broken where words end, also where nobody writes spaces; signs stay with the word before', () => {
     const t = speaks('zh-Hans'), back = (x: string): string => t.words(x).map((w, i, l) => w.t + (i < l.length - 1 ? w.gap : '')).join(''); assert.deepEqual(new Tongue().words('Take the  notebook.'), [{ t: 'Take', gap: ' ' }, { t: 'the', gap: ' ' }, { t: 'notebook.', gap: ' ' }]);

@@ -87,7 +87,8 @@ export function sleepwalker(g: Game, s: Night, own: { stubs: { at: Vec }[]; cand
   const mumble = () => {                                                       // as often as not where he has put something
     if (g.time < talk) return; talk = g.time + g.rng.range(8, 13);
     const left = s.things.filter((t) => !t.found); if (!left.length || g.rng.chance(0.3)) { pym.say(next(WORDS.round)); return; }
-    const t = g.rng.pick(left), kind = KINDS[s.spots[t.spot].kind]; if (!s.told.includes(t.spot)) s.told.push(t.spot); pym.say(kind.hint);
+    const t = g.rng.pick(left), kind = KINDS[s.spots[t.spot].kind]; pym.say(kind.hint);
+    if (!s.told.includes(t.spot)) { s.told.push(t.spot); for (const p of g.players) if (up(s, p)) p.ui.tell('{notes} the plan of the house'); }          // there it has a question mark now, and there may be two cabinets of that kind
   };
 
   /** Follows what he has heard, stops a step before it and listens. Whoever keeps still is then a step away from him. */
@@ -116,7 +117,7 @@ export function sleepwalker(g: Game, s: Night, own: { stubs: { at: Vec }[]; cand
 
   /** Takes somebody by the ear, tucks him in, and goes. The camera lies on the pillow. */
   const tuck = function* (p: Player) {
-    const q = s.guests[p.n - 1]; s.mode = 'bed'; q.naps++; q.bed = 1; q.at = null; p.frozen = true; g.log('caught', p.n, q.naps, q.why);
+    const q = s.guests[p.n - 1], low = p.crouching; s.mode = 'bed'; q.naps++; q.bed = 1; q.at = null; p.frozen = true; g.log('caught', p.n, q.naps, q.why);
     pym.stop(); pym.gait('slippers'); pym.lookAt(p); pym.face(p); p.torch.on = false; p.ui.banner(null); p.cam.shake(0.7); g.sound.play('gasp', { at: p });
     yield [pym.say(next(WORDS.caught[q.why])), 1.4];
     const bed = beds.find((b) => !s.guests.some((o) => o.bedroom === b)) ?? beds[0], at = home.spots[bed], room = home.roomAt(at)!, beside = home.rooms[room].at.clone().sub(at).setY(0).normalize().multiplyScalar(1.05).add(at);
@@ -124,7 +125,7 @@ export function sleepwalker(g: Game, s: Night, own: { stubs: { at: Vec }[]; cand
     const head = at.clone().multiplyScalar(2).sub(beside).lerp(at, 0.68);                                           // his own head lies behind the lens, not before it
     p.cam.cut(() => { p.walk({ at: [head.x, at.y - 0.72, head.z], facing: beside }); p.limits({ stay: true }); p.cam.tripod([at.x, at.y + 0.98, at.z], pym); });
     pym.face(at); pym.lookAt([at.x, at.y + 0.9, at.z]); yield 0.4; pym.act('hush');
-    if (q.naps < NAPS) { yield pym.say(next(WORDS.bed)); p.ui.tell(WHY[q.why], { seconds: 5 }); yield 0.6; p.frozen = false; q.bed = 2; }
+    if (q.naps < NAPS) { yield pym.say(next(WORDS.bed)); p.ui.tell(low && q.why === 'feet' ? 'Torch off: {light}. Keep low: {crouch}. Keep still.' : WHY[q.why], { seconds: 5 }); yield 0.6; q.bed = 2; }          // he stays held until he gets up: else "Open the drawer", of the table beside the bed, is written over "Get up"
     else {
       yield pym.say('Fast asleep at last. Good boy.'); yield 0.6; q.bed = 3; g.log('asleep', p.n);
       drop(g, s, p, beside);

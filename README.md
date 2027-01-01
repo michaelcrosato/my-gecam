@@ -39,6 +39,11 @@ What every game has without a line of its own: a title that plays itself, settin
 controller held ten feet from a television, keyboard and mouse, and a phone held either way. With one line more, two to four play at one screen, and on
 [52in1.com](https://52in1.com) friends play side by side, against each other's ghosts, for a short challenge, or together in one world.
 
+The games here can be played in eleven languages: English, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Russian, Indonesian and Japanese. People go on speaking English, and everything one reads is translated, from the menus
+to the captions and the letters somebody has written by hand. A game gets there without a line of code: `./gecam translate games/<name>` hands a translator what they need, and checks what comes back.
+
+![Ten moments from ten games, each in another language: Japanese in a street race, Arabic at a barrier in the rain, Hindi, Chinese, French, Russian, Bengali, Portuguese, Indonesian, Spanish](docs/img/eleven-languages.jpg)
+
 A fresh agent with nothing but the guide made this man from one sentence, and a television report about his letter box, which stands a little farther down
 the road every morning (`games/interview`):
 

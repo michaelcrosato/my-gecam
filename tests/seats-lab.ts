@@ -60,7 +60,8 @@ export class Paper {
   lastAsked: { done: boolean; value: string | null } | null = null;
   answer(id: string): boolean { const q = this.open; if (q) { q.value = id; q.done = true; this.open = null; } return !!q; }
   private open: { done: boolean; value: string | null } | null = null;
-  offer(_key: string, label: string): void { this.last = this.g.engine.tick; this.now = label; }
+  offer(key: string, label: string, _held?: number, hand = false): void { if (!hand) this.own.set(key, this.g.engine.tick); this.last = this.g.engine.tick; this.now = label; }
+  /** What the game itself offers, and not the player's hand. */ private own = new Map<string, number>(); offers(key: string): boolean { return this.g.engine.tick - (this.own.get(key) ?? -9) < 2; }
   private now: string | null = null;
   get offered(): string | null { return this.g.engine.tick - this.last < 2 ? this.now : null; }
 }

@@ -114,7 +114,8 @@ export default game({
 - Library ids are plain strings in your source (`g.props.add('sofa_brown')`), or in a JSON file it imports: that is how the packer knows what to pack.
 - Write plain English where it is shown, in whole sentences; numbers and names may stand in `${}`. Two things that are counted are two sentences, or
   have a comma between them. `words: { brief, names }` is all a translator needs from you, and `check` says what is missing. Other languages come last,
-  when every text is final, and only if somebody asks for them: `./gecam translate games/<name>`. The engine's own lines are shared by all games; it says if they are missing.
+  when every text is final, and only if somebody asks for them: `./gecam translate games/<name>`. The engine's own lines are shared by all games; it says if they are missing. Give each language to one translator who reads the whole game first
+  and looks at it afterwards (`./gecam screens games/<name> --all --lang ja`), then to a second reader who knows only the result: here that one still found thirty to sixty lines in each.
 - Every call checks what you pass. An error says what was wrong, what to write instead, and in which line. Do that first.
 - Underneath everything is three.js: `import { THREE } from 'gecam'`, build a mesh, `g.world.add(mesh, { at: [3, 0, 2] })`, and it is lit,
   shadowed, reflected, solid and filmed like the rest.

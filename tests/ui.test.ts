@@ -29,7 +29,7 @@ import { presets } from '../engine/src/input/presets.ts';
 import { inputSettings } from '../engine/src/input/menu.ts';
 import { actionsFor } from '../engine/src/input/sets.ts';
 import { Hud } from '../engine/src/ui/hud.ts';
-import { Ui } from '../engine/src/ui/index.ts';
+import { initials, Ui } from '../engine/src/ui/index.ts';
 import { Marks } from '../engine/src/ui/marks.ts';
 import { Reader } from '../engine/src/ui/reader.ts';
 import { GameScreens } from '../engine/src/ui/screens.ts';
@@ -72,12 +72,13 @@ describe('character generators', () => {
     }
   });
   test('texts lose what a generator cannot show, not their meaning', () => {
-    assert.equal(spell(DISPLAY, 'Café “Łódź” – 5×'), 'CAFÉ "ŁÓDŹ" - 5X'); assert.equal(spell(DECODER, 'a☃b'), 'A B');
+    assert.equal(spell(DISPLAY, 'Café “Łódź” – 5×'), 'CAFÉ "ŁÓDŹ" - 5X'); assert.equal(spell(DISPLAY, '« Là\u202f? » 5\u00a0:'), '"LÀ\u202f?" 5\u00a0:', 'French spaces and quotation marks'); assert.equal(spell(DISPLAY, 'র\u200d্যাম্প\u200b'), 'র\u200d্যাম্প', 'Bengali builds letters with its joiners'); assert.equal(spell(DISPLAY, 'Auf\u200clage'), 'AUFLAGE'); assert.equal(spell(DISPLAY, '+৮৯'), '+৮৯', 'figures alone in digits the generator does not have'); assert.equal(spell(DISPLAY, '،', 'المصباح ، واضغط'), '،', 'a comma after a button, in a line of Arabic'); assert.equal(spell(DISPLAY, '“请勿抹掉”……'), '“请勿抹掉”……'); assert.equal(spell(DECODER, 'a☃b'), 'A B');
   });
   test('capitals keep their accents: a little shorter, with the mark above or below, each different from the plain one', () => {
     for (const rom of [DISPLAY, DECODER, MATRIX]) for (const c of 'ÁÉÍÓÚÑÀÂÄÇĄĘČŠŽŘĚĞĂŻİŐŰŁØĐȘȚÅŮ¿¡·[]') { const g = dots(rom, c); assert.ok(g, `"${c}" is missing in the ${rom.w} x ${rom.h} generator`); assert.equal(g.length, rom.h); for (const row of g) assert.ok(row >= 0 && row < 2 ** rom.w, `"${c}" leaves its cell`); const plain = dots(rom, c.normalize('NFD')[0]!); assert.ok(!plain || c.normalize('NFD').length < 2 || g.join() !== plain.join(), `"${c}" looks like the plain letter`); }
-    assert.equal(spell(DISPLAY, '[Fíñd thé réél ··]'), '[FÍÑD THÉ RÉÉL ··]'); assert.equal(spell(DECODER, 'x\u2068y\u2069'), 'XY', 'marks for the direction of writing take no room');
+    assert.equal(spell(DISPLAY, '[Fíñd thé réél ··]'), '[FÍÑD THÉ RÉÉL ··]'); assert.equal(spell(DECODER, 'x\u2068y\u2069'), 'XY', 'marks for the direction of writing take no room'); assert.equal(spell(DISPLAY, 'a\u2011b'), 'A-B', 'a hyphen that holds');
   });
+  test('players at one screen are told apart by as few letters as it takes', () => { assert.deepEqual(initials(['ROJO', 'AZUL', 'AMARILLO', 'VERDE']), ['R', 'AZ', 'AM', 'V']); assert.deepEqual(initials(['VERMELHO', 'AZUL', 'AMARELO', 'VERDE']), ['VM', 'AZ', 'AM', 'VD']); assert.deepEqual(initials(['RED', 'BLUE']), ['R', 'B']); assert.deepEqual(initials(['UNIT 1', 'UNIT 2']), ['U1:', 'U2:'], 'U180 is no reading'); assert.deepEqual(initials(['الأحمر', 'الأزرق']), ['ح', 'ز']); });
   test('a writing the generators do not have stays whole, for the device to draw', () => { for (const t of ['你好', 'Привет', 'مرحبا', 'नमस्ते', 'xin chào Ơ']) assert.ok(foreign(DISPLAY, t), t); for (const t of ['Plain 12:45', 'á☃b', '♪ la', '▶']) assert.ok(!foreign(DISPLAY, t), t); assert.equal(spell(DISPLAY, '你好, a'), '你好, A'); });
   test('a line of text becomes runs from left to right', () => {
     const r = runs(DISPLAY, '--'); assert.equal(r.length, 6); assert.ok(r.some((q) => q.x >= DISPLAY.w)); assert.equal(runs(DISPLAY, '   ').length, 0);

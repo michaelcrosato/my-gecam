@@ -268,14 +268,14 @@ export const TOUCH_CSS = `
 .touch-knob{position:absolute;inset:27%;border-radius:50%;background:radial-gradient(circle at 50% 35%,#54565e,#33353b 70%);box-shadow:0 2px 6px #000a,inset 0 0 0 1.5px #eceae366}
 .touch-run{position:absolute;left:50%;top:-56%;width:26%;transform:translateX(-50%) rotate(-90deg);opacity:.45}.touch-stick.run .touch-run{opacity:1;color:#ffb938}
 .touch-button{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#1e2025d9;box-shadow:0 0 0 2px #eceae359,0 3px 8px #0007}
-.touch-button svg{width:44%;height:44%;flex:none}.touch-button span{text-align:center;max-width:calc(var(--r)*1.7);font-size:clamp(9.25px,calc(var(--r)*.3),10.5px)}
+.touch-button span:is(:lang(bn),:lang(hi),:lang(mr),:lang(ne),:lang(ar),:lang(fa),:lang(ur)){line-height:1.25;font-size:clamp(10px,calc(var(--r)*.33),11.5px)}.touch-button svg{width:44%;height:44%;flex:none}.touch-button span{text-align:center;max-width:calc(var(--r)*1.7);font-size:clamp(9.25px,calc(var(--r)*.3),10.5px)}
 .touch-button.text span{font-size:12px;white-space:normal;text-align:center;padding:0 4px}
 .touch-button:first-of-type svg{width:50%;height:50%}
 .touch-button.on{color:#ffb938;box-shadow:0 0 0 2.5px #ffb938,0 3px 8px #0007}
 .touch-button.down,.touch-offer.down{background:#eceae3;color:#17181b;box-shadow:0 0 0 2px #eceae3}
 .touch-button.small span{display:none}.touch-button.small.text span{display:block;font-size:9px;padding:0 2px;overflow-wrap:anywhere}.touch-button.small svg{width:54%;height:54%}.touch-button.small{background:#1e2025a6}
 .touch-offers{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.touch[data-kind=landscape] .touch-offers{flex-direction:row}
-.touch-offer{display:flex;align-items:center;gap:9px;height:54px;white-space:nowrap;padding:0 20px 0 14px;border-radius:27px;font-size:16px;background:#ffb938;color:#17181b;box-shadow:0 3px 12px #0009;animation:touch-pop .14s ease-out}
+.touch-offer{display:flex;align-items:center;gap:9px;height:54px;white-space:nowrap;padding:0 20px 0 14px;border-radius:27px;font-size:16px;background:#ffb938;color:#17181b;box-shadow:0 3px 12px #0009;animation:touch-pop .14s ease-out}.touch[data-kind=portrait] .touch-offer{box-sizing:border-box;height:auto;min-height:54px;max-width:calc(100vw - 24px);white-space:normal;line-height:1.15}
 .touch-offer svg{width:26px;height:26px}
 .touch-offer.long,.touch-offer.long.down{background:linear-gradient(90deg,#fffdf6 calc(var(--held,0)*100%),#ffb938 0);color:#17181b}
 @keyframes touch-pop{from{transform:scale(.6);opacity:0}}

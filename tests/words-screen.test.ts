@@ -1,5 +1,5 @@
 // A game in the three test languages, in a real browser: every page of the menus and every kind of text a game can show (tests/games/words), on a television and on a phone.
-// Nobody has translated anything: the test languages are made of the game's own lines, and what stands for a translation at the end is the English text with a mark in front.
+// The real translations play no part in it: the test languages are made of the game's own lines, and what stands for a translation at the end is the English text with a mark in front.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, test } from 'node:test';

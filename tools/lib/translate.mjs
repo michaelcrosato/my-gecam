@@ -64,8 +64,9 @@ const RULES = [
   'Copy each {tag} exactly, every one of them, and none that is not in the original; it may move within the line. What stands in a blank is a name, a number or another line and stays as it is: word the line round it.',
   'A line with "forms" is answered with an object that has exactly those forms. {count} may be left out only in those that "without_count" names: each of them means one number alone in this language. All others stand for several, as "one" does for 1, 21 and 101 in Russian.',
   '"max" is how wide the line may be: whole letters, a Chinese, Japanese or Korean one counts two, tags nothing. Labels and buttons are short: prefer the short word.',
-  'Names under "names" stay as written in languages with Latin letters; in others they are spelled by sound, always the same way, and each spelling goes into "names" of the answer. Words that are not on that list are translated.',
-  'Units and money stay as written. Quotation marks, dashes and the space before punctuation follow the language.',
+  'Names under "names" stay as written in languages with Latin letters; in others they are spelled by sound, always the same way, and each spelling goes into "names" of the answer. A well-known place takes the form everybody uses (Tóquio, Alaska), and a name that says what somebody is (Matron) may be translated by its meaning, everywhere alike. Words that are not on that list are translated.',
+  'Lines are read where they stand: one whose id begins with "checkpoint." only inside "From {place}", in the case and with the article that goes with it; an action only on a button or behind "Hold"; what somebody says only as long as it is heard, so no longer than the English. A word that means two things ("Light", "Case", "Left") is looked up in the game.',
+  'Units and money stay as written, unless the figure says something else to your readers (a shoe size). Quotation marks, dashes and the space before punctuation follow the language.',
   'Answer with one JSON file: { "language": "<code>", "by": "<who translated it>", "names": { "Ray": "..." }, "lines": { "<id>": "..." } }. Then: ./gecam translate <what> --add <that file>',
 ];
 

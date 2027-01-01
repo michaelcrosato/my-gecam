@@ -116,6 +116,10 @@ function read({ text: code, where }) {
   };
   /** Is this function handed to `sign`, or does it stand in one that is? */
   const signed = (f) => { for (; f; f = f.outer) { const q = f.passed?.call.f; if (q?.t === 'id' && (imported.get(q.name) ?? q.name) === 'sign') return true; } return false; };
+  /** The rows that are written down here, also where the list is made of something that cannot be followed: `[...seen.keys()].map((k) => ({ label: nice(k), group: 'Or see' }))`. */
+  const written = (e, d = 0) => (!e || d > 9 ? [] : e.t === 'obj' ? [e] : e.t === 'fn' ? e.returns.flatMap((r) => written(r, d + 1)) : e.t === 'id' ? (lookup(e.name, e.scope) ?? []).flatMap((x) => (x.init && !x.path ? written(x.init, d + 1) : [])) : e.t === 'call' ? [e.f.o, ...e.args].flatMap((x) => written(x, d + 1)) : [e.a, ...(e.list ?? [])].flatMap((x) => written(x, d + 1)));
+  /** For what hangs on nothing that is handed over at this call: there is no situation to be looked into. */
+  const ALONE = { t: 'str', v: '' };
   /** One call. `to` is what it calls, g.ui['tell'] as well as g.ui.tell. */
   function look(c, to) {
     const mem = to.t === 'mem', p = mem ? to.p : imported.get(to.name) ?? to.name, o = to.o, a = c.args, all = a.findIndex((x) => x.t === 'spread'), arg = (i) => Object.assign((e) => (all >= 0 && i >= all ? entry(a[all].a, vals(a[all].a, e), i - all) : a[i] ? vals(a[i], e) : []), { piece: all >= 0 && i >= all ? null : a[i] }), opt = (i, k) => Object.assign((e) => prop(arg(i)(e), k) ?? [], { piece: a[i]?.t === 'obj' && a[i].props.every((q) => q.key) ? a[i].props.find((q) => q.key === k)?.value : null });
@@ -128,17 +132,24 @@ function read({ text: code, where }) {
       if (/^(?:goal|tell|banner|note)$/.test(p) && a[0]?.t !== 'none') shows(p, arg(0), true); if (p === 'subtitle') { shows('say', arg(0), true); shows('who', opt(1, 'who')); } if (p === 'tell') shows('tell_title', opt(1, 'title'));
       if (p === 'caption') { shows('caption', arg(0), true); if (a[1] || all === 0) shows('caption_sub', arg(1), all < 0); } if (p === 'note') { shows('note_title', opt(1, 'title')); shows('by', opt(1, 'by')); }
       if (p === 'ask') { shows('ask', arg(0), true); shows('answer', (e) => within(arg(1)(e)), true); } if (p === 'offer') shows('use', arg(1), true);
+      // A long list on a page of its own; `about` tells a translator what each of these is. All rows as they stand in their tables: every way that leads to this call, with all that is handed over, has no end in a large game.
+      if (p === 'list') {
+        const had = elems(arg(1)(null)), all = [...had, ...written(a[1]).filter((n) => !had.some((v) => v.n === n)).map((n) => ({ n, env: null }))], rows = (k) => Object.assign(() => all.flatMap((v) => prop([v], k) ?? []), { piece: ALONE }), field = Object.assign(() => opt(2, 'hint')(null), { piece: ALONE }), is = (about) => ({ about, shares: true });
+        shows('ask', arg(0), true, is('Heading of a long list to choose from.')); shows('answer', rows('label'), true, is('A row of a long list, which the player can choose.')); shows('answer', rows('group'), false, is('Heading over some rows of a long list.')); shows('answer', rows('note'), false, is('Stands at the end of a row in a long list: how it is with that one.'));
+        shows('choice_hint', rows('hint'), false, is('A sentence about the row he is at, below a long list.')); shows('answer', field, false, is('Stands in the empty field above a long list, in which he types what he looks for.'));
+      }
       if (p === 'gauge' && a[1]?.t !== 'none') { const named = opt(2, 'label')(null).some((v) => v.n.t !== 'undef'); shows('gauge_label', named ? opt(2, 'label') : (e) => arg(0)(e).filter((v) => v.n.t === 'str' && !PICTURES.test(v.n.v))); shows('gauge', arg(1)); } // without a label its id is shown
       if (p === 'race') { const board = (e) => arg(0)(e).flatMap((v) => (v.n.t === 'fn' ? v.n.returns.flatMap((r) => vals(r, v.env)) : [])); for (const k of ['lap', 'position', 'time']) shows('race', (e) => prop(board(e), k) ?? []); const rows = (k) => (e) => elems(prop(board(e), 'rows') ?? []).flatMap((v) => prop([v], k) ?? []); shows('car', rows('name')); shows('race', rows('gap')); }
     } else if (mem && p === 'stamp' && cam(o)) shows('stamp', opt(1, 'lines'));
     // Only players have these three, and with several of them it may be any: g.players.forEach((p) => p.usable(...)).
     else if (mem && p === 'usable') shows('use', opt(1, 'label'), true); else if (mem && p === 'boards') { shows('use', opt(1, 'in')); shows('use', opt(1, 'out')); }
     else if (mem && p === 'walk' && a.length < 2) { shows('name', opt(0, 'name')); if (opt(0, 'as')(null).length && !opt(0, 'name')(null).length) spec.nameless = true; } // the world has a walk(body, dt) as well
+    else if (mem && p === 'relabel' && a.length > 1) shows('action', arg(1), a[1].t !== 'none'); // null: it is called as before
     else if (mem && p === 'checkpoint') shows('checkpoint', arg(0), true);
     else if (mem && p === 'standing' && a.length > 1) shows('count', arg(1)); else if (mem && p === 'end' && master(o)) { shows('end_title', opt(0, 'title')); shows('end_line', opt(0, 'lines')); }
     else if (mem && a.length && (p === 'say' || ((p === 'speak' || p === 'prepare') && sounds(o)))) {
       const own = p === 'say' && o.t === 'mem' && o.p === 'person' && player(o.o), by = new Map(); // whoever has no body is known by the name in the captions, sentence by sentence
-      if (p !== 'say' && a[1]) for (const e of (every = [...envs(c)])) { const l = opt(1, 'name')(e).filter((v) => v.n.t === 'str'); if (l.length === 1) for (const v of leaves(arg(0)(e))) by.set(v.n, by.has(v.n) && by.get(v.n) !== l[0].n.v ? null : l[0].n.v); }
+      if (p !== 'say' && a[1]) for (const e of (every = [...envs(c)])) { const l = opt(1, 'name')(e).filter((v) => v.n.t === 'str' && v.n.v.length <= 24 /* no name is a sentence */); if (l.length === 1) for (const v of leaves(arg(0)(e))) by.set(v.n, by.has(v.n) && by.get(v.n) !== l[0].n.v ? null : l[0].n.v); }
       shows('say', arg(0), true, own ? { by: 'the player' } : (n) => (by.get(n) ? { by: by.get(n) } : {})); if (p !== 'say') shows('who', opt(1, 'name'));
     } else if (mem && p === 'order' && (people(o) || player(o) || mate(o))) shows('say', arg(0), false, { by: 'the player, an order to everybody there', how: 'shouting' });
     else if (mem && p === 'add' && people(o)) { shows('name', opt(1, 'name')); if (!arg(0)(null).every((v) => v.n.t === 'str' && /^creature/.test(v.n.v)) && !opt(1, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'add' && vehicles(o)) { shows('car', opt(1, 'name')); shows('name', (e) => prop(opt(1, 'pilot')(e), 'name') ?? []); if (!(prop(opt(1, 'pilot')(null), 'name') ?? []).length) spec.pilotless = true; }
@@ -204,7 +215,7 @@ function groupsOf(code, spec) {
   add('gauge:names', styles.some((style) => /^(?:network|race)$/.test(style)) && has(/\.gauge\(\s*["'`](?:battery|light|torch|lamp|tape)["'`]/)); // everywhere else a picture says it
   add('stamp:camcorder', has(/\.stamp\(\s*(?!["'`](?:dashcam|cctv|bodycam))/)); add('stamp:cctv', has(/\.stamp\(\s*(?!["'`](?:dashcam|camcorder|bodycam))/));
   add('note', call('note')); add('note:form', call('note') && has(/["'`]form["'`]/)); add('note:label', call('note') && has(/["'`]label["'`]/)); add('mic', has(/\bui\.voice\b/));
-  add('look', sets.some((s) => ['walk', 'shooter', 'camera'].includes(s))); add('shooter', sets.includes('shooter') || ['aim', 'fire'].every((n) => own.includes(n))); add('drive', sets.includes('drive')); add('fly', sets.includes('fly')); add('two sets', sets.length > 1);
+  add('look', sets.some((s) => ['walk', 'shooter', 'camera', 'drive', 'fly'].includes(s))); add('shooter', sets.includes('shooter') || ['aim', 'fire'].every((n) => own.includes(n))); add('drive', sets.includes('drive')); add('fly', sets.includes('fly')); add('two sets', sets.length > 1);
   const squads = [...code.matchAll(/\.squad\s*\(/g)].length, police = has(/["'`](?:police|guard)_?\w*["'`]/), army = has(/["'`](?:soldier|fighter)_?\w*["'`]/);
   const opens = call('opens') || (has(/\bprops\b/) && has(/["'`](?:fridge|refrigerator|stove|cupboard|wall_cupboard|base_cupboard|kitchen_drawers|nightstand|wardrobe|filing_cabinet|file_cabinet|mailbox|letter_?box|dumpster|trash_can|washer|sash_window|curtains|tool_(?:chest|box)|stage_door|sliding_door|fuse_box|breaker_box)["'`]/)); // furniture that opens says so, and that it is locked
   add('doors', has(INDOORS) || opens); add('furniture', opens); add('arrest', call('arrest')); add('wounded', squads || call('wound', 'help') || has(/\bholdsOut\b/)); add('strangers', (spec.nameless || (sets.includes('fly') && spec.pilotless)) && (squads > 0 || call('say', 'order', 'suspect', 'fight', 'fear')));
@@ -263,13 +274,14 @@ export async function readWords(dir) {
     if (t.form) { const set = forms.get(t.form.of) ?? { ...q, forms: {} }; set.forms[t.form.name] = text; forms.set(t.form.of, set); continue; } // the author has written the forms himself
     const key = `${kind}|${text}`, had = seen.get(key); if (!had) seen.set(key, q); else { had.t.row ??= t.row; had.t.by ??= t.by; }
   }
-  const single = [...seen.values()], done = new Set();
+  // A list names what is shown elsewhere as well, the places of the game or its tasks: the page finds them by their words, and nobody has to translate them twice. Words for a blank are another matter.
+  const elsewhere = new Set([...seen.values()].filter((q) => !q.t.shares && !/^(?:dev|word)$/.test(q.kind)).map((q) => q.text)), single = [...seen.values()].filter((q) => !q.t.shares || !elsewhere.has(q.text)), done = new Set();
   const low = new Set(single.flatMap((q) => plain(q.text).match(/(?<![.!?]\s|^)\b[a-z]{3,}\b/g) ?? [])), called = new Set(all.filter((t) => ['name', 'who', 'by', 'car', 'place'].includes(t.kind) && !t.blanks.length).map((t) => t.parts[0].trim())), proper = (n) => /^\p{Lu}/u.test(n) && !n.split(/[\s,]+/).some((w) => low.has(w.toLowerCase()) || /^(?:the|on|an?|you|radio|tape|voice|man|woman)$/i.test(w));
   /** Whom a translator should hear: the row of the table says it best, then what is known of the call; three or more are nobody. */
   const speaker = (t, w) => { const named = (n) => [...called].find((c) => c.toLowerCase() === n.toLowerCase()) ?? [...called].find((c) => c.toLowerCase().startsWith(`${n.toLowerCase()} `)) ?? n.charAt(0).toUpperCase() + n.slice(1), l = [...(w?.by ?? [])]; return t.row ? [named(t.row)] : l.length && l.length < 3 ? l : t.by ? [t.by] : w?.voices.size === 1 ? [`a voice without a name (${[...w.voices][0]})`] : []; };
   const put = (q, text, counted) => {
     const id = idOf(q.kind, typeof text === 'string' ? text : text.other ?? Object.values(text)[0]), one = typeof text === 'string' ? text : text.other ?? Object.values(text)[0]; if (share(q.kind, one)) return; words.add(one);
-    const w = q.kind === 'say' ? who.get(q.text) : null, by = speaker(q.t, w), how = [...new Set([...(w?.how ?? []), ...(q.t.how ? [q.t.how] : [])])], stay = q.names.map((n, i) => `{${n === counted ? 'count' : n}} is ${goes(q.blanks[i], q.t.parts, i, q.blanks, n === counted)}`), alone = q.blanks.length ? null : unitOf(q.text), just = alone && new RegExp(`^\\W*(?:${Object.keys(UNITS).map((u) => u.replace(/\W/g, '\\$&')).join('|')})\\W*$`, 'i').test(q.text); let note = q.kind === 'say' ? `Said${by.length ? ` by ${by.join(' or ')}` : ''}${how.length ? `, ${how.join(', ')}` : ''}.` : KIND[q.kind][0];
+    const w = q.kind === 'say' ? who.get(q.text) : null, by = speaker(q.t, w), how = [...new Set([...(w?.how ?? []), ...(q.t.how ? [q.t.how] : [])])], stay = q.names.map((n, i) => `{${n === counted ? 'count' : n}} is ${goes(q.blanks[i], q.t.parts, i, q.blanks, n === counted)}`), alone = q.blanks.length ? null : unitOf(q.text), just = alone && new RegExp(`^\\W*(?:${Object.keys(UNITS).map((u) => u.replace(/\W/g, '\\$&')).join('|')})\\W*$`, 'i').test(q.text); let note = q.kind === 'say' ? `Said${by.length ? ` by ${by.join(' or ')}` : ''}${how.length ? `, ${how.join(', ')}` : ''}.` : q.t.about ?? KIND[q.kind][0];
     if (just) note += ` A unit: ${alone}.`; if (stay.length) note += ` ${stay.join('; ')}.`; add(id, text, note, KIND[q.kind][1], q.t);
   };
   for (const q of forms.values()) put(q, Object.fromEntries(Object.entries(q.forms)), 'count');

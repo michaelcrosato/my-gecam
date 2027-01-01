@@ -17,7 +17,7 @@ export function parse(text, rows, oops) {
     const [what, ...n] = step.replace(/^hold\s+/i, '').split(/\s+/), num = n.map(Number);
     if (/^click$/i.test(what) && n.length && num.some((x) => !Number.isFinite(x))) return { step, item: n.join(' ').replace(/^(["'])(.*)\1$/, '$2'), seconds: 0.1 };
     if (num.some((x) => !Number.isFinite(x))) oops(`"${step}" was not understood`, 'one step is a key and seconds, with commas between the steps: "W 2, look 40, F, click 0.5, wait 1"; in a menu also: click Restart');
-    if (what === 'look') { if (!num.length) oops(`"${step}" does not say how far`, 'degrees to the right, then up: look 40, look -90, look 0 -20'); if (!rows.some(([a]) => a === 'look')) oops(`"${step}": nobody looks around with the mouse in this game`, `here: ${say(rows)}`); return { step, look: [num[0], num[1] ?? 0], seconds: num[2] ?? Math.max(0.2, Math.hypot(num[0], num[1] ?? 0) / 150) }; }
+    if (what === 'look') { if (!num.length) oops(`"${step}" does not say how far`, 'degrees to the right, then up: look 40, look -90, look 0 -20'); if (!rows.some(([a]) => a === 'look' || a === 'glance')) oops(`"${step}": nobody looks around with the mouse in this game`, `here: ${say(rows)}`); return { step, look: [num[0], num[1] ?? 0], seconds: num[2] ?? Math.max(0.2, Math.hypot(num[0], num[1] ?? 0) / 150) }; }
     if (what === 'wait') return { step, seconds: num[0] ?? 1 };
     const keys = [], buttons = [], seconds = num[0] ?? 0.1;
     for (const k of what.split('+')) {
@@ -50,14 +50,14 @@ const joined = async () => {
   /** So many seconds as the player's clock counts them, menus included; pictures only in the last `warm` ones. A run that is begun anew on the way is waited for. */
   gecam.play = async (seconds, warm, look) => {
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); // what the browser has to say about key and mouse comes with its next picture
-    const all = Math.max(1, Math.round(seconds * 60)), view = Math.round(warm * 60), e = s.engine;
+    const all = Math.max(1, Math.round(seconds * 60)), view = Math.round(warm * 60), e = s.engine; let glances = false;
     for (let left = all; left > 0; left--) {
-      await ready(); if (look) s.input.bot.look('look', (-look[0] * Math.PI) / 180 / all, (look[1] * Math.PI) / 180 / all);
+      await ready(); if (look) { const v = s.run.made?.get?.('player')?.vehicle, to = (x, most) => Math.min(1, Math.max(-1, x / most)); if (v && s.input.typeOf('glance') === 'vector') { glances = true; s.input.bot.vector('glance', to(look[0], 'helm' in v ? 130 : 'flight' in v ? 70 : 78), to(look[1], 25)); } /* from a seat he looks that way for as long as the step lasts */ else s.input.bot.look('look', (-look[0] * Math.PI) / 180 / all, (look[1] * Math.PI) / 180 / all); }
       s.step(); if (s.phase === 'play' && s.input.pressed('pause')) s.pause(true); if (left === view && all > view) e.view.electronics.reset();
       if (e.due && s.phase !== 'pause') { if (left > view) e.pictureDebt -= 1; else { await e.draw(); await e.idle(); const debt = e.pictureDebt; for (let k = 0; k < 8 && e.view.settling; k++) await e.draw(); e.pictureDebt = debt; } }
       s.screens.frame(1 / 60); if (left % 240 === 0) await wait(0);
     }
-    await ready(); return gecam.now();
+    if (glances) s.input.bot.vector('glance', 0, 0); await ready(); return gecam.now();
   };
 };
 /** What is on the screen: the recording with what lies over it, or a menu. */

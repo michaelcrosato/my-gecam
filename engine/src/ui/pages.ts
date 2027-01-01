@@ -1,7 +1,7 @@
 import { lensesOf, looksOf } from '../core/seats.ts';
 import type { Session } from '../core/session.ts';
 import type { Prefs } from '../core/settings.ts';
-import type { Kind } from '../core/tongue.ts';
+import { type Kind, tongue } from '../core/tongue.ts';
 import { type ButtonItem, type ChoiceItem, dualSenseSettings, type Input, inputSettings, type MenuItem, sure } from '../input/index.ts';
 import type { Settings as InputSettings } from '../input/index.ts';
 import type { Assist } from '../input/menu.ts';
@@ -20,7 +20,7 @@ export interface Reach {
   /** Something changed by itself: draw the page again, or, with `anew`, make it again. */ repaint(anew?: boolean): void;
 }
 
-const share = (v: number): string => `${Math.round(v * 100)}%`;
+const share = (v: number): string => tongue.percent(v);
 /** More rows do not fit on a page that is read from the sofa. */
 const MOST = 8;
 /** The last row of a page. No game can call one of its own like this: their names begin with a letter. */

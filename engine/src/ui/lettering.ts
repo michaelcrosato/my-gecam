@@ -1,6 +1,6 @@
 import { options } from '../core/errors.ts';
 import { tongue } from '../core/tongue.ts';
-import { flow, foreign, type Rom, runs, spell, strange, wideOf } from './rom.ts';
+import { BUILT, flow, foreign, type Rom, runs, spell, strange, wideOf } from './rom.ts';
 
 /** Everything in a 4:3 picture is drawn in a space of 640 x 480 square units; the sheet stretches it to the 720 samples of a line. What other shapes have: space.ts. */
 export const W = 640;
@@ -36,9 +36,9 @@ const DEVICE: Record<Face, readonly [style: string, families: string]> = {
 /** Is there a letter in it that this font does not have? The Japanese one has five hundred characters, enough for what stands in games and not for a text somebody has translated. */
 export const lacks = (face: Face, text: string): boolean => !/^[\x00-\x7f]*$/.test(text) && (text.normalize('NFC').match(/[\p{L}\p{M}]/gu) ?? []).some((c) => !HAS[face].test(c) || (face === 'gothic' && c > '\u3000' && /^ja\b/i.test(tongue.lang)));
 /** The font for a text in this hand. A word in two kinds of letters looks broken, so one letter that ours lacks sets the whole line in the device's own. */
-export const fontOf = (face: Face, size: number, text: string): string => (lacks(face, text) ? `${DEVICE[face][0]} ${size}px ${DEVICE[face][1]}` : `${size}px ${FACE[face]}`);
+export const fontOf = (face: Face, size: number, text: string): string => (lacks(face, text) ? `${DEVICE[face][0]} ${size}px ${face === 'typewriter' && BUILT.test(text) ? 'sans-serif' /* no typewriter has them, and its wide space would stand between them */ : DEVICE[face][1]}` : `${size}px ${FACE[face]}`);
 /** Letters that are joined or built on each other, as Arabic and Hindi ones: spread apart they would be torn. */
-export const BUILT = /(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
+export { BUILT };
 
 /** A pen that measures like the real one and leaves no trace: for trying out where things would stand. */
 export function dryPen(real: Ink): Ink {
@@ -79,10 +79,10 @@ function lineOf(s: Size, text: string, paint: Paint, edge: string | null, dense:
 export const SHEET = 720;
 
 /** How wide a line of generator lettering is. `line`: the whole one, where `text` is only a word of it: one letter in it that the generator lacks, and all of it is in the device's own. */
-export const romWide = (s: Size, text: string, line = text): number => wideOf(s.rom, spell(s.rom, text), s.dx, s.dy, foreign(s.rom, line));
+export const romWide = (s: Size, text: string, line = text): number => wideOf(s.rom, spell(s.rom, text, line), s.dx, s.dy, foreign(s.rom, line));
 /** Draws a line of generator lettering with its hard black edge. `x` is the left or right end. Returns the width. */
 export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: { fill?: Paint; edge?: string | null; right?: boolean; centre?: boolean; /** The whole line, where `text` is only a word of it. */ line?: string } = {}): number {
-  const t = spell(s.rom, text), away = foreign(s.rom, o.line ?? text), w = wideOf(s.rom, t, s.dx, s.dy, away), left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
+  const t = spell(s.rom, text, o.line ?? text), away = foreign(s.rom, o.line ?? text), w = wideOf(s.rom, t, s.dx, s.dy, away), left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
   if (Math.abs(m.d - 1) > 0.01) { // no tape has lines as fine as this: it is a sheet of glass before the picture, and each dot is a small square on it
     c.save(); c.setTransform(1, 0, 0, m.d, 0, m.f); c.imageSmoothingEnabled = false; c.drawImage(lineOf(s, t, o.fill ?? WHITE, o.edge === undefined ? '#050505' : o.edge, m.a, away), Math.round(left * m.a + m.e) - 3, y - s.dy); c.restore(); return w;
   }
@@ -151,7 +151,7 @@ export function thinText(c: Ink, text: string, x: number, y: number, fill: strin
   const s = scratch.getContext('2d')!, k = SHEET / W;
   s.reset(); s.setTransform(k * squeeze, 0, 0, 1, left ? 20 : 360, 80);
   s.font = c.font; s.direction = c.direction; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = left ? 'left' : 'center'; s.lineJoin = 'round';
-  s.fillStyle = fill; s.fillText(text, 0, 0); s.globalCompositeOperation = 'destination-out'; s.lineWidth = thin; s.strokeText(text, 0, 0);
+  s.fillStyle = fill; s.fillText(text, 0, 0); if (!lacks('broadcast', text)) { s.globalCompositeOperation = 'destination-out'; s.lineWidth = thin; s.strokeText(text, 0, 0); } // what the device has in its place is thin enough, and nothing would be left of it
   c.save(); if (shadow) { c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = shadow; c.shadowOffsetX = 1.5; c.shadowOffsetY = 1.5; } for (let i = 0; i < (shadow ? 2 : 1); i++) c.drawImage(scratch, x - (left ? 20 / k : W / 2), y - 80, W, 120); c.restore();
   return c.measureText(text).width * squeeze;
 }

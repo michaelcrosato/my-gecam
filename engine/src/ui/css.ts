@@ -43,6 +43,11 @@ const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://
 // --px --py --pw --ph: where the picture is. --u: a hundredth of the height of a picture of 480 lines, the measure for everything on it. --zx: where the middle 2:1 of a very wide one begins.
 // A title card is made for 4:3 and stays so: --ah is its height in this window, and on it --u is a hundredth of that.
 const BASE = `
+/* Japanese breaks where a phrase ends, and no row begins with a small kana or a long vowel. */
+#stage:lang(ja){word-break:auto-phrase;line-break:strict}#stage:lang(zh){line-break:strict}
+/* Chrome (147 to 159) dies or never returns while it evens out the rows of a text in which pieces hold together, as a button and its word do: from right to left with most of them, from left to right with one in thirty on a small phone. Uneven rows, then. */
+#stage :has(.kept){text-wrap-style:auto!important}@supports not (text-wrap-style:auto){#stage :has(.kept){text-wrap:wrap!important}}
+#stage:is(:lang(ar),:lang(fa),:lang(ur),:lang(he)) *{text-wrap-style:auto!important}@supports not (text-wrap-style:auto){#stage:is(:lang(ar),:lang(fa),:lang(ur),:lang(he)) *{text-wrap:wrap!important}}/* the first leaves nowrap as it is; the second, for older browsers, cannot */
 #stage{--zx:calc(var(--px) + max(0px,(var(--pw) - var(--ph)*2)/2));--ah:min(var(--ph),var(--pw)*.75);--ink:#f1eee4;--dim:#c3bfb3;--coal:#08090b;--hot:#ffb938;--red:#c4152c;--sans:${FACE.broadcast};--u:10px;--held:0;--deck:0px;position:fixed;inset:0;background:#000;overflow:hidden;color:var(--ink);font:400 calc(var(--u)*3.6)/1.2 var(--sans);user-select:none;-webkit-user-select:none;cursor:default;outline:none}
 #picture{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph)}
 #stage [hidden]{display:none!important}
@@ -209,7 +214,7 @@ const ART = `
 .tape p,.tape li,.tape footer{border-bottom:calc(var(--u)*.16) solid #7f93b880;padding-top:calc(var(--u)*.6)}
 .tape .new span{display:inline-block;color:#b3202a;transform:rotate(-1.6deg);border-bottom:calc(var(--u)*.55) solid;border-radius:0 0 60% 30%/0 0 calc(var(--u)*1.2) calc(var(--u)*.5);padding:0 .15em}
 .tape small{position:absolute;margin-top:calc(var(--u)*1);font-size:max(calc(var(--u)*2.5),10px);color:#20356d}
-.tape footer{display:flex;align-items:center;gap:calc(var(--u)*1.4);font-size:calc(var(--u)*2.5);color:#20356d;border:0;padding-top:calc(var(--u)*1.2)}
+.tape footer{display:flex;align-items:center;gap:calc(var(--u)*1.4);font-size:max(calc(var(--u)*2.5),9px);color:#20356d;border:0;padding-top:calc(var(--u)*1.2)}
 .tape footer i{margin-right:auto}.tape footer b{font-weight:400}.tape footer u{width:calc(var(--u)*2.7);height:calc(var(--u)*2.7);border:calc(var(--u)*.22) solid #20356d;position:relative;margin-left:calc(var(--u)*.6);margin-right:calc(var(--u)*-.7)}
 .tape footer u:first-of-type::after{content:"";position:absolute;left:18%;top:-55%;width:48%;height:120%;border:solid #1b2550;border-width:0 calc(var(--u)*.6) calc(var(--u)*.6) 0;border-radius:40% 0 20% 0;transform:rotate(38deg)}
 .tape footer i{font:400 calc(var(--u)*6.4)/1 ${FACE.hand};color:#1b2550}
@@ -410,8 +415,10 @@ const OTHERS = `
 #stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language],[data-id=home],[data-id^=own-]) .menu-item{min-height:44px}#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language],[data-id=home],[data-id^=own-]) .menu-item:first-child{min-height:68px}
 #stage[data-words=told][data-shape=portrait] .title-menu .menu-list:not(:has([data-id=language])){grid-template-columns:repeat(3,minmax(0,1fr))}
 #stage[data-words=told]:is([data-shape=portrait],[data-shape=landscape]) .foot .menu-label{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.15}
-#stage[data-words=told] .menu-label{white-space:normal;overflow-wrap:anywhere}
-#stage[data-words=told] .tape h1{padding-top:calc(var(--u)*5)}
+#stage[data-words=told] .menu-label{white-space:normal;overflow-wrap:anywhere;hyphens:auto}.press .with{display:inline-flex;align-items:center}
+#stage[data-words=told] .tape h1{padding-top:calc(var(--u)*4.2 + .1em)}/* room for É and À under the small word */#stage[data-words=told]:is(:lang(ar),:lang(fa),:lang(ur),:lang(hi),:lang(mr),:lang(ne),:lang(bn)) .tape h1{padding-top:calc(var(--u)*4 + .26em);line-height:1.12}/* these build upwards, into the small word above */#stage:is(:lang(ar),:lang(fa),:lang(ur)) .tape h1{padding-bottom:.24em}/* and the tails of these go far down */#stage:is(:lang(hi),:lang(mr),:lang(ne),:lang(bn)) .evidence header{padding-bottom:.14em}#stage:is(:lang(hi),:lang(mr),:lang(ne),:lang(bn)) .evidence h1{word-spacing:-.28em}#stage:is(:lang(hi),:lang(mr),:lang(ne),:lang(bn)) .evidence :is(p,li){word-spacing:-.25em}/* the space is that of a typewriter, the letters are not */#stage:is(:lang(ar),:lang(fa),:lang(ur)) .evidence header{line-height:1.14;padding-bottom:.34em}#stage:is(:lang(ar),:lang(fa),:lang(ur)) .evidence h1{padding-top:calc(var(--u)*2.2 + .14em);line-height:1.18}
+/* Our own face has no letters for this language, only figures and signs, and those are bold: everything from the device then, in one weight. */
+#stage[data-face=device]{--sans:"Helvetica Neue",Helvetica,Arial,sans-serif}
 
 .goal[dir=rtl]{border-left:0;border-right:calc(var(--u)*.9) solid var(--hot);padding:.42em .6em .4em .7em}
 .leaf p[dir=rtl] i{margin:0 .35em 0 0}
@@ -433,5 +440,7 @@ const OTHERS = `
 [dir=rtl] .evidence dl div{border-left:0;border-right:calc(var(--u)*.25) solid #b3202a}[dir=rtl] .evidence dl div:first-child{border:0}[dir=rtl] .evidence em{right:auto;left:4%}
 [dir=rtl] .race .group{left:2.5%;right:6.5%}[dir=rtl] .race h1{margin:calc(var(--u)*3) calc(var(--u)*-1.4) 0 0}[dir=rtl] .race .row::before{left:auto;right:.12em}[dir=rtl] .race :is(p,li){transform-origin:100% 50%}[dir=rtl] .race .new b{margin:0 0 0 .3em}
 #stage[data-shape=wide] [dir=rtl] .station .band{padding-left:calc(var(--in) + var(--u)*39);padding-right:calc(var(--in) + var(--u)*9)}#stage[data-shape=wide] [dir=rtl] .station .sign{right:auto;left:calc(var(--in) + var(--u)*7)}[dir=rtl] .station .new{margin:.12em -.45em 0 0}
+/* A phone on its side has the buttons at the right, where these rows begin: they stand below the title then, and not under the buttons. */
+#stage[data-shape=landscape] [dir=rtl] .station :is(p,ul){margin-right:calc(var(--foot) - var(--px) + 22px + var(--u)*34)}#stage[data-fill=whole][data-shape=landscape] [dir=rtl] .station :is(p,ul){margin-right:calc(var(--out) + var(--u)*34)}
 #stage[data-shape=wide] [dir=rtl] .network .net{margin:0 calc(var(--in) + var(--u)*9) calc(var(--u)*-.2) 0}#stage[data-shape=wide] [dir=rtl] .network .band{margin:0 0 0 calc(var(--in) + var(--u)*7);padding-left:calc(var(--u)*3);padding-right:calc(var(--in) + var(--u)*9)}#stage[data-shape=wide] [dir=rtl] .network ul{margin:calc(var(--u)*3.4) 0 0 calc(var(--u)*7)}#stage[data-shape=wide] [dir=rtl] .network li{padding:.05em calc(var(--in) + var(--u)*9) .02em .5em}
 `;

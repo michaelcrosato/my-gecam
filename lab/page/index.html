@@ -18,6 +18,7 @@
 <meta name="hub:dualsense" content="light bar, haptics, adaptive triggers, motion, microphone">
 <meta name="hub:session" content="0">
 <meta name="hub:saves" content="{{saves}}">
+{{words}}
 <style>{{css}}</style>
 </head>
 <body>
@@ -25,63 +26,64 @@
 
 <main id="menu">
   <section>
-    <h1>{{rom:NOBODY}}{{rom:FILMED THIS}}</h1>
-    <p>gecam is a game engine for AI agents. It simulates the camera: the lens, the tape, the hand that shakes. Here are a film studio full of people and seven games made with it.</p>
-    <p class="need" tabindex="-1">This browser has no WebGPU. The footage plays here; for the games, open this page in a current Chrome on a computer with a graphics card, or on a recent phone.</p>
+    <h1 data-l="head.first">{{rom:NOBODY}}{{rom:FILMED THIS}}</h1>
+    <p data-l="text.first">gecam is a game engine for AI agents. It simulates the camera: the lens, the tape, the hand that shakes. Here are a film studio full of people and seven games made with it.</p>
+    <p class="need" tabindex="-1" data-l="text.need">This browser has no WebGPU. The footage plays here; for the games, open this page in a current Chrome on a computer with a graphics card, or on a recent phone.</p>
     <ul>
-      <li><a class="row tape slate" id="backlot" data-film="backlot" href="play/backlot.html"><span class="name">BACKLOT</span><span class="about">Everybody here is rehearsing</span></a></li>
-      <li><a class="row tape office" id="night-ferry" data-film="night-ferry" href="play/night-ferry.html"><span class="name">NIGHT FERRY</span><i class="no" aria-hidden="true">14</i><span class="about">Four cars, one liar, and the sea</span></a></li>
-      <li><a class="row tape candle" id="lights-out" data-film="lights-out" href="play/lights-out.html"><span class="name">Lights Out</span><span class="about">He walks in his sleep. Hide.</span></a></li>
-      <li><a class="row tape station" id="big-feet" data-film="big-feet" href="play/big-feet.html"><span class="name">BIG FEET,<br>SMALL TOWN</span><i class="six" aria-hidden="true">6</i><span class="about">A TV crew, and something behind it</span></a></li>
-      <li><a class="row tape race" id="wangan" data-film="wangan" href="play/wangan.html"><i class="tag" lang="ja"><b>実録</b><b>車載カメラ</b></i><span class="name" data-t="WANGAN 0:43">WANGAN 0:43</span><span class="about">Three street duels before dawn</span></a></li>
-      <li><a class="row tape film" id="kestrel" data-film="kestrel" href="play/kestrel.html"><span class="name">LAST MAIL<br>TO KESTREL</span><span class="about">Four landings in an old bush plane</span></a></li>
-      <li><a class="row tape evidence" id="warrant" data-film="warrant" href="play/warrant.html"><span class="name">WARRANT</span><span class="about">A raid from a vest camera</span></a></li>
-      <li><a class="row tape hi8" id="tape4" data-film="tape4" href="play/tape4.html"><span class="name">TAPE 4</span><span class="about">Something follows your light</span></a></li>
+      <li><a class="row tape slate" id="backlot" data-film="backlot" href="play/backlot.html"><span class="name" data-name="backlot">BACKLOT</span><span class="about" data-l="about.backlot">Everybody here is rehearsing</span></a></li>
+      <li><a class="row tape office" id="night-ferry" data-film="night-ferry" href="play/night-ferry.html"><span class="name" data-name="night-ferry">NIGHT FERRY</span><i class="no" aria-hidden="true">14</i><span class="about" data-l="about.night_ferry">Four cars, one liar, and the sea</span></a></li>
+      <li><a class="row tape candle" id="lights-out" data-film="lights-out" href="play/lights-out.html"><span class="name" data-name="lights-out">Lights Out</span><span class="about" data-l="about.lights_out">He walks in his sleep. Hide.</span></a></li>
+      <li><a class="row tape station" id="big-feet" data-film="big-feet" href="play/big-feet.html"><span class="name" data-name="big-feet">BIG FEET,<br>SMALL TOWN</span><i class="six" aria-hidden="true">6</i><span class="about" data-l="about.big_feet">A TV crew, and something behind it</span></a></li>
+      <li><a class="row tape race" id="wangan" data-film="wangan" href="play/wangan.html"><i class="tag" lang="ja"><b>実録</b><b>車載カメラ</b></i><span class="name" data-name="wangan" data-t="WANGAN 0:43">WANGAN 0:43</span><span class="about" data-l="about.wangan">Three street duels before dawn</span></a></li>
+      <li><a class="row tape film" id="kestrel" data-film="kestrel" href="play/kestrel.html"><span class="name" data-name="kestrel">LAST MAIL<br>TO KESTREL</span><span class="about" data-l="about.kestrel">Four landings in an old bush plane</span></a></li>
+      <li><a class="row tape evidence" id="warrant" data-film="warrant" href="play/warrant.html"><span class="name" data-name="warrant">WARRANT</span><span class="about" data-l="about.warrant">A raid from a vest camera</span></a></li>
+      <li><a class="row tape hi8" id="tape4" data-film="tape4" href="play/tape4.html"><span class="name" data-name="tape4">TAPE 4</span><span class="about" data-l="about.tape4">Something follows your light</span></a></li>
     </ul>
   </section>
 
   <section>
-    <h2>{{rom:ONE REPORT,}}{{rom:EIGHT CAMERAS}}</h2>
-    <p>The same six seconds through every camera in the engine. Each has its own lens, its own sensor, its own tape or film. None of it is a filter.</p>
+    <h2 data-l="head.cameras">{{rom:ONE REPORT,}}{{rom:EIGHT CAMERAS}}</h2>
+    <p data-l="text.cameras">The same six seconds through every camera in the engine. Each has its own lens, its own sensor, its own tape or film. None of it is a filter.</p>
     <ul>
-      <li><button class="row line" data-film="cam-betacam" data-same="cam">TV crew's Betacam</button></li>
-      <li><button class="row line" data-film="cam-hi8" data-same="cam">Hi8 camcorder</button></li>
-      <li><button class="row line" data-film="cam-vhs" data-same="cam">VHS camcorder</button></li>
-      <li><button class="row line" data-film="cam-dashcam" data-same="cam">Police car camera</button></li>
-      <li><button class="row line" data-film="cam-onboard" data-same="cam">Race car camera</button></li>
-      <li><button class="row line" data-film="cam-cctv" data-same="cam">Security camera</button></li>
-      <li><button class="row line" data-film="cam-film16color" data-same="cam">16 mm film, colour</button></li>
-      <li><button class="row line" data-film="cam-film16" data-same="cam">16 mm film, black and white</button></li>
+      <li><button class="row line" data-film="cam-betacam" data-same="cam" data-l="row.cam_betacam">TV crew's Betacam</button></li>
+      <li><button class="row line" data-film="cam-hi8" data-same="cam" data-l="row.cam_hi8">Hi8 camcorder</button></li>
+      <li><button class="row line" data-film="cam-vhs" data-same="cam" data-l="row.cam_vhs">VHS camcorder</button></li>
+      <li><button class="row line" data-film="cam-dashcam" data-same="cam" data-l="row.cam_dashcam">Police car camera</button></li>
+      <li><button class="row line" data-film="cam-onboard" data-same="cam" data-l="row.cam_onboard">Race car camera</button></li>
+      <li><button class="row line" data-film="cam-cctv" data-same="cam" data-l="row.cam_cctv">Security camera</button></li>
+      <li><button class="row line" data-film="cam-film16color" data-same="cam" data-l="row.cam_film16color">16 mm film, colour</button></li>
+      <li><button class="row line" data-film="cam-film16" data-same="cam" data-l="row.cam_film16">16 mm film, black and white</button></li>
     </ul>
   </section>
 
   <section>
-    <h2>{{rom:FOUR BOATS}}{{rom:ON OPEN WATER}}</h2>
-    <p>Nobody animated this sea. The waves lift the hull, the hull carries whoever is on deck, and the camera is in somebody's hand. In a game you walk about, take the wheel, fall in and climb back.</p>
+    <h2 data-l="head.boats">{{rom:FOUR BOATS}}{{rom:ON OPEN WATER}}</h2>
+    <p data-l="text.boats">Nobody animated this sea. The waves lift the hull, the hull carries whoever is on deck, and the camera is in somebody's hand. In a game you walk about, take the wheel, fall in and climb back.</p>
     <ul>
-      <li><button class="row line" data-film="sea-deck">On deck</button></li>
-      <li><button class="row line" data-film="sea-air">From a helicopter</button></li>
-      <li><button class="row line" data-film="sea-dusk">After sunset</button></li>
+      <li><button class="row line" data-film="sea-deck" data-l="row.sea_deck">On deck</button></li>
+      <li><button class="row line" data-film="sea-air" data-l="row.sea_air">From a helicopter</button></li>
+      <li><button class="row line" data-film="sea-dusk" data-l="row.sea_dusk">After sunset</button></li>
     </ul>
   </section>
 
   <section>
-    <h2>{{rom:SEVENTY PEOPLE}}{{rom:WHO DON'T EXIST}}</h2>
-    <p>The whole cast is invented. One sentence, an image generator and eleven minutes, and somebody new walks, talks and holds a microphone. As on television, the tape hides faces unless you say otherwise.</p>
+    <h2 data-l="head.cast">{{rom:SEVENTY PEOPLE}}{{rom:WHO DON'T EXIST}}</h2>
+    <p data-l="text.cast">The whole cast is invented. One sentence, an image generator and eleven minutes, and somebody new walks, talks and holds a microphone. As on television, the tape hides faces unless you say otherwise.</p>
     <ul>
-      <li><button class="row line" data-film="cast" data-same="cast">Faces shown</button></li>
-      <li><button class="row line" data-film="hidden" data-same="cast">Faces hidden</button></li>
+      <li><button class="row line" data-film="cast" data-same="cast" data-l="row.cast">Faces shown</button></li>
+      <li><button class="row line" data-film="hidden" data-same="cast" data-l="row.hidden">Faces hidden</button></li>
     </ul>
   </section>
 
   <section>
-    <h2>{{rom:ASK YOUR AGENT}}{{rom:FOR A TAPE}}</h2>
-    <p>Give it the repository and say what you want to see. An agent that had never used gecam made this report from the guide alone.</p>
+    <h2 data-l="head.agent">{{rom:ASK YOUR AGENT}}{{rom:FOR A TAPE}}</h2>
+    <p data-l="text.agent">Give it the repository and say what you want to see. An agent that had never used gecam made this report from the guide alone.</p>
     <ul>
-      <li><a class="row tape station" id="post-and-all" data-film="report" data-verb="Watch" href="play/post-and-all.html"><span class="name one">POST AND ALL</span><i class="six" aria-hidden="true">6</i><span class="about">Fifty seconds of television, 1991</span></a></li>
-      <li><a class="row line" data-film="report" href="https://github.com/michaelcrosato/my-gecam" target="_blank" rel="noopener">gecam on GitHub</a></li>
+      <li><a class="row tape station" id="post-and-all" data-film="report" data-verb="Watch" href="play/post-and-all.html"><span class="name one" data-name="post-and-all">POST AND ALL</span><i class="six" aria-hidden="true">6</i><span class="about" data-l="about.post_and_all">Fifty seconds of television, 1991</span></a></li>
+      <li><a class="row line" data-film="report" href="https://github.com/michaelcrosato/my-gecam" target="_blank" rel="noopener" data-l="row.github">gecam on GitHub</a></li>
     </ul>
-    <p class="small">Free under the Apache License 2.0: use it for anything, change it, sell what you make with it. <a href="licences.txt" target="_blank" rel="noopener">All licences</a></p>
+    <p class="small"><span data-l="text.free">Free under the Apache License 2.0: use it for anything, change it, sell what you make with it.</span> <a href="licences.txt" target="_blank" rel="noopener" data-l="link.licences">All licences</a></p>
+    <label class="small tongue"><span data-l="word.language">Language</span> <select></select></label>
   </section>
 
   <div id="do"><a class="off"></a><button id="more" tabindex="-1" aria-label="More below">{{rom:▶}}</button></div>
