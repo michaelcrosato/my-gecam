@@ -40,9 +40,11 @@ for (const f of fs.readdirSync(RAW).filter((x) => x.endsWith('.mkv') && !x.inclu
 // ---- the page
 const fonts = ['broadcast', 'hand', 'typewriter', 'race', 'gothic-jp', 'film']; for (const f of fonts) fs.copyFileSync(path.join(ROOT, 'library/fonts', `${f}.woff2`), path.join(OUT, 'fonts', `${f}.woff2`));
 const css = read('page/page.css').replace('{{loading-css}}', () => loadingScreen({ title: '', text: TEXT, stages: stagesOf(), id: '' }).css.trim()), js = read('page/page.js').replace('{{glyphs}}', () => JSON.stringify({ cross: glyph('cross'), a: glyph('cross', 'xbox'), enter: glyph('Enter', 'playstation', 'Enter') }));
+// 52in1 takes the beginning of a key as well, and 300 letters for all of them: of what a game keeps only `saved` begins with an s, and only `place` with pl (core/store.ts).
+for (const [i, k] of saves.entries()) if (saves.join(', ').length > 300) saves[i] = k.replace(/:(s|pl)(?:aved|ace)$/, ':$1*');
+if (saves.length > 16 || saves.join(', ').length > 300) stop(`hub:saves would have ${saves.length} names in ${saves.join(', ').length} letters: 52in1 takes 16 in 300`);
 const words = blocks(); if (words.missing.length) console.log(`The start page is not whole in every language, and shows English there: ${words.missing.slice(0, 12).join('; ')}${words.missing.length > 12 ? ` and ${words.missing.length - 12} more` : ''}. node lab/words.mjs says what to do.`);
 const html = read('page/index.html').replace('{{words}}', () => words.html).replace('{{css}}', () => css).replace('{{js}}', () => js).replace('{{loading}}', () => loads.join('\n')).replace(/\{\{rom:([^}]*)\}\}/g, (_, t) => romSVG(t)).replace(/\{\{(\w+)\}\}/g, (_, k) => ({ ...WHO, saves: saves.join(', ') })[k] ?? stop(`{{${k}}} in the page`));
-if (saves.length > 16 || saves.join(', ').length > 300) stop(`hub:saves would have ${saves.length} names in ${saves.join(', ').length} letters: 52in1 takes 16 in 300`);
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 
 // ---- its emblem: the deck's own arrow on its own blue
