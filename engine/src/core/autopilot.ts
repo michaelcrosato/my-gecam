@@ -194,7 +194,7 @@ export class Bot implements Pad {
   board(v: Vehicle | null): boolean {
     const g = this.g, p = g.player, now = p.vehicle, hand = (p as any).atHand as string | null; if (now === v) return true;
     if (now) { // out of the one he is in: stop first, with the handbrake at the end, or the brake would ask for reverse
-      this.task('board: get out'); const fast = Math.abs(now.speed) > 2; if (g.input.typeOf('handbrake')) { this.v.set('brake', fast ? 0.8 : 0); this.v.set('handbrake', !fast); } else if (g.input.typeOf('airbrake')) this.v.set('airbrake', true);
+      this.task('board: get out'); const fast = Math.abs(now.speed) > 2; if (g.input.typeOf('handbrake')) { const astern = isBoat(now) && now.speed < 0; /* what brakes a boat is the other way of her screw */ this.v.set('brake', fast && !astern ? 0.8 : 0); if (isBoat(now)) this.v.set('throttle', fast && astern ? 0.8 : 0); this.v.set('handbrake', !fast); } else if (g.input.typeOf('airbrake')) this.v.set('airbrake', true);
       if (hand && !fast) this.tap(); return false;
     }
     this.task(`board ${this.name(v, v!.position)}`, v!.position.clone(), v);

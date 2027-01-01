@@ -18,7 +18,7 @@ const ruin = g.place.cabin({ at: [-20, -52], facing: 20 });    // rotting two-st
 g.place.shop({ name: 'FOOD MART' });  g.place.diner();  g.place.office();  g.place.warehouse();
 g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow round shop, diner and garden centre: this one dry as in autumn. `cars: false`: none parked before the garden centre; `inside: false`: its rooms are empty; `clutter: 0`: no carts, benches and gnomes before the door. For games that stay behind it (a page 3 MB smaller)
 ```
-**Streets** return `path` (the middle, end to end), `houses`, `lanes`, `cover`, `spots.start .middle .end .pavement`:
+**Streets** return `path` (places along the middle, end to end, for `g.vehicles.follow`; no route: their traffic comes with `life`), `houses`, `lanes`, `cover`, `spots.start .middle .end .pavement`:
 ```ts
 g.place.street({ kind: 'main', facing: 90, length: 130, open: ['diner', 'shop', 'office'], life: 0.7 });  // houses.diner, houses.shop ...
 g.place.street({ kind: 'rowhouses', enter: 2 });   // main rowhouses suburb tokyo desert; enter: that many real houses among the

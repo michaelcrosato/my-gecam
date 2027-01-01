@@ -1,5 +1,5 @@
 {
- "source": "4da2ff5e4f47",
+ "source": "3d5a9bd4ab53",
  "lines": [
   {
    "voice": "old_woman",
@@ -3554,7 +3554,7 @@
    "mood": "calm"
   },
   "man_beige_sweater": {
-   "voice": "man_young",
+   "voice": "man",
    "mood": "calm"
   },
   "woman_cardigan": {
@@ -3566,7 +3566,7 @@
    "mood": "calm"
   },
   "man_beige_sweater 2": {
-   "voice": "man",
+   "voice": "man_young",
    "mood": "calm"
   },
   "man_dark_shirt": {
@@ -3686,7 +3686,7 @@
    "mood": "calm"
   },
   "man_sports_jacket 2": {
-   "voice": "man",
+   "voice": "pilot",
    "mood": "calm"
   },
   "woman_blue_blouse 3": {
@@ -3846,7 +3846,7 @@
    "mood": "calm"
   },
   "woman_leather_jacket 2": {
-   "voice": "woman",
+   "voice": "woman_warm",
    "mood": "calm"
   },
   "man_dark_tshirt": {
@@ -3860,19 +3860,43 @@
   "woman_wool_coat 2": {
    "voice": "old_woman",
    "mood": "calm"
+  },
+  "man_hoodie 2": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "man_hoodie 3": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "man_denim_jacket 3": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "man_checked_shirt 3": {
+   "voice": "man_southern",
+   "mood": "calm"
   }
  },
  "past": [
-  "grandfather 2",
   "grandfather 3",
+  "guard_old 2",
+  "man_beige_sweater 3",
+  "man_black_suit",
   "man_black_suit 2",
+  "man_blue_shirt 2",
+  "man_dark_shirt",
+  "man_denim_cap",
+  "man_denim_jacket 2",
   "man_diamond_sweater",
   "man_diamond_sweater 2",
   "man_down_jacket",
   "man_down_jacket 2",
   "man_down_jacket 3",
+  "man_feed_cap 3",
   "man_grey_jacket 2",
-  "man_waistcoat",
+  "man_hoodie",
+  "man_sports_jacket 3",
   "man_waistcoat 2",
   "man_waistcoat 3",
   "man_waistcoat 4",
@@ -3880,12 +3904,28 @@
   "man_waistcoat 6",
   "man_white_shirt",
   "man_white_shirt 2",
+  "mechanic",
+  "nurse",
+  "police_detective",
+  "police_patrol 2",
+  "police_patrol 3",
   "soldier_cap_woodland",
   "soldier_desert",
+  "soldier_olive",
+  "soldier_olive 2",
+  "soldier_woodland",
+  "soldier_woodland 2",
+  "woman_blue_blouse 2",
+  "woman_blue_blouse 3",
+  "woman_cardigan",
   "woman_leather_jacket 3",
   "woman_leather_jacket 4",
+  "woman_long_cardigan 4",
+  "woman_long_cardigan 5",
+  "woman_navy_suit 2",
   "woman_navy_suit 3",
   "woman_navy_suit 4",
+  "woman_pink_blouse",
   "woman_pink_blouse 2",
   "woman_skirt_suit"
  ]

@@ -1,7 +1,7 @@
 import { Box3, type BufferGeometry, type InstancedMesh, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { CamPart, Game, Inset, Person, Place, PlayerPart, Route, Target, Vehicle } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
-import { driverOf, playersOf, plays, shared, turnOf } from '../core/seats.ts';
+import { driverOf, looksOf, playersOf, plays, shared, turnOf } from '../core/seats.ts';
 import { tongue } from '../core/tongue.ts';
 import { type Eye } from '../engine.ts';
 import { watched } from '../input/sets.ts';
@@ -139,7 +139,7 @@ class Rig {
     if (two && (two.length > 2 || (shared(this.g) && two.some((x) => plays(this.g, x))))) { who = this.target(two, 'cam.film') as Target; two = null; }
     const t = this.target((two ? two[0] : who) as Target, 'cam.film'), mate = two ? this.target(two[1], 'cam.film') : null; if (mate instanceof Vector3) fail('cam.film', 'the second subject is a fixed place', 'film two people, or somebody and a thing; to show a place use g.cam.attend(place).');
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
-    (this.g.sound as any).wears = v.mic && /^(?:cops|news|documentary)$/.test(v.style) && /^(?:betacam|film16color)$/.test(this.view.model.id) && typeof (t as any).say === 'function' ? t : null; // the sound man's wireless microphone
+    if ((looksOf(this.g)[0]?.cam as unknown) === this) /* the one that is heard (`lens` in sound/index.ts): a second picture, or somebody else's, takes the microphone from nobody */ (this.g.sound as any).wears = v.mic && /^(?:cops|news|documentary)$/.test(v.style) && /^(?:betacam|film16color)$/.test(this.view.model.id) && typeof (t as any).say === 'function' ? t : null; // the sound man's wireless microphone
     const style = { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, now = this.holder;
     if (t instanceof Group) { if (!this.cutting && now instanceof Party && now.films(t, style.hold)) now.change(style); else this.set(new Party(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => { this.late = true; })); return; }
     if (!this.cutting && now instanceof Operator && now.films(t, style.hold)) { now.change(style); now.with(mate as Target | null); return; } // the same man walks to where he can film it that way
@@ -234,7 +234,7 @@ class Rig {
   protected clear(p: Vector3, own?: readonly unknown[], seat = own?.[2]): boolean {
     const eye = this.eye.position, W = this.g.world, cars = (this.g as any).made?.get?.('vehicles') as Cabins | undefined; let on = (this.holder as unknown as { on?: Object3D } | null)?.on ?? null; while (on && on.userData?.vehicle !== true) on = on.parent;
     if (cars?.cabin && (this.g.engine.tick !== this.cabin.tick || !eye.equals(this.cabin.from))) { this.cabin.tick = this.g.engine.tick; this.cabin.from.copy(eye); this.cabin.car = cars.cabin(eye); } const mine = cars?.cabin ? this.cabin.car : null, plain = !on && !mine; if (plain && !seat && W.sees(eye, p, own)) return true; // as a rule
-    const his = cars?.cabin?.(p) ?? null; if (plain && !his) return !!seat && W.sees(eye, p, own); const past = (c: object | null): boolean => !c || !!own?.includes(c) /* the thing itself is not in its own way */ || cars!.shows(c, eye, p);
+    const his = cars?.cabin?.(p) ?? null; if (plain && !his) return !!seat && W.sees(eye, p, own); const past = (c: object | null): boolean => !c || !!own?.some((x) => x !== seat && (x === c || (!!x && x === (c as { object?: unknown }).object))) /* the thing itself is not in its own way, asked about as `car.object` either; what somebody sits in is */ || cars!.shows(c, eye, p);
     return W.sees(eye, p, [...(own ?? []), on, mine, his].filter(Boolean)) && past(mine) && (his === mine || past(his));
   }
   /** Out of which car this lens looked when it was last asked about, in that step and from there. */
@@ -387,7 +387,7 @@ export class Cam extends Rig implements CamPart {
     const t = isTarget(who) ? who : this.target(who, 'cam.shot'); /* one of several who share this picture is asked about as himself, though he is never filmed alone */ if (t instanceof Vector3) fail('cam.shot', 'that is a place', 'pass a person, a vehicle or an object; for a place use cam.inFrame(point).');
     const man = this.bodyOf(t), human = !!man || !!(t as unknown as { head?: Vector3 }).head?.isVector3, head = this.headOf(t), f = this.inFrame(head, { seen: false }), k = this.tracks.get(t) ?? { x: f?.x ?? 0.5, y: f?.y ?? 0.5, asked: 0, moves: 0.2 }; k.asked = this.g.time; this.tracks.set(t, k);
     const h = ((man?.heading ?? 0) * Math.PI) / 180, to = this.eye.position.clone().sub(head).setY(0).normalize(), made = (this.g as any).made as Map<string, any> | undefined, me = this.g.player, all = playersOf(this.g);
-    return rate({ seen: !!f && this.clear(head, [t, (t as Person).object, seatOf(t), man, man?.object, me, me.person, ...(all.length > 1 ? all.flatMap((p) => [p, p.person, p.double]) : [])].filter(Boolean)), x: f?.x ?? 0, y: f?.y ?? 0, size: (f?.size ?? 0) * (human ? 1.75 : 1), face: man ? Math.sin(h) * to.x - Math.cos(h) * to.z : 0.5, steady: 1 - Math.min(1, k.moves / 0.9), lux: (this.lamp || me.torch.on ? 4 : 0) + (made?.get('people')?.lightAt?.(head) ?? (this.g.sky.night ? 1 : 500)) });
+    return rate({ seen: !!f && this.clear(head, [t, (t as Person).object, seatOf(t), man, man?.object, me, me.person, ...(all.length > 1 ? all.flatMap((p) => [p, p.person, p.double]) : [])].filter(Boolean), seatOf(t) ?? null), x: f?.x ?? 0, y: f?.y ?? 0, size: (f?.size ?? 0) * (human ? 1.75 : 1), face: man ? Math.sin(h) * to.x - Math.cos(h) * to.z : 0.5, steady: 1 - Math.min(1, k.moves / 0.9), lux: (this.lamp || me.torch.on ? 4 : 0) + (made?.get('people')?.lightAt?.(head) ?? (this.g.sky.night ? 1 : 500)) });
   }
   private follow(dt: number): void {
     for (const [t, k] of this.tracks) {

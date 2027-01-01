@@ -247,7 +247,7 @@ export class Menu {
       if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
     }
     this.foot();
-    this.el.querySelector('.menu-hint')!.innerHTML = say(this.input, show(this.o.kind === 'choice' ? 'choice_hint' : 'engine', this.model.current.hint ?? ''));
+    this.el.querySelector('.menu-hint')!.innerHTML = say(this.input, show(this.o.kind === 'choice' ? 'choice_hint' : 'engine', this.model.current.hidden ? '' /* a search that found nothing */ : this.model.current.hint ?? ''));
     const touch = this.input.device === 'touch';
     const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
     this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>${own('Select')}</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>${own('Back')}</span></button>`;

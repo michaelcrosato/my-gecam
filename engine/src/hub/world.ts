@@ -41,8 +41,11 @@ export const recordOf = (w: string, x: object): string => `${({ p: 'person', v: 
 export const STICK = [1 / 15, 5] as const;
 /** Bits for how many steps old that is what somebody has before him: up to two seconds. */
 export const LATE = 7;
-/** A press: how many steps ago it was, which way he looked then, as `onDeck` has it, and how the camera was turned against that: one in the hand comes after him. Told along for half a second, for a message may be lost. */
-export const PRESS: Layout = [['u', 1, 5], ['a', 12], ['s', 0.25, 10], ['q', 11]];
+/**
+ * A press: how many steps ago it was, which way he looked then, as `onDeck` has it, how the camera was turned against that, for one in the hand comes after him, and on which deck he stood: by the time it is told he may be over the
+ * rail. Told along for half a second, for a message may be lost.
+ */
+export const PRESS: Layout = [['u', 1, 5], ['a', 12], ['s', 0.25, 10], ['q', 11], ['u', 1, 7]];
 /** Cars and aircraft say the same numbers, aircraft faster ones. */
 export const kindOf = (v: object): 'vehicle' | 'plane' => ('flight' in v ? 'plane' : 'vehicle');
 
@@ -77,6 +80,8 @@ export function onDeck(run: GameRun, s: readonly number[], turns: readonly numbe
 }
 /** The boat with this number on its deck; none has 0. */
 export const deckOf = (run: GameRun, n: number): Deck | null => (n ? decksOf(run).find((q) => q.deck === n) ?? null : null);
+/** Which way it points, for what somebody on it says of himself counts from there. On land 0. */
+export const bowOf = (run: GameRun, n: number): number => { const b = deckOf(run, n); return b ? facing(b.object.matrixWorld.elements) : 0; };
 /** Back from there. `where`: the place of that number in the list. Null: that boat is gone, and what was said of its deck says nothing about the world. */
 export function offDeck(run: GameRun, s: readonly number[], where: number, turns: readonly number[]): readonly number[] | null {
   const b = deckOf(run, s[where]!); if (!b) return s[where] ? null : s; const e = b.object.matrixWorld.elements, o = [...s], [x, y, z] = [s[3]!, s[4]!, s[5]!];
@@ -103,11 +108,9 @@ export class Mover {
   /** True if it is news. `clock`: nobody is ahead of the hub's, but he may well be ahead of a world that is behind it. */
   heard(s: Shown, now: number, sent: number, clock: number): boolean {
     const t = Math.min(s.t / 60, clock); if (t <= this.track.last) return false; this.delay.heard(t, now, sent); s.list[10] = this.shots = since(this.shots, s.list[10]!, 6); s.list[11] = since(this.p.fate().warps[0], s.list[11]!, 6);
-    const l = [...s.list]; l[11]! += (l[13] ?? 0) / 8; /* nobody counts between a deck and a quay */ this.track.push(t, l, now); if (s.car && s.k === this.k) this.road.push(t, s.car.list, now); return true;
+    const l = [...s.list]; l[11]! += (l[13] ?? 0) / 128; /* nobody counts between a deck and a quay */ this.track.push(t, l, now); if (s.car && s.k === this.k) this.road.push(t, s.car.list, now); return true;
   }
-  /** Which way the deck points that he stands on, for what he says of himself counts from there. On land 0. */
-  protected bow = 0;
-  give(now: number, run: GameRun): void { const at = this.track.view(now); const s = at && offDeck(run, at, 13, [6]); if (s) { const o = [...s]; o[11] = Math.floor(o[11]!); this.bow = s[6]! - at![6]!; this.p.give(o); } }
+  give(now: number, run: GameRun): void { const at = this.track.view(now); const s = at && offDeck(run, at, 13, [6]); if (s) { const o = [...s]; o[11] = Math.floor(o[11]!); this.p.give(o); } }
 }
 
 /**

@@ -1,6 +1,6 @@
 // Luggage: somebody opens the boot of a car, lays things in, shuts it and takes one out again. A deep boot, a flat floor, two doors and a tail that folds down; library cars and real things, measured in the car's own space.
 import assert from 'node:assert/strict'; import { describe, test } from 'node:test';
-import { Box3, Matrix4, Object3D, Vector3 } from 'three/webgpu';
+import { Box3, BoxGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { BOOTS } from '../engine/src/vehicles/boots.ts'; import { MOVES } from '../engine/src/people/moves/index.ts'; import { J } from '../engine/src/people/rig.ts';
 import { lab } from '../tools/moves/bench.ts'; import { carOn } from '../tools/moves/cars.ts'; import { ready, tried } from '../tools/moves/check.ts'; import { loadThings, propsOn } from '../tools/moves/things.ts';
 
@@ -36,6 +36,12 @@ describe('luggage', () => {
   });
   test('what does not fit any more stands beside the car, and the lid stays open', () => {
     const { l, g, c, p, bag, lids, until } = at('wagon_us', 'woman_cardigan'); let n = 0; const said: string[] = [], log = (g as any).log; (g as any).log = (...x: unknown[]) => { said.push(x.join(' ')); log?.apply(g, x); }; while (n < 9 && c.load(g.props.add('suitcase_leather', { at: [5, n] }))) n++; (g as any).log = log; assert.ok(said.some((x) => /car\.load: the boot of wagon_us has no room for suitcase_leather, \d+ x \d+ x \d+ cm, beside the \d+ that (is|are) in it/.test(x)), `it says nothing of why not: ${said.join(' | ')}`); assert.ok(n > 0 && n < 9, `${n} of them went in`); for (const o of c.luggage) lies(o, c); until(p.act('load_boot', { on: c, thing: bag })); l.run(0.3); stands(bag, c, g); assert.ok(lids()[0] > 0.8); assert.equal(c.luggage.length, n);
+  });
+  test('a cake is not stood on its edge to save room, whatever is in there already; only something tall is laid down', () => {
+    for (const order of [['toolbox', 'staff', 'cake'], ['cake', 'staff', 'toolbox']]) { const { l, c } = at('sedan_us', 'man_denim_jacket'), SIZE: Record<string, [number, number, number]> = { toolbox: [0.5, 0.27, 0.25], staff: [0.8, 0.045, 0.03], cake: [0.3, 0.13, 0.3] }, up = new Vector3(), q = new Quaternion();
+      for (const k of order) { const o = new Mesh(new BoxGeometry(...SIZE[k]!), new MeshStandardMaterial()); o.name = k; assert.ok(c.load(o), k); l.run(0.1); lies(o, c); up.set(0, 1, 0).applyQuaternion(o.getWorldQuaternion(q)); assert.ok(up.y > 0.97, `${order}: the ${k} does not look up any more: ${up.y.toFixed(2)}`); }
+    }
+    const { c } = at('sedan_us', 'man_denim_jacket'), tall = new Mesh(new BoxGeometry(0.4, 0.55, 0.2), new MeshStandardMaterial()); assert.ok(c.load(tall), 'a tall case'); assert.ok(new Vector3(0, 1, 0).applyQuaternion(tall.getWorldQuaternion(new Quaternion())).y < 0.2, 'a case as tall as that is laid down');
   });
   test('a gate that hangs from the roof swings past whoever opens and shuts it, not through him', () => {
     for (const car of ['wagon_us', 'hatch_eu', 'compact_eu']) for (const who of WHO) {

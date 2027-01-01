@@ -1,0 +1,409 @@
+{
+ "source": "378f827cf70c",
+ "lines": [
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Evening, Doyle. They've got you filming now?",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Empty pots over, lobsters back. Same as every Saturday.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "It ran out in October. Don't tell my wife.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "See you Monday, Doyle.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Me? Oh, come on, Doyle.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Hello. Am I late? The sign said nine forty.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "I'm the new teacher. Eleven children and one stove.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "And who lights that stove on Monday?",
+   "named": true
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "Evening. Can we make it quick? She's about to go.",
+   "named": true
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "Then you tell them why there's no water.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Good evening. Is that thing running?",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Barrier two, this is the office. Four cars for the last boat.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "A coat has washed up at Pollock Cove. Nobody in it. No papers in the pockets.",
+   "radio": "police"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Your papers, please."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "When were you born?"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "I'll have a look at your load."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Open the trunk, please."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Barrier two. Boat's away. I'm closing up."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "This is Port Alder. Who is that?"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I can see a lamp, out past the bell buoy. Take the boat, Doyle!",
+   "radio": "police"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Pots. Rope. More pots."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Skipper's asking how long. I said five minutes. Don't make me a liar.",
+   "radio": "police"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Pull over there, please. Under the lamp."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "There's a man with a broken hip over there!",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "I'll watch this one. If you change your mind, come over!"
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "I'm the surveyor. They want a water pipe out there, and I run the line for it.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Good night. Get yourself something hot.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I looked at that coat again. There's a thermometer in the lining. In a steel case.",
+   "radio": "police"
+  },
+  {
+   "voice": "man",
+   "how": "loud",
+   "text": "For my nephew! He collects crabs!"
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "Hello? There was a radio under the seat. Does this go to anybody?",
+   "radio": "far"
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "Hallett. Paul Hallett. I'm a doctor. He took my car and my coat, and there's water in this boat.",
+   "radio": "far"
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "It was brown then. This is out of a bottle.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "loud",
+   "text": "For the stove! I've lived on an island before!"
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "I shaved it off this morning. My wife's idea.",
+   "named": true
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "September the thirtieth, nineteen thirty-nine. Are you sending a card?",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Good night, then. Stay dry.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "A hundred and fifty-six. You'd be surprised who can't.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Count them if you like!"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "A toolbox. A measuring staff. And a birthday cake."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "A teacher. Quick, then. What's twelve times thirteen?"
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "On the left? No. That's your supper.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "I'm the new doctor. The old one broke his hip.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "See anybody on the coast road, Harlan?"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "A suitcase. A doctor's bag. And a bucket, with seaweed in it."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Books. And firewood."
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "There was a sedan down at the Cove. Too dark for the color.",
+   "named": true
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "There. That wasn't so bad.",
+   "named": true
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "Ninety. I was hoping for a hard one.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "I weigh less now. I cook for myself.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "January the nineteenth, nineteen thirty-six. I know, I don't look it.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "A surveyor. A right angle, how many degrees is that?"
+  },
+  {
+   "voice": "man_deep",
+   "how": "loud",
+   "text": "For the skipper! Don't tell him!"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "A doctor. It hurts down here, on the left. Is that my appendix?"
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "March the eleventh, nineteen twenty-six. You were at my sixtieth.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "June the second, nineteen fifty-one. Old enough, I promise.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "So somebody's got them. A man or a woman?"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "It's a raincoat. It fits anybody. Read their papers. Ask about their trade. Look in their trunks.",
+   "radio": "police"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Hallett? He's here. I've got him here."
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "Doyle! He says to the left, past the bell!",
+   "radio": "police"
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "She's going! She's going down!"
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "Over here! I'm over here!"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "I've got you. Up! Come on!"
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "I can't feel my legs. That's all right. That's normal."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "He's standing on my quay, with your papers."
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "Good. Then I'll have my coat back."
+  }
+ ],
+ "cast": {
+  "Lou": {
+   "voice": "woman_young",
+   "mood": "calm"
+  },
+  "Benny": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "Driver": {
+   "voice": "man_southern",
+   "mood": "calm"
+  },
+  "lou": {
+   "voice": "woman_young",
+   "mood": "calm"
+  },
+  "hand": {
+   "voice": "man",
+   "mood": "calm"
+  },
+  "p": {
+   "voice": "man_southern",
+   "mood": "calm"
+  },
+  "Radio": {
+   "voice": "old_man_slow",
+   "mood": "scared"
+  },
+  "A voice": {
+   "voice": "man_british",
+   "mood": "scared"
+  },
+  "benny": {
+   "voice": "man_young",
+   "mood": "calm"
+  }
+ },
+ "past": [
+  "hand",
+  "radio"
+ ]
+}

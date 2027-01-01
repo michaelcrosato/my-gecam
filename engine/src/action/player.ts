@@ -45,8 +45,11 @@ const sight = new Ray(), toLeaf = new Matrix4(), leafBox = new Box3();
  */
 function meets(leaf: { object: Object3D; face: Box3 }, eye: Vector3, look: Vector3, out: Vector3, level = false): Vector3 | null {
   const o = leaf.object; o.updateWorldMatrix(true, false); leafBox.copy(leaf.face); sight.set(eye, look); if (level) { sight.origin.y = leafBox.getCenter(out).applyMatrix4(o.matrixWorld).y; leafBox.expandByScalar(0.1); } // as broad as he is
-  return sight.applyMatrix4(toLeaf.copy(o.matrixWorld).invert()).intersectBox(leafBox, out)?.applyMatrix4(o.matrixWorld) ?? null;
+  if (!sight.applyMatrix4(toLeaf.copy(o.matrixWorld).invert()).intersectBox(leafBox, out)) return null; leaf.face.clampPoint(out, out).applyMatrix4(o.matrixWorld); // on the leaf itself: a hand's breadth behind it is in the wall it stands at, and from the next room nothing would be between
+  return out.y < eye.y + 1 ? out : null; // what is higher is upstairs
 }
+/** Metres from him to the nearest of a leaf, seen from above: a gate five metres wide has its handle at one end. */
+function toTheLeaf(leaf: { object: Object3D; face: Box3 }, at: Vector3): number { const o = leaf.object, p = new Vector3().copy(at); o.updateWorldMatrix(true, false); leaf.face.clampPoint(p.applyMatrix4(toLeaf.copy(o.matrixWorld).invert()), p).applyMatrix4(o.matrixWorld); return Math.hypot(p.x - at.x, p.z - at.z); }
 /** How long he has held the button there, whether a wall is between, when that was looked up, and how far to either side of its middle it reaches. */
 interface Grip { held: number; free?: boolean; asked?: number; near?: boolean; half?: number }
 /** A vehicle one may take: its door, and what the way out is called. */
@@ -472,7 +475,7 @@ export class Player implements PlayerPart {
   /** Uses the thing with this number, for somebody on another copy, if he is near enough and it can be used. `late`: metres he may have walked on meanwhile. @internal */
   usesThing(n: number, late: number): boolean {
     const u = this.things?.get<Usable>('use', n), w = u?.what as any; if (!u || !this.alive || this.frozen || (u.for && u.for !== this) || (u.when && !u.when(this))) return false;
-    const p = placeOf(w, new Vector3(), this.g.scene); if (!p || Math.hypot(p.x - this.position.x, p.z - this.position.z) > u.reach + late) return false; this.fire(u); return true;
+    const p = placeOf(w, new Vector3(), this.g.scene), leaf = u.weak ? w.userData?.leaf : undefined; if (!p || Math.min(Math.hypot(p.x - this.position.x, p.z - this.position.z), leaf ? toTheLeaf(leaf, this.position) : Infinity) > u.reach + late) return false; this.fire(u); return true;
   }
   /** Out of what he drives. @internal */
   leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || b.out === null || (!afloat(b.v) && Math.abs((b.v as any).speed) > 2.5) || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
@@ -810,22 +813,25 @@ export class Player implements PlayerPart {
     for (const u of list) {
       const w = u.what as any; if (u.for && u.for !== this) continue; if (v && (u.weak || (b && b.out !== null && this.outFirst && this.stood /* while it drives there is no way out, nor ever where the game keeps him in, and the radio can be turned on and on */))) { letGo(u); continue; } // nobody opens the door of a house from his seat
       if (!placeOf(w, p, this.g.scene)) { letGo(u); continue; } if (!(w instanceof Vector3) && !w.isObject3D) p.y += 1.2;
-      let d = Math.hypot(p.x - eye.x, p.z - eye.z); const leaf = u.weak && !filmed && d < u.reach + 4 ? w.userData?.leaf : undefined, hit = leaf && meets(leaf, eye, look, on3) && Math.hypot(on3.x - eye.x, on3.z - eye.z) <= u.reach, before = leaf && (hit || (meets(leaf, eye, dir, on3, true) && Math.hypot(on3.x - eye.x, on3.z - eye.z) < 0.6)); if (before) { p.copy(on3); d = Math.hypot(p.x - eye.x, p.z - eye.z); } // of furniture he looks at the door and not at the handle: that one is beside his face, or down at his belt, as soon as he stands right before it
+      let d = Math.hypot(p.x - eye.x, p.z - eye.z); const leaf = u.weak && !filmed && d < u.reach + 4 ? w.userData?.leaf : undefined, hit = leaf && meets(leaf, eye, look, on3) && Math.hypot(on3.x - eye.x, on3.z - eye.z) <= u.reach, before = leaf && (hit || (meets(leaf, eye, dir, on3, true) && Math.hypot(on3.x - eye.x, on3.z - eye.z) < 0.7)); if (before) { p.copy(on3); d = Math.hypot(p.x - eye.x, p.z - eye.z); } // of furniture he looks at the door and not at the handle: that one is beside his face, or down at his belt, as soon as he stands right before it
       const high = Math.abs(p.y - eye.y); if (d > u.reach || high > 2.2 || (u.when && !u.when(this))) { letGo(u); continue; }
       const sits = !!v && !afloat(v); if (sits && d > 1.1 && partOf(w, v.object)) { letGo(u); continue; } // of the car itself he reaches the radio and whoever sits beside him, not the bonnet
-      const facing = before || d < (u.weak ? 0.15 : 0.5) || filmed || sits ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // what lies at his feet he reaches anyhow, but a door at his back is no door before him; seen from outside nobody has to look at it first: he turns to it; and in the seat of a car nobody turns round
-      if (facing < 0.55 || (facing < 0.82 && d * Math.sqrt(1 - facing * facing) > this.half(u))) { letGo(u); continue; } // 35 degrees, or a part of it is nearer to the middle: what is not in the picture is not at hand
+      const body = !(w instanceof Vector3) && !w.isObject3D && !!w.joint, holds = this.focus === u && (this.grips.get(u)?.held ?? 0) > 0; // somebody is half a metre wide, and no cuffs fly open because one has turned a little while putting them on
+      const ahead = ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / (d || 1), facing = before || d < (u.weak ? 0.15 : 0.5) || filmed || sits ? 1 : ahead, aside = this.aside(u, facing, d); // what lies at his feet he reaches anyhow, but a door at his back is no door before him; seen from outside nobody has to look at it first: he turns to it; and in the seat of a car nobody turns round
+      if (aside && (u.weak || d > (holds ? 1.1 : body ? 0.8 : 0))) { letGo(u); continue; } // 35 degrees, or a part of it is nearer to the middle: what is not in the picture is not at hand
       // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
-      const on = hit ? 0.95 : p.clone().sub(eye).normalize().dot(look), q = hit ? d + 0.2 : d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 + (1 - facing) * 6 : 0); // of two doors the one he stands before, not the nearer one beside it
+      const on = hit ? 0.95 : p.clone().sub(eye).normalize().dot(look), q = hit ? d + 0.2 : holds && !u.weak && this.aside(u, ahead, d) ? -9 /* what he has begun he ends, whatever comes before him meanwhile */ : d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 + (1 - facing) * 6 : aside ? 3 /* whoever stands beside him, out of his sight, comes after all he has before him */ : 0); // of two doors the one he stands before, not the nearer one beside it
       if (u.gaze && !filmed && ((on < u.gaze && !before) || aims)) { letGo(u); continue; }
       if (u.weak ? q < least : q < score || on > straight) if (u === rail || this.within(u, eye, p, d, sits)) { if (u.weak) { least = q; soft = u; past = on; } else { if (q < score) { score = q; best = u; sees = on; } if (on > straight) { straight = on; aimed = u; } } }
     }
-    if (soft && (!best || sees < past - 0.005)) best = straight >= past - 0.005 ? aimed : score <= least ? best : soft; // a door gives way to whatever he looks at as straight as at the door itself, however near the door is
+    if (soft && score > -9 && (!best || sees < past - 0.005)) best = straight >= past - 0.005 ? aimed : score <= least ? best : soft; // a door gives way to whatever he looks at as straight as at the door itself, however near the door is
     this.focus = best; for (const u of list) if (u !== best) letGo(u); // a hold begun at one thing is not finished at the next
     if (!best) { if (b) this.wayOut(b, key); return; }
     const at = this.grip(best); (this.g.ui as any).offer?.(key, best.label, best.hold > 0 ? at.held / best.hold : undefined);
     if (best.hold > 0) { const was = at.held; at.held = i.held(key) && !this.spent ? was + dt : 0; if (at.held >= best.hold) { at.held = 0; this.spent = true; i.consume(key, 1); /* this press has done what it was for, and leads nobody out of his seat */ this.fire(best); } else if (b && was && !at.held && was < 0.35) this.wayOut(b, key, true); /* only tapped: that is the way out */ } else if (i.consume(key)) this.fire(best);
   }
+  /** Is it out of his sight? `c`: the cosine between it and where he faces, `d`: metres to it. */
+  private aside(u: Usable, c: number, d: number): boolean { return c < 0.55 || (c < 0.82 && d * Math.sqrt(1 - c * c) > this.half(u)); }
   /** Metres from the middle of something to its side: a car is in the picture while its middle is not. */
   private half(u: Usable): number {
     const own = this.grip(u), w = u.what as any; if (own.half !== undefined) return own.half; let o: Object3D | null = w instanceof Vector3 || w.joint ? null : w.isObject3D ? w : w.object ?? null; if (!o) return (own.half = 0.4);

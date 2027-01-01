@@ -23,6 +23,10 @@ const dale = (l: Beat, o: SuspectOptions = {}, at: [number, number] = [0, -6]) =
 
 describe('orders', () => {
   test('are understood by what they say', () => { for (const [words, wants] of [['Police! Hands up!', 'hands'], ['Drop the gun!', 'hands'], ['Get on the ground! Now!', 'ground'], ['On your knees!', 'kneel'], ['Turn around, slowly.', 'turn'], ['Come out with your hands up!', 'come'], ['Get down!', 'ground'], ["Don't move!", 'hands']] as const) assert.equal(meaning(words), wants, words); });
+  test('of whoever plays are waited for by those they are meant for, those of a partner are not', () => {
+    const l = beat(2), me = l.people.add('police_vest', { at: [0, 0], name: 'You' }), partner = l.people.add('police_vest', { at: [1, 0], name: 'Ruiz' }), said: Record<string, any> = {}; for (const p of [me, partner]) (p as any).say = (_: string, o: any) => { said[p.name] = o; return { done: true, stop() {} }; }; (l.me as any).person = me; dale(l); l.go(0.3);
+    l.people.order('Police! Hands up!'); l.people.order('Police! Hands up!', { by: partner }); assert.equal(said['You']?.over, false, 'an answer comes in the middle of his shout'); assert.equal(said['Ruiz']?.over, true);
+  });
   test('are answered in human time: startled, hands half up, then up; the thing in the hand falls', () => {
     const times: number[] = []; for (let seed = 1; seed <= 20; seed++) {
       const l = beat(seed), p = dale(l, { complies: 0.95, holds: seed % 2 ? 'remote' : 'phone', deaf: false }); l.me.heading = 180; l.go(0.6); assert.equal(p.answer, 'none'); assert.equal(p.holding()?.name, seed % 2 ? 'remote' : 'phone'); const told = l.g.time, heard = l.people.order('Police! Hands up!'); assert.ok(heard.length === 1 && heard[0] === p); let half = 0, turned = 0, done = 0;

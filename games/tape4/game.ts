@@ -19,6 +19,8 @@ const TRAIL: P2[][] = [
 ];
 const PATH: P2[] = TRAIL.flatMap((leg, i) => (i ? leg.slice(1) : leg));
 const FOUND = ['Notebook', "Owen's recorder", 'Instant photos', "Owen's radio", 'Car keys'];
+/** The same where it says "From the car keys": on the results, in the pause and at the next visit. */
+const FROM = ['', "Owen's recorder", 'the photos', "Owen's radio", 'the car keys'];
 const TAPE = 13 * 60;                       // seconds of tape left when Sam wakes up
 /** Where the trail goes on: out of the ring of figures, and from the old house to the road. */
 const GATE: P2 = [38.4, -12.2], ROADWARDS: P2 = [-51.8, -78.6];
@@ -32,6 +34,8 @@ function along(found: number, p: { x: number; z: number }): number {
 /** Metres he has come nearer to something since the challenge began; `whole` once he has it, one less until then. */
 const nearer = (g: any, s: any, to: any, has: boolean, whole: number): number => { const p = g.player.position, d = Math.hypot(to.x - p.x, to.z - p.z); s.off ??= d; return has ? whole : Math.min(whole - 1, Math.max(0, Math.floor(s.off - d))); };
 
+/** Metres from which on his lamp makes it out between the trunks. The hunter knows itself seen from eighteen; but nobody can look away from what he does not see, and it must not come for him because of that. */
+const PLAIN = 13;
 const pick2 = (g: any, list: P2[]): P2 => (g.seed === 1 ? list[0] : g.rng.pick(list));
 
 /** Many boxes in one mesh: the markers along the trail. */
@@ -176,6 +180,7 @@ export default game({
     const twigs = clearing(g, woods, TWIGS);
     // ---- the shack and the truck
     g.props.add('shack_wood_damaged', { at: [-10.5, -59], facing: 20 });
+    g.player.usable([-13.7, woods.height(-15, -58.8) + 1.9, -58.9], { label: 'Open the door', reach: 1.5, use(who) { g.sound.play('door_handle', { at: [-13.4, -58.9] }); who.ui.tell('It is nailed shut'); } });
     g.props.add('crate_wood', { at: [-3.4, -53.4], facing: 15 });
     const drum = g.props.add('oil_drum_rusty', { at: [-6.2, -51.4] }), drumTop = new THREE.Box3().setFromObject(drum).max.y;
     g.props.add('truck_wrecked', { at: [27.5, -32.5], facing: 215 });
@@ -205,7 +210,7 @@ export default game({
     // ---- the player
     const room = upstairs(g, house), way = house.door('landing', 'child').position;        // it opens the door upstairs, and clears the way to it
     const starts: [P2 | any, number | any][] = [[[15.3, 78.3], 180], [[15.6, 79], 330], [[-16.6, 32], 5], [[37, -5], 356], [[-3, -46], 280], [room.exit, [way.x, way.z]]];
-    const places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], photos: [[36.6, -2.6], 62], house: [[-41.5, -61.2], 251], door: [house.spots.child_corner, [way.x, way.z]], keys: [house.spots.child_corner, house.spots.child], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
+    const places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], photos: [[36.6, -2.6], 62], house: [[-41.5, -61.2], 251], door: [house.spots.child_corner, [way.x, way.z]], keys: [house.spots.child_corner, house.windows.find((q: any) => q.name === 'window12')!.at], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
     const [at, facing] = from?.at ? [from.at, from.facing ?? 0] : places[g.args.at!] ?? starts[g.demo && !g.from && !g.args.stage ? 2 : Math.min(found, 5)]!;
     g.player.walk({ at, facing, stamina: 13, jump: false, ...(g.players.length > 1 ? { as: ['man_hoodie', 'woman_brown_jacket'] } : {}) });
     for (const p of g.players) p.torch = { on: true, battery: from ? (from.at ? from.battery : Math.max(from.battery, 0.5)) : 0.9, drain: 1 / (g.tune.lamp! * 60), at: 'camera' };
@@ -220,18 +225,19 @@ export default game({
     };
     // Owen's recorder lies on a log by the water: among the leaves nobody would see its light
     const bank = pick2(g, [[-15.4, 28.6], [-17.4, 27.6], [-13.6, 26.6]]), bankTop = new THREE.Box3().setFromObject(g.props.add('log_seat', { at: bank, facing: 20 })).max.y;
+    // the recorder that has called him up here stands on a stool under the window across from the door, and the keys lie beside it: on the floor they lay behind the open leaf, and he took them without having seen either
+    const stool = house.windows.find((q: any) => q.name === 'window12')!.at, seat = [stool.x - 0.1, new THREE.Box3().setFromObject(g.props.add('stool_wood', { at: [stool.x - 0.1, house.spots.child!.y, stool.z - 0.15], facing: 176 })).max.y, stool.z - 0.15] as [number, number, number];
     const things: any[] = [
       g.props.add('notebook_diary', { at: [14.3, 80.7], facing: 30 }),
       g.props.add('cassette_recorder', { at: [bank[0], bankTop, bank[1]], facing: 200 }),
       g.props.add('polaroid_photo', { at: [42.7, -5.9], facing: 300 }),
       g.props.add('radio', { at: [-6.2, drumTop, -51.4], facing: 20 }),
-      g.props.add('key_ring', { at: house.spots.child, facing: 20 }),
+      g.props.add('key_ring', { at: [seat[0] - 0.11, seat[1], seat[2] + 0.08], facing: 20 }),
     ];
-    led(things[1], 0.04, 0.05, true); led(things[3], 0, 0.03, false, 0.2); // on the radio's body: its antenna is the highest thing of it
+    led(things[1], 0.04, 0.05, true); led(things[3], 0, 0.03, true, 0.2); // on the radio's body: its antenna is the highest thing of it. Black on a black drum nobody finds it by its voice alone
     const extra = [[42.2, -5.6, 80], [43.1, -6.3, 200], [42.5, -6.4, 140]].map(([x, z, f]) => g.props.add('polaroid_photo', { at: [x!, z!], facing: f! }));
     const pack = g.props.add('backpack', { at: [-5, -50.6], facing: 200 });
-    const kid = house.spots.child!, near = (x: number, z: number) => [kid.x + x, kid.y, kid.z + z] as [number, number, number];
-    const player2 = g.props.add('cassette_recorder', { at: near(0.1, 0.55), facing: 80 }); led(player2, 0.04, 0.05);
+    const player2 = g.props.add('cassette_recorder', { at: [seat[0] + 0.06, seat[1], seat[2]], facing: 170 }); led(player2, 0.04, 0.05);
     // a camera battery, on the ground beside the truck. It stands on its end, and its label throws the lamp back: also a lamp that is dying finds it among the leaves
     const white = new THREE.MeshStandardMaterial({ color: 0xe6dfc4, roughness: 0.3 }); white.userData.surface = { retro: 0.35 };
     const cell = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.1), new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.5 }));
@@ -243,7 +249,7 @@ export default game({
 
     const s = {
       found, things, woods, house, car, twigs, room, atHouse: false, player2, road, hunt: null as any, it: it as any,
-      tape: from ? (from.at ? from.tape : Math.max(from.tape, [0, 0, 480, 390, 290, 170][found]!)) : whole, used: 0, stare: 0, over: false, scene: false, taught: false, warned: false, stuck: 0, hinted: 0,
+      tape: from ? (from.at ? from.tape : Math.max(from.tape, [0, 0, 480, 390, 290, 170][found]!)) : whole, used: 0, stare: 0, over: false, scene: false, taught: false, warned: false, stuck: 0, hinted: 0, clued: -1, past: 0,
       cell: cell as any, loops: [] as any[], wp: 0, leg: -1, hide: 0, aside: 0, side: 1, free: false, praised: false, charged: 0, at: 0, far: 0, inCar: false, spot: null as any,
       /** What each of two has for himself: how long it has been in his picture, what he was told, how his bot gets on; whose turn it is to read; until when it leaves the other one alone; how many it has in its hands. */
       one: g.players.map(() => ({ stare: 0, warned: false, taught: false, praised: false, hide: 0, aside: 0, side: 1 })), paper: null as null | { n: number; what: 'notebook' | 'photos' }, peace: 0, taking: 0,
@@ -270,7 +276,7 @@ export default game({
         g.input.rumble({ strong: 0.3, weak: 0.5, seconds: 0.12 });
         for (const l of s.loops) l.stop(0.2); s.loops = [];
         then();
-        if (i > 0) g.checkpoint(FOUND[i]!, { found: s.found, tape: Math.round(s.tape), battery: g.player.torch.battery });
+        if (i > 0) g.checkpoint(FROM[i]!, { found: s.found, tape: Math.round(s.tape), battery: g.player.torch.battery });
       },
     });
     take(0, 'Take the notebook', () => { g.sound.play('paper'); g.run(afterNotebook(g, s)); });
@@ -283,7 +289,7 @@ export default game({
       g.ui.tell('Fresh battery for the lamp'); g.input.rumble({ strong: 0.2, weak: 0.4, seconds: 0.1 }); g.log('battery');
     } });
     // at any of its doors: whoever comes running stands anywhere beside it, and has no time to look for the right spot
-    car.object.updateWorldMatrix(true, true); for (const x of [-0.9, 0.9]) for (const z of [-0.55, 0.6]) g.player.usable(car.object.localToWorld(new THREE.Vector3(x, 1, z)), { label: 'Get in', reach: 2.6, when: () => s.found === 5 && !s.over, use(who) { if (up(g).some((p) => p.position.distanceTo(car.position) > 7)) who.ui.tell(who.n === 1 ? 'Not without Kim' : 'Not without Sam'); else g.run(drive(g, s)); } });
+    car.object.updateWorldMatrix(true, true); for (const x of [-0.9, 0.9]) for (const z of [-0.55, 0.6]) g.player.usable(car.object.localToWorld(new THREE.Vector3(x, 1, z)), { label: 'Get in', reach: 2.6, when: () => !s.over, use(who) { if (s.found < 5) { g.sound.play('door_handle', { at: car }); who.ui.tell('It is locked'); } else if (up(g).some((p) => p.position.distanceTo(car.position) > 7)) who.ui.tell(who.n === 1 ? 'Not without Kim' : 'Not without Sam'); else g.run(drive(g, s)); } });
 
     // ---- how it begins
     if (found === 0 && !from?.at) g.run(wake(g, s)); else { calls(g, s); goal(g, GOALS[found]!); if (found >= 2 && !/twigs|photos/.test(g.args.at ?? '')) g.after(g.demo ? 5 : 14, () => { if (!s.hunt) hunts(g, s); }); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
@@ -333,8 +339,10 @@ export default game({
     for (const p of all) s.far = Math.max(s.far, along(s.found, p.position)); g.standing(Math.round(s.far), 'metres of the trail');
     if (s.tape <= 0) { s.over = true; g.log('tape out'); g.run(tapeOut(g, s)); return; }
     for (const p of all) { const me = mine(g, s, p); if (p.torch.battery < 0.2 && !me.warned) { me.warned = true; p.ui.tell('The lamp is dying. {light} saves it'); } }
-    // lost: the way is on the map
-    if (s.stuck > 80 + s.hinted * 60 && s.found > 0) { s.hinted++; if (s.found === 5 || indoors(g, s)) goal(g, GOALS[s.found]!); else g.ui.tell('Follow the orange reflectors. {notes} shows the map'); }        // there are none in the house, and with the keys he has to run
+    // lost: the way is on the map. Whoever is there already hears what to look for (there are no reflectors in the house, and with the keys he has to run), and so does whoever has walked past it: the trail leads on, and without that thing nothing more would ever happen
+    const next = s.found < 5 ? near(s.things[s.found].position) : 0, past = next > 22 && (!s.found || all.some((p) => along(s.found + 1, p.position) - before(s.found + 1) > 24));
+    if (past && g.time > s.past && s.hunt?.state !== 'hunts') { s.past = g.time + 30; clue(g, s); }
+    if (s.stuck > 80 + s.hinted * 60) { s.hinted++; if (next < 22 || !s.found || indoors(g, s)) clue(g, s); else g.ui.tell('Follow the orange reflectors. {notes} shows the map'); }
 
     // it does not follow to the house: it is there already
     if (s.found === 4 && !s.atHouse) { const left = near(s.room.window); if (left < 16 || (left < 27 && !/hunts|searches/.test(s.hunt?.state ?? ''))) { s.atHouse = true; s.hunt?.leave(600); g.run(window(g, s)); } }
@@ -356,7 +364,7 @@ export default game({
     const hush = !!h && h.state !== 'away' && h.distance < 32; if (hush !== s.hush) { s.hush = hush; g.sound.ambience('forest_night', { seconds: hush ? 2.5 : 7, gain: hush ? 0.25 : 1 }); }
     if (h && s.it) for (const p of all) {
       const me = mine(g, s, p), d = two ? s.it.position.distanceTo(p.position) : h.distance as number, chest = s.it.position.clone(); chest.y += 1.5;
-      const f = h.seen ? p.cam.inFrame(chest, { seen: true }) : null;
+      const f = h.seen && d < PLAIN ? p.cam.inFrame(chest, { seen: true }) : null; if (f && !me.taught && h.state !== 'hunts') { me.taught = true; p.ui.tell('Do not look at it. Look away'); }
       me.stare = THREE.MathUtils.clamp(me.stare + (f && f.x > 0.25 && f.x < 0.75 && h.state !== 'hunts' && g.time >= s.peace ? dt / (g.tune.stare! + d * 0.06) : -dt / 3), 0, 1);
       if (me.stare >= 1) { me.stare = 0; g.log('stared too long'); h.charge(); }
     }
@@ -460,6 +468,10 @@ const GOALS = ["Nell's notebook is by the fire. Take it", "Follow the reflectors
 const line = (g: any, s: any): number => { const p = g.player.position, q = s.it?.position ?? p; return s.it && Math.hypot(p.x - q.x, p.z - q.z) < 60 ? Math.atan2(p.x - q.x, -(p.z - q.z)) : THREE.MathUtils.degToRad(g.player.heading); };
 const freer = (g: any, s: any): number => { const a = line(g, s), from = g.player.position.clone().setY(g.player.position.y + 0.6), room = (k: number) => g.world.ray(from, new THREE.Vector3(Math.cos(a) * k, 0, Math.sin(a) * k), 5, { people: false })?.distance ?? 5; return room(1) > room(-1) + 0.3 ? 1 : room(-1) > room(1) + 0.3 ? -1 : g.rng.chance(0.5) ? 1 : -1; };
 const sideways = (g: any, s: any, pad: any, side = s.side): void => { const to = line(g, s) + (side * Math.PI) / 2 - THREE.MathUtils.degToRad(g.player.heading); pad.vector('move', Math.sin(to), Math.cos(to)); };
+/** What to look for: for whoever stands there and does not see it, and for whoever has gone past it. */
+const CLUES = ["Nell's notebook is by the fire. Take it", 'Look for a small red light at the creek', 'Something lies between the figures. Take it', 'A radio calls near the shack. Find it', 'Get to the old house. Nell is upstairs', 'Run for the road. The car is there'];
+/** A goal that has not changed is not shown a second time: then it is said. */
+const clue = (g: any, s: any): void => { const text = CLUES[s.found]!; if (s.clued < s.found && text !== GOALS[s.found]) { s.clued = s.found; goal(g, text); } else for (const p of up(g)) p.ui.tell(text, { seconds: 6 }); };
 const NOTES = ['', 'Orange reflectors all the way.', 'It hears you run. It comes to the light.', "Don't look at it.", 'House. Upstairs.', 'Out. Road. Car.'];
 
 const notebook = (g: any) => g.ui.note("Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) });
@@ -550,7 +562,7 @@ function calls(g: any, s: any) {
   if (n === 2) { s.loops.push(g.sound.play('creak_rope', { at: [42, -7], loop: true }), g.sound.play('wind_chimes', { at: [43.6, -8], loop: true, gain: 0.8 })); }
   if (n === 3) {
     s.loops.push(g.sound.play('radio_static', { at: s.things[3], loop: true, gain: 0.6 }));
-    g.run(function* () { while (s.found === 3 && !s.over) { yield 9; if (s.found === 3 && close(g, s.things[3].position) < 34) yield g.sound.speak('Sam? Sam, are you there?', { voice: 'woman_young', at: s.things[3], radio: true, name: 'Radio' }); } });
+    g.run(function* () { while (s.found === 3 && !s.over) { yield 9; if (s.found !== 3 || close(g, s.things[3].position) > 34) continue; yield g.sound.speak('Sam? Sam, are you there?', { voice: 'woman_young', at: s.things[3], radio: true, name: 'Radio' }); if (s.found === 3 && s.clued < 3 && close(g, s.things[3].position) < 20) clue(g, s); } });
   }
   if (n === 4) g.run(function* () {
     while (s.found === 4 && !s.over) { yield 7; if (s.found === 4 && close(g, s.player2.position) < 24) yield g.sound.speak("Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.", { voice: 'woman_young', at: s.player2, radio: 'phone', name: 'Nell' }); }
@@ -566,7 +578,7 @@ function hunts(g: any, s: any) {
   s.rest = o.rest; s.lost = 0; s.hunt = s.it.stalk(g.players.length > 1 ? g.players : g.player, { ...o, enters: false, near: 5 });      // of two it wants whoever strays, or carries a light
   const h = s.hunt;
   h.on('comes', () => { g.log('it is about'); g.sound.play(g.rng.pick(['branch_snap', 'twig_snap', 'crawl_brush']), { at: behind(g, 16), gain: 1.2 }); });
-  h.on('seen', () => { const me = mine(g, s); g.log('seen', Math.round(h.distance)); if (!me.taught) { me.taught = true; g.ui.tell('Do not look at it. Look away'); } });
+  h.on('seen', () => g.log('seen', Math.round(h.distance)));
   h.on('near', () => { g.log('near'); awhile(g, 'creature_breath', { at: s.it }, 4); });
   h.on('hunt', () => { g.log('hunts'); s.hide = 0; g.input.rumble({ strong: 0.9, weak: 0.6, seconds: 0.5 }); g.player.fear = 1; g.ui.tell(g.player.torch.on ? '{light} lamp off, step aside, hold {crouch}' : 'Step aside, hold {crouch}, wait', { seconds: 5 }); });
   // it goes past now, close by, and whoever keeps still sees it go; then he has some peace (update)

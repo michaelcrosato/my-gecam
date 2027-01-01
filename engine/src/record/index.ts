@@ -43,7 +43,7 @@ export class ClipSaver {
   frame(s: Session): void {
     const now = performance.now() / 1000; if (s.phase !== 'over') this.played = now; else if (now - this.played > AFTER) return this.rest(); // whoever looks at the results wants to keep what was before them
     const { shape, view, panes } = s.engine, k = shape.aspect / this.aspect; if (this.turning || (panes.length < 2 && view.settling)) return; // the first pictures after a cut are for the light meter: the player does not see them either, and the last one stands until then
-    if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(s.engine.picture(), undefined, shape.aspect);
+    if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(s.engine.picture(), s.turned / 1000 /* of the refresh that it is for: by when it was done they come now sooner, now later after each other, and one that follows too soon would be left out */, shape.aspect);
     if (this.old && this.r.seconds > WORTH) { this.old.close(); this.old = null; }
   }
   /** The window has another shape, and a video cannot change its own: another one begins, and the one of before can be saved until this is long enough. Of two from before, turned twice in a row, the longer one. */

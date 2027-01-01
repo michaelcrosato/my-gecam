@@ -1,5 +1,5 @@
 {
- "source": "197004b6f192",
+ "source": "df1351d7c796",
  "lines": [
   {
    "voice": "man_young",
@@ -109,6 +109,12 @@
    "how": "air",
    "text": "It was right there. By the water.",
    "radio": "phone"
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Kim? Kim!",
+   "together": true
   }
  ],
  "cast": {

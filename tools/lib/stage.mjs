@@ -37,7 +37,7 @@ export class Stage {
     }
   }
   async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang, captions }) {
-    const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), { translated, translationsTag } = await import('./translate.mjs'), block = (s.words = await shared('words', s.dir, () => wordsOf(s.dir))).block, lines = tagOf(block) + translationsTag(translated(s.dir, block).all); // the same list as in the finished page
+    const s = this; s.read = Date.now(); /* its sources are read now, however long it has waited for its turn */ const { tagOf, wordsOf } = await import('./lines.mjs'), { translated, translationsTag } = await import('./translate.mjs'), block = (s.words = await shared('words', s.dir, () => wordsOf(s.dir))).block, lines = tagOf(block) + translationsTag(translated(s.dir, block).all); // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await shared('code', s.dir, () => bundle(s.dir)), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
     // A page as players get it knows of no --set: its session hears of it as soon as there is one, before its first world.

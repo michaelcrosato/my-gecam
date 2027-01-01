@@ -42,7 +42,7 @@ g.cam.exposure = 0.8;     // iris against the light meter, in stops: + burns out
 g.cam.balance = 3200;     // white balance in kelvin: set for bulbs, so daylight turns blue; 5600 turns bulbs orange; null = automatic
 g.cam.drop();             // lets go of it: falls, rolls onto its side, goes on recording (by itself when the player dies). g.cam.held('hand') picks it up
 g.cam.capped = true;      // lens cap on: black and noise, the sound goes on
-g.cam.lamp = true;        // small lamp on the camera; g.cam.lampObject.level dims it. With battery and light button: g.player.torch = { ..., at: 'camera' }
+g.cam.lamp = true;        // small lamp on the camera; g.cam.lampObject.level dims it. With battery and light button: g.player.torch = { ..., at: 'camera' }, and then its `lm` (300) dims it: the level follows the battery
 g.cam.nightShot = true;   // hi8: green infra-red picture, sees a few metres in total darkness
 g.cam.shake(1);           // a knock: 1 is a hard hit, 3 a crash
 g.cam.glitch(0.6, 0.5);   // tape trouble: strength 0..1, seconds

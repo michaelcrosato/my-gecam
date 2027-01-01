@@ -12,6 +12,15 @@ const ROOM: [number, number, number, number, number, number][] = [[0, 1.25, -1.2
 const free = (p: THREE.Vector3): number => Math.min(...ROOM.map(([x, y, z, w, h, d]) => { const a = Math.abs(p.x - x) - w / 2, b = Math.abs(p.y - y) - h / 2, c = Math.abs(p.z - z) - d / 2, out = Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)); return out > 0 ? out : Math.max(a, b, c); }));
 const place = (o: Parameters<typeof lab>[0]): Lab => { const l = lab(o); for (const [x, y, z, w, h, d] of ROOM) l.g.world.add(box(x, y, z, w, h, d), { surface: 'wood' }); return l; };
 
+test('a bullet that passes a hand and a blast beside it leave in it what it holds: the pistol of the player, and that of somebody else', () => {
+  const { g, w, run } = lab({ controls: 'shooter', body: 'man_denim_jacket' }), theirs = new THREE.Group(); w.give('pistol'); run(1.5); const other = g.people.add('man_denim_jacket', { at: [6, -4], facing: 180 }); theirs.name = 'pistol'; other.joint('rightHand').add(theirs); run(0.3);
+  for (const [who, man] of [['the player', g.player.person], ['somebody else', other]] as [string, any][]) {
+    let gun: THREE.Object3D | undefined; man.object.traverse((o: THREE.Object3D) => { if (o.name === 'pistol') gun = o; }); assert.ok(gun, `${who} has no pistol in his hand`); const hand = gun.parent, p = gun.getWorldPosition(new THREE.Vector3()).add(V(0, 0.06, 0)), table = box(p.x, p.y - 0.6, p.z, 0.2, 1, 0.2); g.world.add(table, { surface: 'wood' }); // right over a table: there a thing would lie loose
+    for (const way of [V(1, 0, 0), V(-1, 0, 0), V(0, 0, 1), V(0, 0, -1)]) assert.ok(!(w as any).looseThing(p.clone().addScaledVector(way, -3), way, 10), `a bullet takes it from ${who}`); w.blast(p.clone().add(V(1.2, 0.3, 1.2)), 0.4); g.world.remove(table); run(0.1);
+    assert.ok(gun.parent === hand && !g.world.bodies.list.some((b: any) => b.object === gun), `a blast takes it from ${who}`);
+  }
+});
+
 describe('in a small room, walking against the wall in 24 directions', () => {
   for (const [name, o] of Object.entries({ 'bare hands': { lens: 'hand' }, 'a camera on the chest': { lens: 'chest', body: 'police_vest' }, 'a camera on the forehead': { lens: 'head', body: 'police_vest' } } as Record<string, Parameters<typeof lab>[0]>)) for (const id of ['pistol', 'rifle', '']) test(`${name}, ${id || 'only a torch'}`, () => {
     const l = place({ ...o, controls: 'shooter' }), { g, w, pad, run } = l, bad: string[] = [], c = V(0, 0, 0); g.player.torch.on = true; if (id) w.give(id); run(1);

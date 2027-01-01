@@ -1,0 +1,1167 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man.calm.13m2b34zxu": "man.calm.13m2b34zxu.opus",
+   "man.calm.1a3aggv9un": "man.calm.1a3aggv9un.opus",
+   "man.calm.1ccxgd3s5x": "man.calm.1ccxgd3s5x.opus",
+   "man.calm.1foz9aanuu": "man.calm.1foz9aanuu.opus",
+   "man.calm.1k529daa8e": "man.calm.1k529daa8e.opus",
+   "man.calm.1vgx2pq3kq": "man.calm.1vgx2pq3kq.opus",
+   "man.calm.5uaivn7jj": "man.calm.5uaivn7jj.opus",
+   "man.calm.6p5sopt8x": "man.calm.6p5sopt8x.opus",
+   "man.calm.819gdftrb": "man.calm.819gdftrb.opus",
+   "man.calm.d5f6stipb": "man.calm.d5f6stipb.opus",
+   "man.calm.em3068xjw": "man.calm.em3068xjw.opus",
+   "man.calm.hkwiu40v8": "man.calm.hkwiu40v8.opus",
+   "man.calm.iprop203i": "man.calm.iprop203i.opus",
+   "man.calm.rtyr2y7qg": "man.calm.rtyr2y7qg.opus",
+   "man.loud.2tutoug3i": "man.loud.2tutoug3i.opus",
+   "man.loud.n143wudyk": "man.loud.n143wudyk.opus",
+   "man.loud.nopsjaz5k": "man.loud.nopsjaz5k.opus",
+   "man_british.calm.1jh1u0gx62": "man_british.calm.1jh1u0gx62.opus",
+   "man_british.calm.mwoexhkvb": "man_british.calm.mwoexhkvb.opus",
+   "man_british.calm.vfkajnp6h": "man_british.calm.vfkajnp6h.opus",
+   "man_british.scared.13o5f6ef12": "man_british.scared.13o5f6ef12.opus",
+   "man_british.scared.1hw33w9a4b": "man_british.scared.1hw33w9a4b.opus",
+   "man_british.scared.1i0tzow4n8": "man_british.scared.1i0tzow4n8.opus",
+   "man_british.scared.88sy5x9mr": "man_british.scared.88sy5x9mr.opus",
+   "man_british.scared.m89j3t7xf": "man_british.scared.m89j3t7xf.opus",
+   "man_british.scared.mwoexhkvb": "man_british.scared.mwoexhkvb.opus",
+   "man_british.scared.pw1yayrt4": "man_british.scared.pw1yayrt4.opus",
+   "man_deep.calm.1543bth553": "man_deep.calm.1543bth553.opus",
+   "man_deep.calm.194ei7oa7o": "man_deep.calm.194ei7oa7o.opus",
+   "man_deep.calm.1ai2twqhuw": "man_deep.calm.1ai2twqhuw.opus",
+   "man_deep.calm.1axkgjk82s": "man_deep.calm.1axkgjk82s.opus",
+   "man_deep.calm.1bcl09wso2": "man_deep.calm.1bcl09wso2.opus",
+   "man_deep.calm.1m5uvl34r1": "man_deep.calm.1m5uvl34r1.opus",
+   "man_deep.calm.3967z6jvy": "man_deep.calm.3967z6jvy.opus",
+   "man_deep.calm.6az38eqnu": "man_deep.calm.6az38eqnu.opus",
+   "man_deep.calm.6zpx6e87i": "man_deep.calm.6zpx6e87i.opus",
+   "man_deep.calm.741yjyud4": "man_deep.calm.741yjyud4.opus",
+   "man_deep.calm.h8c8za4qu": "man_deep.calm.h8c8za4qu.opus",
+   "man_deep.calm.knywts8sk": "man_deep.calm.knywts8sk.opus",
+   "man_deep.calm.nsx6l60c8": "man_deep.calm.nsx6l60c8.opus",
+   "man_deep.calm.vhc3pyf1c": "man_deep.calm.vhc3pyf1c.opus",
+   "man_deep.loud.1tfvefsidg": "man_deep.loud.1tfvefsidg.opus",
+   "man_deep.loud.nn25r64bs": "man_deep.loud.nn25r64bs.opus",
+   "man_deep.loud.syx4r6li0": "man_deep.loud.syx4r6li0.opus",
+   "man_gravel.calm.1099to4wt8": "man_gravel.calm.1099to4wt8.opus",
+   "man_gravel.calm.122yahyymm": "man_gravel.calm.122yahyymm.opus",
+   "man_gravel.calm.180n0mk7eq": "man_gravel.calm.180n0mk7eq.opus",
+   "man_gravel.calm.1ekdheozhu": "man_gravel.calm.1ekdheozhu.opus",
+   "man_gravel.calm.1fgarfos7q": "man_gravel.calm.1fgarfos7q.opus",
+   "man_gravel.calm.1ploas0w38": "man_gravel.calm.1ploas0w38.opus",
+   "man_gravel.calm.1ptunnhc9z": "man_gravel.calm.1ptunnhc9z.opus",
+   "man_gravel.calm.8htntm9zg": "man_gravel.calm.8htntm9zg.opus",
+   "man_gravel.calm.gvjqf3tv": "man_gravel.calm.gvjqf3tv.opus",
+   "man_gravel.calm.oajx8mj2o": "man_gravel.calm.oajx8mj2o.opus",
+   "man_gravel.calm.u2de3tk0l": "man_gravel.calm.u2de3tk0l.opus",
+   "man_gravel.calm.y3eo5kq94": "man_gravel.calm.y3eo5kq94.opus",
+   "man_southern.calm.17h0b0dwtv": "man_southern.calm.17h0b0dwtv.opus",
+   "man_southern.calm.19u7b8njtb": "man_southern.calm.19u7b8njtb.opus",
+   "man_southern.calm.1kdqy53fld": "man_southern.calm.1kdqy53fld.opus",
+   "man_southern.calm.1pme6q3sxf": "man_southern.calm.1pme6q3sxf.opus",
+   "man_southern.calm.1ptp04kb4o": "man_southern.calm.1ptp04kb4o.opus",
+   "man_southern.calm.1tii6i2f7i": "man_southern.calm.1tii6i2f7i.opus",
+   "man_southern.calm.5awxcuf7y": "man_southern.calm.5awxcuf7y.opus",
+   "man_southern.calm.8473ka0ze": "man_southern.calm.8473ka0ze.opus",
+   "man_southern.calm.ek7br7sj5": "man_southern.calm.ek7br7sj5.opus",
+   "man_southern.calm.reuq7gxba": "man_southern.calm.reuq7gxba.opus",
+   "man_southern.calm.spayiehac": "man_southern.calm.spayiehac.opus",
+   "man_southern.loud.1a32vywe7i": "man_southern.loud.1a32vywe7i.opus",
+   "man_young.calm.89x2hizrq": "man_young.calm.89x2hizrq.opus",
+   "old_man_slow.calm.10r7iw3jud": "old_man_slow.calm.10r7iw3jud.opus",
+   "old_man_slow.calm.12yt8kkhhg": "old_man_slow.calm.12yt8kkhhg.opus",
+   "old_man_slow.calm.17284wlbun": "old_man_slow.calm.17284wlbun.opus",
+   "old_man_slow.calm.1s101kbkkt": "old_man_slow.calm.1s101kbkkt.opus",
+   "old_man_slow.calm.30zf21wwp": "old_man_slow.calm.30zf21wwp.opus",
+   "old_man_slow.calm.47mdg5oyz": "old_man_slow.calm.47mdg5oyz.opus",
+   "old_man_slow.calm.79u66gsd8": "old_man_slow.calm.79u66gsd8.opus",
+   "old_man_slow.calm.pjbxojb7t": "old_man_slow.calm.pjbxojb7t.opus",
+   "old_man_slow.calm.vhpsmc6ju": "old_man_slow.calm.vhpsmc6ju.opus",
+   "old_man_slow.scared.10r7iw3jud": "old_man_slow.scared.10r7iw3jud.opus",
+   "old_man_slow.scared.30zf21wwp": "old_man_slow.scared.30zf21wwp.opus",
+   "old_man_slow.scared.vhpsmc6ju": "old_man_slow.scared.vhpsmc6ju.opus",
+   "old_woman.calm.12cibd1xyt": "old_woman.calm.12cibd1xyt.opus",
+   "old_woman.calm.1dg851dbgn": "old_woman.calm.1dg851dbgn.opus",
+   "old_woman.calm.1qswe18t2s": "old_woman.calm.1qswe18t2s.opus",
+   "old_woman.calm.1ukznbyn6a": "old_woman.calm.1ukznbyn6a.opus",
+   "old_woman.calm.43qbq12wf": "old_woman.calm.43qbq12wf.opus",
+   "old_woman.calm.4uxz7p1x": "old_woman.calm.4uxz7p1x.opus",
+   "old_woman.calm.kd0z9zo2d": "old_woman.calm.kd0z9zo2d.opus",
+   "old_woman.calm.o7u27w744": "old_woman.calm.o7u27w744.opus",
+   "old_woman.calm.vwoish4gr": "old_woman.calm.vwoish4gr.opus",
+   "old_woman.scared.1dg851dbgn": "old_woman.scared.1dg851dbgn.opus",
+   "old_woman.scared.1ukznbyn6a": "old_woman.scared.1ukznbyn6a.opus",
+   "old_woman.scared.o7u27w744": "old_woman.scared.o7u27w744.opus",
+   "pilot.calm.1l680uhtvr": "pilot.calm.1l680uhtvr.opus",
+   "pilot.calm.1pnbs3r4nn": "pilot.calm.1pnbs3r4nn.opus",
+   "pilot.calm.himi5k3yo": "pilot.calm.himi5k3yo.opus",
+   "woman.calm.10s9iqx0rj": "woman.calm.10s9iqx0rj.opus",
+   "woman.calm.11bhxl522p": "woman.calm.11bhxl522p.opus",
+   "woman.calm.11ggsl5j4n": "woman.calm.11ggsl5j4n.opus",
+   "woman.calm.11mvwol2fr": "woman.calm.11mvwol2fr.opus",
+   "woman.calm.150c3qxlgt": "woman.calm.150c3qxlgt.opus",
+   "woman.calm.164i5v5u6h": "woman.calm.164i5v5u6h.opus",
+   "woman.calm.16sv28vamr": "woman.calm.16sv28vamr.opus",
+   "woman.calm.1a0pzry5ee": "woman.calm.1a0pzry5ee.opus",
+   "woman.calm.1arn50tnrt": "woman.calm.1arn50tnrt.opus",
+   "woman.calm.1evil9wloa": "woman.calm.1evil9wloa.opus",
+   "woman.calm.1h7i0shz83": "woman.calm.1h7i0shz83.opus",
+   "woman.calm.1mrr8s9bv5": "woman.calm.1mrr8s9bv5.opus",
+   "woman.calm.1nkyesifyc": "woman.calm.1nkyesifyc.opus",
+   "woman.calm.1tfqm79k95": "woman.calm.1tfqm79k95.opus",
+   "woman.calm.1tgopd771d": "woman.calm.1tgopd771d.opus",
+   "woman.calm.1ypr15jcj1": "woman.calm.1ypr15jcj1.opus",
+   "woman.calm.25jiz9v8x": "woman.calm.25jiz9v8x.opus",
+   "woman.calm.2w6s5ga7k": "woman.calm.2w6s5ga7k.opus",
+   "woman.calm.4xjd3t7ff": "woman.calm.4xjd3t7ff.opus",
+   "woman.calm.5s2i3rl95": "woman.calm.5s2i3rl95.opus",
+   "woman.calm.5wbcd59lz": "woman.calm.5wbcd59lz.opus",
+   "woman.calm.7faghhnfn": "woman.calm.7faghhnfn.opus",
+   "woman.calm.9gl4xtqkv": "woman.calm.9gl4xtqkv.opus",
+   "woman.calm.ba02l6g8s": "woman.calm.ba02l6g8s.opus",
+   "woman.calm.co8t1g3a8": "woman.calm.co8t1g3a8.opus",
+   "woman.calm.gv3lynja7": "woman.calm.gv3lynja7.opus",
+   "woman.calm.jdzgw7niv": "woman.calm.jdzgw7niv.opus",
+   "woman.calm.ldb29befh": "woman.calm.ldb29befh.opus",
+   "woman.calm.lkxspdcfh": "woman.calm.lkxspdcfh.opus",
+   "woman.calm.nmy3gvrop": "woman.calm.nmy3gvrop.opus",
+   "woman.calm.ql6p8xxzj": "woman.calm.ql6p8xxzj.opus",
+   "woman.calm.rwbbj8aru": "woman.calm.rwbbj8aru.opus",
+   "woman.calm.t2vqr2zam": "woman.calm.t2vqr2zam.opus",
+   "woman.calm.xl52j2rpa": "woman.calm.xl52j2rpa.opus",
+   "woman.calm.xnh1c3xvt": "woman.calm.xnh1c3xvt.opus",
+   "woman.calm.zh3dsipok": "woman.calm.zh3dsipok.opus",
+   "woman.scared.40u9yv3ox": "woman.scared.40u9yv3ox.opus",
+   "woman.scared.ua1e0dw9f": "woman.scared.ua1e0dw9f.opus",
+   "woman_warm.calm.1bnhydzetz": "woman_warm.calm.1bnhydzetz.opus",
+   "woman_warm.calm.1ea5vy7z5r": "woman_warm.calm.1ea5vy7z5r.opus",
+   "woman_warm.calm.1gdyuxeu18": "woman_warm.calm.1gdyuxeu18.opus",
+   "woman_warm.calm.1hdt9kqykg": "woman_warm.calm.1hdt9kqykg.opus",
+   "woman_warm.calm.1i2cev0txa": "woman_warm.calm.1i2cev0txa.opus",
+   "woman_warm.calm.1jar1i6jj6": "woman_warm.calm.1jar1i6jj6.opus",
+   "woman_warm.calm.1oki4pnxar": "woman_warm.calm.1oki4pnxar.opus",
+   "woman_warm.calm.1rbf088lsm": "woman_warm.calm.1rbf088lsm.opus",
+   "woman_warm.calm.1xjv7jfv8v": "woman_warm.calm.1xjv7jfv8v.opus",
+   "woman_warm.calm.3bu6ypca3": "woman_warm.calm.3bu6ypca3.opus",
+   "woman_warm.calm.4y16d60tg": "woman_warm.calm.4y16d60tg.opus",
+   "woman_warm.calm.cdypw4mq4": "woman_warm.calm.cdypw4mq4.opus",
+   "woman_warm.calm.mus8999d9": "woman_warm.calm.mus8999d9.opus",
+   "woman_warm.calm.u4ire1r4f": "woman_warm.calm.u4ire1r4f.opus",
+   "woman_warm.loud.1l4j0eyhee": "woman_warm.loud.1l4j0eyhee.opus",
+   "woman_warm.loud.c8tdujy2h": "woman_warm.loud.c8tdujy2h.opus",
+   "woman_warm.loud.v0e6qsaj6": "woman_warm.loud.v0e6qsaj6.opus",
+   "woman_young.calm.1a7gyksk12": "woman_young.calm.1a7gyksk12.opus",
+   "woman_young.calm.1d4esiub8k": "woman_young.calm.1d4esiub8k.opus",
+   "woman_young.calm.5csfjlm0n": "woman_young.calm.5csfjlm0n.opus",
+   "woman_young.calm.8ezeleeyy": "woman_young.calm.8ezeleeyy.opus",
+   "woman_young.calm.dqcb37r2r": "woman_young.calm.dqcb37r2r.opus",
+   "woman_young.calm.q6c8sf5g7": "woman_young.calm.q6c8sf5g7.opus",
+   "woman_young.loud.1co7of8pmq": "woman_young.loud.1co7of8pmq.opus"
+  },
+  "data": {
+   "man.calm.13m2b34zxu": {
+    "voice": "man",
+    "how": "calm",
+    "text": "On the right? No. That's your supper.",
+    "seconds": 3.47
+   },
+   "man.calm.1a3aggv9un": {
+    "voice": "man",
+    "how": "calm",
+    "text": "On the left? No. That's your supper.",
+    "seconds": 2.95
+   },
+   "man.calm.1ccxgd3s5x": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I weigh less now. I cook for myself.",
+    "seconds": 2.61
+   },
+   "man.calm.1foz9aanuu": {
+    "voice": "man",
+    "how": "calm",
+    "text": "June the twelfth, nineteen fifty-one. Half past four in the morning.",
+    "seconds": 3.81,
+    "doubt": "is hard to understand, a listener hears \"June 12, 1951. Half past 4 in the morning.\""
+   },
+   "man.calm.1k529daa8e": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I'm the new doctor. The old one broke his hip.",
+    "seconds": 2.69
+   },
+   "man.calm.1vgx2pq3kq": {
+    "voice": "man",
+    "how": "calm",
+    "text": "On the right? Could be. I wouldn't wait on that.",
+    "seconds": 3.12
+   },
+   "man.calm.5uaivn7jj": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Good night, then. Stay dry.",
+    "seconds": 2.13
+   },
+   "man.calm.6p5sopt8x": {
+    "voice": "man",
+    "how": "calm",
+    "text": "A hundred and ninety. That was before I took up running.",
+    "seconds": 2.96
+   },
+   "man.calm.819gdftrb": {
+    "voice": "man",
+    "how": "calm",
+    "text": "On the left? Could be. I wouldn't wait on that.",
+    "seconds": 2.97
+   },
+   "man.calm.d5f6stipb": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Good evening. Is that thing running?",
+    "seconds": 2.12
+   },
+   "man.calm.em3068xjw": {
+    "voice": "man",
+    "how": "calm",
+    "text": "June the second, nineteen fifty-one. Old enough, I promise.",
+    "seconds": 3.29,
+    "doubt": "is hard to understand, a listener hears \"June 2nd, 1951. Old enough, I promise.\""
+   },
+   "man.calm.hkwiu40v8": {
+    "voice": "man",
+    "how": "calm",
+    "text": "June the second, nineteen fifty-one. Half past four in the morning.",
+    "seconds": 4.09
+   },
+   "man.calm.iprop203i": {
+    "voice": "man",
+    "how": "calm",
+    "text": "June the twelfth, nineteen fifty-one. Old enough, I promise.",
+    "seconds": 3.21,
+    "doubt": "is hard to understand, a listener hears \"June 12, 1951, old enough, I promise.\""
+   },
+   "man.calm.rtyr2y7qg": {
+    "voice": "man",
+    "how": "calm",
+    "text": "There's a man with a broken hip over there!",
+    "seconds": 2.71
+   },
+   "man.loud.2tutoug3i": {
+    "voice": "man",
+    "how": "loud",
+    "text": "I pulled a hearse out of the mud! Don't ask!",
+    "seconds": 2.83
+   },
+   "man.loud.n143wudyk": {
+    "voice": "man",
+    "how": "loud",
+    "text": "For my nephew! He collects crabs!",
+    "seconds": 2.27
+   },
+   "man.loud.nopsjaz5k": {
+    "voice": "man",
+    "how": "loud",
+    "text": "It came with the car! I don't even drink!",
+    "seconds": 2.71
+   },
+   "man_british.calm.1jh1u0gx62": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "Then somebody over there has a new doctor.",
+    "seconds": 2.52
+   },
+   "man_british.calm.mwoexhkvb": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "My hands won't close any more.",
+    "seconds": 1.91,
+    "radio": "far"
+   },
+   "man_british.calm.vfkajnp6h": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "It's up to the seats now. There's nothing here to bail with.",
+    "seconds": 3.24,
+    "radio": "far"
+   },
+   "man_british.scared.13o5f6ef12": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "Hello? There was a radio under the seat. Does this go to anybody?",
+    "seconds": 3.53,
+    "radio": "far"
+   },
+   "man_british.scared.1hw33w9a4b": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "She's going! She's going down!",
+    "seconds": 2.27
+   },
+   "man_british.scared.1i0tzow4n8": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "Over here! I'm over here!",
+    "seconds": 1.84
+   },
+   "man_british.scared.88sy5x9mr": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "Good. Then I'll have my coat back.",
+    "seconds": 1.88
+   },
+   "man_british.scared.m89j3t7xf": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "Hallett. Paul Hallett. I'm a doctor. He took my car and my coat, and there's water in this boat.",
+    "seconds": 5.45,
+    "radio": "far"
+   },
+   "man_british.scared.mwoexhkvb": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "My hands won't close any more.",
+    "seconds": 1.87
+   },
+   "man_british.scared.pw1yayrt4": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "I can't feel my legs. That's all right. That's normal.",
+    "seconds": 3.6
+   },
+   "man_deep.calm.1543bth553": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "There. That wasn't so bad.",
+    "seconds": 2.25
+   },
+   "man_deep.calm.194ei7oa7o": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "The beard itched. It had to go.",
+    "seconds": 2.53
+   },
+   "man_deep.calm.1ai2twqhuw": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Then you tell them why there's no water.",
+    "seconds": 2.73
+   },
+   "man_deep.calm.1axkgjk82s": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Sixty. I was hoping for a hard one.",
+    "seconds": 2.65
+   },
+   "man_deep.calm.1bcl09wso2": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "September the thirteenth, nineteen thirty-nine. Not a good year to start.",
+    "seconds": 4.86
+   },
+   "man_deep.calm.1m5uvl34r1": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "I shaved it off this morning. My wife's idea.",
+    "seconds": 3.29
+   },
+   "man_deep.calm.3967z6jvy": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "September the thirteenth, nineteen thirty-nine. Are you sending a card?",
+    "seconds": 4.35
+   },
+   "man_deep.calm.6az38eqnu": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Ninety. I was hoping for a hard one.",
+    "seconds": 2.63
+   },
+   "man_deep.calm.6zpx6e87i": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "I'm the surveyor. They want a water pipe out there, and I run the line for it.",
+    "seconds": 4.23
+   },
+   "man_deep.calm.741yjyud4": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "September the thirtieth, nineteen thirty-nine. Not a good year to start.",
+    "seconds": 4.66
+   },
+   "man_deep.calm.h8c8za4qu": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Three hundred and sixty degrees. Even in the rain.",
+    "seconds": 3.29
+   },
+   "man_deep.calm.knywts8sk": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "September the thirtieth, nineteen thirty-nine. Are you sending a card?",
+    "seconds": 4.24
+   },
+   "man_deep.calm.nsx6l60c8": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "A hundred and eighty degrees. Even in the rain.",
+    "seconds": 3.11,
+    "doubt": "is hard to understand, a listener hears \"180 degrees, even in the rain.\""
+   },
+   "man_deep.calm.vhc3pyf1c": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Evening. Can we make it quick? She's about to go.",
+    "seconds": 3.63
+   },
+   "man_deep.loud.1tfvefsidg": {
+    "voice": "man_deep",
+    "how": "loud",
+    "text": "Have you ever slept out there in November?",
+    "seconds": 2.63
+   },
+   "man_deep.loud.nn25r64bs": {
+    "voice": "man_deep",
+    "how": "loud",
+    "text": "I stepped in a ditch!",
+    "seconds": 1.69
+   },
+   "man_deep.loud.syx4r6li0": {
+    "voice": "man_deep",
+    "how": "loud",
+    "text": "For the skipper! Don't tell him!",
+    "seconds": 2.03
+   },
+   "man_gravel.calm.1099to4wt8": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "The jetty, Doyle! Behind the life ring!",
+    "seconds": 2.9,
+    "radio": "police"
+   },
+   "man_gravel.calm.122yahyymm": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "If you want somebody back off that boat, be quick.",
+    "seconds": 2.88,
+    "radio": "police"
+   },
+   "man_gravel.calm.180n0mk7eq": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "A coat has washed up at Pollock Cove. Nobody in it. No papers in the pockets.",
+    "seconds": 5.29,
+    "radio": "police"
+   },
+   "man_gravel.calm.1ekdheozhu": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Good. Go home, Doyle.",
+    "seconds": 1.97,
+    "radio": "police"
+   },
+   "man_gravel.calm.1fgarfos7q": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Barrier two, this is the office. Four cars for the last boat.",
+    "seconds": 3.92,
+    "radio": "police"
+   },
+   "man_gravel.calm.1ploas0w38": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "I looked at that coat again. There's chalk in the lining. Two sticks of chalk.",
+    "seconds": 5.22,
+    "radio": "police"
+   },
+   "man_gravel.calm.1ptunnhc9z": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "I can see a lamp, out past the bell buoy. Take the boat, Doyle!",
+    "seconds": 4.65,
+    "radio": "police"
+   },
+   "man_gravel.calm.8htntm9zg": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "I looked at that coat again. There's a thermometer in the lining. In a steel case.",
+    "seconds": 4.9,
+    "radio": "police"
+   },
+   "man_gravel.calm.gvjqf3tv": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "I looked at that coat again. There's a folding ruler in the lining. And a plumb bob.",
+    "seconds": 5.24,
+    "radio": "police"
+   },
+   "man_gravel.calm.oajx8mj2o": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Skipper's asking how long. I said five minutes. Don't make me a liar.",
+    "seconds": 4.53,
+    "radio": "police"
+   },
+   "man_gravel.calm.u2de3tk0l": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "It's a raincoat. It fits anybody. Read their papers. Ask about their trade. Look in their trunks.",
+    "seconds": 7.03,
+    "radio": "police"
+   },
+   "man_gravel.calm.y3eo5kq94": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Doyle? I can't see the lamp any more.",
+    "seconds": 2.52,
+    "radio": "police"
+   },
+   "man_southern.calm.17h0b0dwtv": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "March the eleventh, nineteen twenty-six. Where does the time go?",
+    "seconds": 4.11
+   },
+   "man_southern.calm.19u7b8njtb": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Empty pots over, lobsters back. Same as every Saturday.",
+    "seconds": 3.54
+   },
+   "man_southern.calm.1kdqy53fld": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "There was a pale car down at the Cove. Too far off to see more.",
+    "seconds": 3.97
+   },
+   "man_southern.calm.1pme6q3sxf": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "March the eleventh, nineteen twenty-six. You were at my sixtieth.",
+    "seconds": 3.62
+   },
+   "man_southern.calm.1ptp04kb4o": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "It ran out in October. So did the money.",
+    "seconds": 3.17
+   },
+   "man_southern.calm.1tii6i2f7i": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "See you Monday, Doyle.",
+    "seconds": 1.07
+   },
+   "man_southern.calm.5awxcuf7y": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Hold this car in the bay",
+    "seconds": 1.39,
+    "doubt": "is hard to understand, a listener hears \"Hold this car in the bay.\""
+   },
+   "man_southern.calm.8473ka0ze": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "It ran out in October. Don't tell my wife.",
+    "seconds": 2.89
+   },
+   "man_southern.calm.ek7br7sj5": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Me? Oh, come on, Doyle.",
+    "seconds": 2.1
+   },
+   "man_southern.calm.reuq7gxba": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "There was a sedan down at the Cove. Too dark for the color.",
+    "seconds": 3.37
+   },
+   "man_southern.calm.spayiehac": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Evening, Doyle. They've got you filming now?",
+    "seconds": 2.99
+   },
+   "man_southern.loud.1a32vywe7i": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Count them if you like!",
+    "seconds": 1.1
+   },
+   "man_young.calm.89x2hizrq": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Off the boat, Doyle. You've got no ticket.",
+    "seconds": 3
+   },
+   "old_man_slow.calm.10r7iw3jud": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "That's it! She's going down!",
+    "seconds": 2.71,
+    "radio": "far"
+   },
+   "old_man_slow.calm.12yt8kkhhg": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "Hello? There was a radio under the seat. Can anybody hear this?",
+    "seconds": 4.37,
+    "radio": "far"
+   },
+   "old_man_slow.calm.17284wlbun": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "With my name. I hope he pays my bills.",
+    "seconds": 3.1
+   },
+   "old_man_slow.calm.1s101kbkkt": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "Give me a moment. I was counting. I had one minute left.",
+    "seconds": 3.94
+   },
+   "old_man_slow.calm.30zf21wwp": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "Here! This way! Here!",
+    "seconds": 2.62,
+    "radio": "far"
+   },
+   "old_man_slow.calm.47mdg5oyz": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "Then he can tell you how deep that water is.",
+    "seconds": 2.67
+   },
+   "old_man_slow.calm.79u66gsd8": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "It's up to the seats now. Two inches a minute.",
+    "seconds": 3.41,
+    "radio": "far"
+   },
+   "old_man_slow.calm.pjbxojb7t": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "Pell. Arthur Pell. I picked a man up on the coast road. He's got my car, and this boat has a hole in it.",
+    "seconds": 7.95,
+    "radio": "far"
+   },
+   "old_man_slow.calm.vhpsmc6ju": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "Not long now. I'd say a minute.",
+    "seconds": 2.97,
+    "radio": "far"
+   },
+   "old_man_slow.scared.10r7iw3jud": {
+    "voice": "old_man_slow",
+    "how": "scared",
+    "text": "That's it! She's going down!",
+    "seconds": 2.28
+   },
+   "old_man_slow.scared.30zf21wwp": {
+    "voice": "old_man_slow",
+    "how": "scared",
+    "text": "Here! This way! Here!",
+    "seconds": 2.04
+   },
+   "old_man_slow.scared.vhpsmc6ju": {
+    "voice": "old_man_slow",
+    "how": "scared",
+    "text": "Not long now. I'd say a minute.",
+    "seconds": 2.26
+   },
+   "old_woman.calm.12cibd1xyt": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Ruth Amory. I'm the teacher. I stopped for a woman on the road, and now she has my car.",
+    "seconds": 6.49,
+    "radio": "far"
+   },
+   "old_woman.calm.1dg851dbgn": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Oh! Oh, she's going down!",
+    "seconds": 2.59,
+    "radio": "far"
+   },
+   "old_woman.calm.1qswe18t2s": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Hello? There was a radio under the seat. Is anybody there, please?",
+    "seconds": 4.5,
+    "radio": "far"
+   },
+   "old_woman.calm.1ukznbyn6a": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Here! I'm here, please!",
+    "seconds": 2.44,
+    "radio": "far"
+   },
+   "old_woman.calm.43qbq12wf": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Eleven children. I hope she's kind to them.",
+    "seconds": 2.85
+   },
+   "old_woman.calm.4uxz7p1x": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Did she leave my books alone?",
+    "seconds": 1.74
+   },
+   "old_woman.calm.kd0z9zo2d": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "It's up to the seats now. I'm standing on them.",
+    "seconds": 3.17,
+    "radio": "far"
+   },
+   "old_woman.calm.o7u27w744": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "I can't feel the water any more.",
+    "seconds": 1.96,
+    "radio": "far"
+   },
+   "old_woman.calm.vwoish4gr": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Thank you. I can't feel my hands. Thank you.",
+    "seconds": 3.46
+   },
+   "old_woman.scared.1dg851dbgn": {
+    "voice": "old_woman",
+    "how": "scared",
+    "text": "Oh! Oh, she's going down!",
+    "seconds": 2.16
+   },
+   "old_woman.scared.1ukznbyn6a": {
+    "voice": "old_woman",
+    "how": "scared",
+    "text": "Here! I'm here, please!",
+    "seconds": 1.62
+   },
+   "old_woman.scared.o7u27w744": {
+    "voice": "old_woman",
+    "how": "scared",
+    "text": "I can't feel the water any more.",
+    "seconds": 1.63
+   },
+   "pilot.calm.1l680uhtvr": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "Port Alder, this is the Gannet Queen. That blue sedan on my deck. There's nobody in it.",
+    "seconds": 5.46,
+    "radio": "police"
+   },
+   "pilot.calm.1pnbs3r4nn": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "Port Alder, this is the Gannet Queen. That tan wagon on my deck. There's nobody in it.",
+    "seconds": 5.48,
+    "radio": "police"
+   },
+   "pilot.calm.himi5k3yo": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "Port Alder, this is the Gannet Queen. That green sedan on my deck. There's nobody in it.",
+    "seconds": 6.01,
+    "radio": "police"
+   },
+   "woman.calm.10s9iqx0rj": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A teacher. Quick, then. What's twelve times thirteen?",
+    "seconds": 3.37
+   },
+   "woman.calm.11bhxl522p": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Ruth Amory? She's here. I've got her here.",
+    "seconds": 3.28
+   },
+   "woman.calm.11ggsl5j4n": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "When were you born?",
+    "seconds": 1.28
+   },
+   "woman.calm.11mvwol2fr": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "He's standing on my quay, with your papers.",
+    "seconds": 2.27
+   },
+   "woman.calm.150c3qxlgt": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Out of the car, please. You stay here.",
+    "seconds": 2.31
+   },
+   "woman.calm.164i5v5u6h": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Books. And a rope, with seaweed on it.",
+    "seconds": 2.72
+   },
+   "woman.calm.16sv28vamr": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Your papers, please.",
+    "seconds": 1.37
+   },
+   "woman.calm.1a0pzry5ee": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A toolbox. A measuring staff. And a birthday cake.",
+    "seconds": 2.96
+   },
+   "woman.calm.1arn50tnrt": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "All right. Drive on to the boat.",
+    "seconds": 2.41
+   },
+   "woman.calm.1evil9wloa": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "He's on the ferry. With your name.",
+    "seconds": 2.27
+   },
+   "woman.calm.1h7i0shz83": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Barrier two. Boat's away. I'm closing up.",
+    "seconds": 2.25
+   },
+   "woman.calm.1mrr8s9bv5": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "All right. Back to your car.",
+    "seconds": 1.75
+   },
+   "woman.calm.1nkyesifyc": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Pots. Rope. More pots.",
+    "seconds": 2.08
+   },
+   "woman.calm.1tfqm79k95": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A toolbox. A measuring staff. And firewood.",
+    "seconds": 2.82
+   },
+   "woman.calm.1tgopd771d": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Pull over there, please. Under the lamp.",
+    "seconds": 2.49
+   },
+   "woman.calm.1ypr15jcj1": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "I've got you. Up! Come on!",
+    "seconds": 2.27
+   },
+   "woman.calm.25jiz9v8x": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Books. And firewood.",
+    "seconds": 2.15
+   },
+   "woman.calm.2w6s5ga7k": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Hallett? He's here. I've got him here.",
+    "seconds": 2.27
+   },
+   "woman.calm.4xjd3t7ff": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A suitcase. A doctor's bag. And a wet rope.",
+    "seconds": 2.92
+   },
+   "woman.calm.5s2i3rl95": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "I'll have a look at your load.",
+    "seconds": 1.13
+   },
+   "woman.calm.5wbcd59lz": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A teacher. Quick, then. What's fifteen times fifteen?",
+    "seconds": 3.49
+   },
+   "woman.calm.7faghhnfn": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A surveyor. A right angle, how many degrees is that?",
+    "seconds": 3.16
+   },
+   "woman.calm.9gl4xtqkv": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A doctor. It hurts down here, on the right. Is that my appendix?",
+    "seconds": 3.87
+   },
+   "woman.calm.ba02l6g8s": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A doctor. It hurts down here, on the left. Is that my appendix?",
+    "seconds": 4.74
+   },
+   "woman.calm.co8t1g3a8": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Open the trunk, please.",
+    "seconds": 1.54
+   },
+   "woman.calm.gv3lynja7": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A suitcase. A doctor's bag. And an empty beer crate.",
+    "seconds": 3.94
+   },
+   "woman.calm.jdzgw7niv": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "See anybody on the coast road, Harlan?",
+    "seconds": 2.42
+   },
+   "woman.calm.ldb29befh": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "She's on the ferry. With your name.",
+    "seconds": 2.28
+   },
+   "woman.calm.lkxspdcfh": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A suitcase. A doctor's bag. And a bucket, with seaweed in it.",
+    "seconds": 3.93
+   },
+   "woman.calm.nmy3gvrop": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "So somebody's got them. A man or a woman?",
+    "seconds": 2.98
+   },
+   "woman.calm.ql6p8xxzj": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Pell? He's here. I've got him here.",
+    "seconds": 2.5
+   },
+   "woman.calm.rwbbj8aru": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "She's standing on my quay, with your papers.",
+    "seconds": 2.35
+   },
+   "woman.calm.t2vqr2zam": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "This is Port Alder. Who is that?",
+    "seconds": 2.33
+   },
+   "woman.calm.xl52j2rpa": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Books. And a birthday cake.",
+    "seconds": 1.9
+   },
+   "woman.calm.xnh1c3xvt": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A surveyor. The angles in a triangle, what do they add up to?",
+    "seconds": 3.37
+   },
+   "woman.calm.zh3dsipok": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "A toolbox. A measuring staff. And rubber boots, with seaweed on them.",
+    "seconds": 4.29
+   },
+   "woman.scared.40u9yv3ox": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "I let him through. I read that name, and I let him through.",
+    "seconds": 3.19
+   },
+   "woman.scared.ua1e0dw9f": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "I let her through. I read that name, and I let her through.",
+    "seconds": 2.34
+   },
+   "woman_warm.calm.1bnhydzetz": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "And who lights that stove on Monday?",
+    "seconds": 2.07
+   },
+   "woman_warm.calm.1ea5vy7z5r": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "A hundred and forty-six. You'd be surprised who can't.",
+    "seconds": 2.71
+   },
+   "woman_warm.calm.1gdyuxeu18": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "It was brown then. This is out of a bottle.",
+    "seconds": 2.21
+   },
+   "woman_warm.calm.1hdt9kqykg": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "January the nineteenth, nineteen thirty-six. I know, I don't look it.",
+    "seconds": 4.16,
+    "doubt": "is hard to understand, a listener hears \"January the 19th, 1936. I know. I don't look it.\""
+   },
+   "woman_warm.calm.1i2cev0txa": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "January the ninth, nineteen thirty-six. Do you need the hour, too?",
+    "seconds": 3.59
+   },
+   "woman_warm.calm.1jar1i6jj6": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Hello. Am I late? The sign said nine forty.",
+    "seconds": 3.12
+   },
+   "woman_warm.calm.1oki4pnxar": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "I'm the new teacher. Eleven children and one stove.",
+    "seconds": 2.68
+   },
+   "woman_warm.calm.1rbf088lsm": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Good night. Get yourself something hot.",
+    "seconds": 2.38
+   },
+   "woman_warm.calm.1xjv7jfv8v": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "January the nineteenth, nineteen thirty-six. Do you need the hour, too?",
+    "seconds": 3.75,
+    "doubt": "is hard to understand, a listener hears \"January 19, 1936. Do you need the hour too?\""
+   },
+   "woman_warm.calm.3bu6ypca3": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Two hundred and fifteen. Shall I write it down for you?",
+    "seconds": 2.49
+   },
+   "woman_warm.calm.4y16d60tg": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Brown, yes. My sister did this to me.",
+    "seconds": 2.32
+   },
+   "woman_warm.calm.cdypw4mq4": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Two hundred and twenty-five. Shall I write it down for you?",
+    "seconds": 2.83
+   },
+   "woman_warm.calm.mus8999d9": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "A hundred and fifty-six. You'd be surprised who can't.",
+    "seconds": 2.86,
+    "doubt": "is hard to understand, a listener hears \"156, you'd be surprised who can't.\""
+   },
+   "woman_warm.calm.u4ire1r4f": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "January the ninth, nineteen thirty-six. I know, I don't look it.",
+    "seconds": 3.37
+   },
+   "woman_warm.loud.1l4j0eyhee": {
+    "voice": "woman_warm",
+    "how": "loud",
+    "text": "It was lying in the road! You don't leave a good rope!",
+    "seconds": 3.13
+   },
+   "woman_warm.loud.c8tdujy2h": {
+    "voice": "woman_warm",
+    "how": "loud",
+    "text": "For the stove! I've lived on an island before!",
+    "seconds": 3.18
+   },
+   "woman_warm.loud.v0e6qsaj6": {
+    "voice": "woman_warm",
+    "how": "loud",
+    "text": "One of them turns seven tomorrow! They wrote to me!",
+    "seconds": 3.03
+   },
+   "woman_young.calm.1a7gyksk12": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Doyle! She says straight out, past the bell!",
+    "seconds": 2.48,
+    "radio": "police"
+   },
+   "woman_young.calm.1d4esiub8k": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Doyle! He says to the left, past the bell!",
+    "seconds": 2.83,
+    "radio": "police"
+   },
+   "woman_young.calm.5csfjlm0n": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Doyle! He says to the right, past the bell!",
+    "seconds": 3.09,
+    "radio": "police"
+   },
+   "woman_young.calm.8ezeleeyy": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Doyle! She says to the right, past the bell!",
+    "seconds": 2.89,
+    "radio": "police"
+   },
+   "woman_young.calm.dqcb37r2r": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Doyle! He says straight out, past the bell!",
+    "seconds": 2.89,
+    "radio": "police"
+   },
+   "woman_young.calm.q6c8sf5g7": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Doyle! She says to the left, past the bell!",
+    "seconds": 3.3,
+    "radio": "police"
+   },
+   "woman_young.loud.1co7of8pmq": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "I'll watch this one. If you change your mind, come over!",
+    "seconds": 3.12
+   }
+  },
+  "bytes": 1556151,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

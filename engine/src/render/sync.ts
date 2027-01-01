@@ -174,7 +174,7 @@ export class SceneSync {
    * takes longer than all else that is asked of it: so they are asked by turns, each in every eighth picture, and only whoever has moved his in every one, until he has kept still for two seconds. And so of many, whether any of them has gone elsewhere.
    */
   private reach(o: Mesh): boolean {
-    const P = o.geometry.attributes.position as any; if (!P || !o.frustumCulled) return false; const im = o as InstancedMesh, n = P.version ?? P.data?.version ?? 0, i = im.isInstancedMesh ? im.instanceMatrix.version * 1e6 + im.count : 0, k = this.corners.get(o); if (k ? k.P === P && k.n === n && k.i === i : (this.corners.set(o, { P, n, i }), spans(o.geometry) /* or the first others it gets would be taken for its own */, !n)) return false;
+    const P = o.geometry.attributes.position as any; if (!P || !o.frustumCulled) return false; const im = o as InstancedMesh, n = P.version ?? P.data?.version ?? 0, i = im.isInstancedMesh ? im.instanceMatrix.version * 1e6 + im.count : 0, k = this.corners.get(o); if (k ? k.P === P && k.n === n && k.i === i : (this.corners.set(o, { P, n, i }), spans(o.geometry) /* or the first others it gets would be taken for its own */, !n && !(this.patient && im.isInstancedMesh && im.boundingSphere) /* drawn before its first turn came, and perhaps moved since */)) return false;
     if (k) { k.P = P; k.n = n; k.i = i; } spans(o.geometry); if (im.isInstancedMesh) im.boundingSphere = null; this.wanders.set(o, this.tick); return true;
   }
   /** The corners of each when it was last asked, and how often they had moved. Not written down at the thing: with one property more on some of them all others take longer to read. */
@@ -195,6 +195,7 @@ export class SceneSync {
   private enter(o: Mesh, mats: Material[], rows: number[], n: number): Entry {
     // It is where it is now: compared with nothing, whatever comes in during a game would count as moved in its second picture, and as moving from then on.
     const e: Entry = { of: this, seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(o.matrixWorld.elements), instanceVersion: (o as InstancedMesh).instanceMatrix?.version ?? 0, count: n, state: stateOf(o), shape: null, corners: stateOf(o, false), tints: tintsOf(o), told: 0, worn: 0, key: '' };
+    if (this.patient && o.frustumCulled) { spans(o.geometry); if ((o as InstancedMesh).isInstancedMesh) (o as InstancedMesh).boundingSphere = null; } // a large one is drawn while its tree is still being made, and may have moved meanwhile
     toRow(o.matrixWorld.elements, row);
     if ((o as SkinnedMesh).isSkinnedMesh) {
       const s = o as SkinnedMesh;

@@ -1,5 +1,5 @@
 // Plays a game by hand: real keys and the mouse, one step after the other, with all the screens a player gets. The game stands still in between, so whoever plays can look at the picture and think.
-import fs from 'node:fs'; import path from 'node:path';
+import fs from 'node:fs'; import path from 'node:path'; import { madeOf, ROOT } from './library.mjs';
 
 const NAMED = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', space: 'Space', enter: 'Enter', return: 'Enter', esc: 'Escape', escape: 'Escape', shift: 'ShiftLeft', ctrl: 'ControlLeft', control: 'ControlLeft', alt: 'AltLeft', tab: 'Tab', backspace: 'Backspace' };
 const codeOf = (k) => (/^[a-z]$/i.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : NAMED[k.toLowerCase().replace(/^arrow/, '')] ?? (/^num(?:pad)?\d$/i.test(k) ? 'Numpad' + k.at(-1) : /^f\d+$/i.test(k) ? k.toUpperCase() : /^(Key|Digit|Arrow|Numpad)/.test(k) ? k : null)); // also as the table prints them: ARROWDOWN, NUM8
@@ -79,9 +79,13 @@ async function grab(s) {
   await s.page.eval(() => { const x = gecam.session; if (x.input.needsClick || x.input.needsDrag) x.input.mouse.vain = 9; x.screens.hud.clicks = false; }); // no mouse to be had here: then a click is a click at once
 }
 
+/** What is newer than that moment of all a game is made of: its own sources, then the engine's. */
+export const newer = (dir, since) => [...madeOf(dir), ...fs.readdirSync(path.join(ROOT, 'engine/src'), { recursive: true }).filter((f) => /\.[jt]s$/.test(f)).map((f) => path.join(ROOT, 'engine/src', f))].filter((f) => fs.statSync(f).mtimeMs > since);
+
 export async function keys(c) {
   const dir = c.gameDir(), text = c.rest.slice(1).join(' '), file = path.join(c.outDir(dir), 'keys.json'), on = !!c.flags.on, was = on && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
   if (on && !was) c.oops('there is nothing to go on from yet', 'start without --on: ./gecam keys games/<name> "W 2, wait 1"');
+  const other = was ? newer(dir, was.since ?? fs.statSync(file).mtimeMs) : []; if (other.length) console.log(`(${c.rel(other[0])}${other.length > 1 ? ` and ${other.length - 1} more have` : ' has'} changed since the last call. The steps before are played again from the beginning, in the game as it is now, and may lead somewhere else.)`);
   const seed = was?.seed ?? c.num('seed', null), after = was?.after ?? c.num('after', 0), set = was?.set ?? c.flags.set, together = was?.together ?? c.flags.together; for (const k of ['set', 'tune', 'choose', 'together']) if (was?.[k]) c.flags[k] = was[k];
   const s = await c.stage(dir, { keys: true }), eye = s.browser.gpu.hardware ? 1.5 : 0.35; // so many seconds of pictures before the one that is kept: the camera has to get used to what it sees, and without a graphics card each of them takes long
   try {
@@ -109,7 +113,7 @@ export async function keys(c) {
       if (st.run !== before.run) lines.push('            a new run'); for (const [t, w] of c.since(st, seen)) lines.push(`       ${typeof t === 'number' ? `${t.toFixed(1).padStart(6)} s` : String(t).padStart(8)}  ${w}`); seen = c.told(st);
       list.push({ png: await picture(s), label: String(n) }); if (list.length > 24) list.shift(); // a sheet holds no more
     }
-    fs.writeFileSync(file, JSON.stringify({ seed: world, after, set, tune: c.flags.tune, choose: c.flags.choose, challenge, together, steps: all.map((a) => a.step).join(', ') }));
+    fs.writeFileSync(file, JSON.stringify({ seed: world, after, set, tune: c.flags.tune, choose: c.flags.choose, challenge, together, steps: all.map((a) => a.step).join(', '), since: s.read }));
     const f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'keys.png')), { sheet } = await import('./sheet.mjs'); if (list.length) fs.writeFileSync(f, list.length === 1 ? list[0].png : sheet(list, list.length > 4 ? 3 : 2, list.length > 9 ? 480 : 640, s.size));
     console.log(lines.join('\n')); if (st.over) console.log(`The run is over: ${st.over.won ? 'won' : 'lost'}${st.over.title ? `, "${st.over.title}"` : ''}${st.over.lines?.length ? ` (${st.over.lines.join(' | ')})` : ''}`);
     const more = st.over ? (st.menu ? '--on "Enter"' : '--on "wait 2, Enter"') : '--on "..."'; console.log(`${st.goal && !st.over ? `Goal: ${st.goal}. ` : ''}Go on from here: ./gecam keys ${c.rel(dir)} ${more}`);

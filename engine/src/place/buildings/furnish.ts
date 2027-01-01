@@ -76,7 +76,7 @@ export class Room {
   readonly props: Object3D[] = [];
   add(id: string | null, x: number, z: number, facing: number, o: { y?: number; solid?: any; lit?: boolean; scale?: number; tilt?: number } = {}): Object3D | null {
     if (!id || !this.has(id)) return null;
-    if (this.opens && Object.hasOwn(TAKEN, id) && !o.tilt && (o.scale ?? 1) === 1) { const it = this.g.props.opens(id, { on: this.zone, at: [x, this.y + (o.y ?? 0), z], facing }); (o.solid !== false ? this.props : this.loose).push(it.object); this.openings.push(it); return it.object; }
+    if (this.opens && Object.hasOwn(TAKEN, id) && !o.tilt) { const it = this.g.props.opens(id, { on: this.zone, at: [x, this.y + (o.y ?? 0), z], facing, scale: o.scale ?? 1 /* nightstands are a little smaller here */ }); it.lit(this.mains); (o.solid !== false ? this.props : this.loose).push(it.object); this.openings.push(it); return it.object; }
     const m = this.g.props.add(id, { on: this.zone, at: [x, this.y + (o.y ?? 0), z], facing, scale: o.scale ?? 1, tilt: o.tilt ?? 0, ...(o.solid !== undefined ? { solid: o.solid } : {}), lit: o.lit ?? false });
     (o.solid !== false ? this.props : this.loose).push(m);
     const flame = FLAMES.test(id), screen = !!this.look.prefab(id).item.data?.screen;
@@ -157,15 +157,20 @@ export class Room {
   hangModel(id: string | null, e: Edge, s: number, y: number): Object3D | null { const along = e.axis === 'x'; return this.add(id, along ? s : e.plane + 0.004 * e.sign, along ? e.plane + 0.004 * e.sign : s, along ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270, { y, solid: false }); }
   light(x: number, y: number, z: number, o: LampOptions & { bare?: boolean }, on: boolean, works = true): RoomLamp { const lamp = this.g.light.lamp(o as LampOptions); lamp.position.set(x, this.y + y, z); lamp.on = on && works; this.mains.wire(lamp); this.zone.add(lamp); const q: RoomLamp = { lamp, level: 1, works }; this.lamps.push(q); return q; }
 
+  /** The place nearest to this one that has a ceiling over it: over stairs there is a hole, and a lamp would hang in mid-air. Where the room is nothing but stairs it hangs from the next ceiling, `up` metres higher. */
+  private under(x: number, z: number): { x: number; z: number; up: number } {
+    const free = (px: number, pz: number): boolean => this.plan.at(this.info.level, px, pz) === this.index && !this.plan.stairs.some(({ level, rect: [x0, z0, x1, z1] }) => level === this.info.level && px > x0 - 0.3 && px < x1 + 0.3 && pz > z0 - 0.3 && pz < z1 + 0.3); if (free(x, z)) return { x, z, up: 0 };
+    const { levels } = this.plan, { level } = this.info, { x0, z0, x1, z1 } = this.space; let best = { x, z, up: levels[level + 1] ? levels[level + 1].y - levels[level].y : 0 }, near = Infinity; for (let px = x0 + 0.35; px <= x1 - 0.35 + 1e-6; px += 0.1) for (let pz = z0 + 0.35; pz <= z1 - 0.35 + 1e-6; pz += 0.1) { const d = Math.hypot(px - x, pz - z); if (d < near && free(px, pz)) { near = d; best = { x: px, z: pz, up: 0 }; } } return best;
+  }
   // ---------------------------------------------------------------- parts every kind of room shares
   ceilingLamp(kind: 'bulb' | 'globe' | 'shade' | 'dish' | 'tube', o: { lm?: number; kelvin?: number; x?: number; z?: number; on?: boolean; turn?: number } = {}): void {
-    const s = this.space, x = o.x ?? (s.x0 + s.x1) / 2, z = o.z ?? (s.z0 + s.z1) / 2, works = !(this.state === 'abandoned') && !(this.age > 0.6 && this.chance(0.25)), on = o.on ?? this.lit;
+    const s = this.space, { x, z, up } = this.under(o.x ?? (s.x0 + s.x1) / 2, o.z ?? (s.z0 + s.z1) / 2), high = this.height + up, works = !(this.state === 'abandoned') && !(this.age > 0.6 && this.chance(0.25)), on = o.on ?? this.lit;
     if (this.plan.at(this.info.level, x, z) !== this.index) return;
     let down = 0;
-    this.at({ x, z, facing: 180 + (o.turn ?? 0) }, () => { down = this.t.hanging(kind); }, this.height);
+    this.at({ x, z, facing: 180 + (o.turn ?? 0) }, () => { down = this.t.hanging(kind); }, high);
     if (this.state === 'abandoned' && kind !== 'tube') return;
     const lm = o.lm ?? { bulb: 780, globe: 850, shade: 800, dish: 900, tube: 2900 }[kind];
-    if (kind === 'tube') { const l = this.light(x, this.height + down, z, { kind: 'tube', lm, kelvin: o.kelvin ?? 4100, size: 1.18 }, on, works); l.lamp.rotation.y = -(o.turn ?? 0) * RAD; if (this.age > 0.6 && this.chance(0.4)) l.lamp.flicker = 0.35; } else { const l = this.light(x, this.height + down, z, { kind: 'bulb', lm, kelvin: o.kelvin ?? 2680, radius: kind === 'bulb' ? 0.03 : 0.045 }, on, works); if (this.age > 0.6 && this.chance(0.12)) l.lamp.flicker = 0.2; }
+    if (kind === 'tube') { const l = this.light(x, high + down, z, { kind: 'tube', lm, kelvin: o.kelvin ?? 4100, size: 1.18 }, on, works); l.lamp.rotation.y = -(o.turn ?? 0) * RAD; if (this.age > 0.6 && this.chance(0.4)) l.lamp.flicker = 0.35; } else { const l = this.light(x, high + down, z, { kind: 'bulb', lm, kelvin: o.kelvin ?? 2680, radius: kind === 'bulb' ? 0.03 : 0.045 }, on, works); if (this.age > 0.6 && this.chance(0.12)) l.lamp.flicker = 0.2; }
   }
   /** Standing or table lamp made in code; `s` where it stands, `height` of the table under it. */
   smallLamp(s: { x: number; z: number; facing: number }, height: number, dx = 0, dz = 0, floor = false): void { let up = 0; const p = this.from(s, dx, dz); this.stands(p, floor ? -9 : height, () => { this.at({ ...p, facing: s.facing }, () => { up = floor ? this.t.floorLamp() : this.t.tableLamp(); }, height); this.light(p.x, height + up, p.z, { kind: 'bulb', lm: floor ? 900 : 560, kelvin: 2620, radius: 0.032 }, this.chance(0.85) && this.lit); }); }

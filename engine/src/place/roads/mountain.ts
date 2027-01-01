@@ -260,7 +260,7 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
     for (const x of [-2, 2]) { const l = shift(p, x, 0, 0.5); s.block(l, -0.25, -0.4, -0.25, 0.25, 1.7, 0.25, 'concrete'); conc.box(l, -0.25, -0.4, -0.25, 0.25, 0.25, 0.25, stone); conc.pole(l, [0, 0.25, 0], [0, 1.05, 0], 0.12, 0.1, 8, stone); conc.box(l, -0.2, 1.05, -0.2, 0.2, 1.4, 0.2, stone); conc.pole(l, [0, 1.4, 0], [0, 1.72, 0], 0.42, 0.06, 6, stone); s.soup(look.glow('window', '#ffc27a', 70)).box(l, -0.12, 1.12, -0.205, 0.12, 1.32, 0.205, 0, 'UDRL'); }
     clear.push([p.x - p.b[0] * 5, p.z - p.b[2] * 5, 5]); if (japan) board(s, d - 30, 'shrine', 1);
   }
-  const ours = route.beside(-LANE / 2 * (japan ? 1 : -1), { lanes: 1 }), oncoming = route.beside(LANE / 2 * (japan ? 1 : -1), { lanes: 1, reverse: true });
+  const ours = route.beside(-LANE / 2 * (japan ? 1 : -1), { lanes: 1 }), oncoming = route.beside(LANE / 2 * (japan ? 1 : -1), { lanes: 1, reverse: true }); route.ways = [ours, oncoming];
   const spots: Record<string, Vector3> = { start: route.at(12).point, pass: route.at(passAt).point, ...(shrineAt > 0 ? { shrine: route.at(shrineAt).point } : {}), end: route.at(L - 12).point }; hair.forEach((b, i) => { spots['hairpin' + (i + 1)] = route.at(b.at).point; }); tunnels.forEach((t, i) => { spots['tunnel' + (i + 1)] = route.at(t.from).point; });
   return { object: w.object, route, ours, oncoming, spots, hairpins: hair, tunnels, height: (x, z) => land.height(x, z), contains: (p) => route.away(p.x, p.z, 20) < HALF };
 }

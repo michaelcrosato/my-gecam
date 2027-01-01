@@ -143,7 +143,7 @@ const PELT = new THREE.Vector4(3.4, 2.5, 1.75, 0.8), pelt = (p: Person, id: stri
  */
 export class Director {
   readonly g: Game; readonly lot: Lot; readonly programmes: Record<string, Programme>; readonly live = new Map<string, Live>(); /** What the visitor stands before. */ current: Live | null = null; only: string | null; private lookIn = 0; private readonly casts = new Map<string, string[]>(); private readonly moods = new Map<string, Mood>(); private readonly wish = new Map<string, number>();
-  /** Movements the visitor has on tape: seen from beginning to end. */ readonly filmed = new Set<string>(); on: ((what: 'action' | 'cut' | 'taken', l: Live, moves: readonly string[]) => void) | null = null; most = 12; /** A film crew's tempo: seconds of rest between two takes. */ rest = 3.2;
+  /** Movements the visitor has on tape: seen from beginning to end. */ readonly filmed = new Set<string>(); on: ((what: 'action' | 'cut' | 'taken' | 'missed', l: Live, moves: readonly string[]) => void) | null = null; most = 12; /** A film crew's tempo: seconds of rest between two takes. */ rest = 3.2;
   constructor(g: Game, lot: Lot, programmes: Record<string, Programme>, only: string | null = null) {
     this.g = g; this.lot = lot; this.programmes = programmes; this.only = only; for (const s of Object.values(lot.spots)) { for (const car of [s.with.car, s.with.police] as any[]) if (car?.place) this.parked.set(car, { at: car.position.clone(), facing: car.heading }); for (const o of Object.values(s.with) as THREE.Object3D[]) if (o?.isObject3D && !this.belongs.has(o)) this.belongs.set(o, { in: o.parent, at: o.position.clone(), turned: o.quaternion.clone(), seen: o.visible }); } const all = Object.keys(programmes).map((k) => lot.spots[k]!).filter(Boolean), keep = (a: string, b: string): void => { for (const [x, y] of [[a, b], [b, a]] as const) { let l = this.before.get(x); if (!l) this.before.set(x, (l = new Set())); l.add(y); } };
     for (const s of all) { const dx = s.at.x - s.view.x, dz = s.at.z - s.view.z, long = dx * dx + dz * dz || 1; for (const q of all) { if (q === s || Math.abs(q.at.y - s.at.y) > 1.6) continue; const u = ((q.at.x - s.view.x) * dx + (q.at.z - s.view.z) * dz) / long; if (u > 0.05 && u < 0.85 && Math.hypot(s.view.x + dx * u - q.at.x, s.view.z + dz * u - q.at.z) < 0.7 + u * 0.8) keep(s.key, q.key); } }
@@ -154,6 +154,7 @@ export class Director {
   private puts(s: Spot): void {
     for (const [k, o] of Object.entries(s.with)) { const was = (o as THREE.Object3D)?.isObject3D && k !== 'door' ? this.belongs.get(o as THREE.Object3D) : null; if (!was) continue; const q = o as THREE.Object3D; if (q.parent === was.in && q.position.distanceToSquared(was.at) < 1e-6 && q.quaternion.angleTo(was.turned) < 0.002) continue; if (q.parent !== was.in) (was.in ?? this.g.scene).add(q); q.position.copy(was.at); q.quaternion.copy(was.turned); q.visible = was.seen; q.updateWorldMatrix(true, true); }
   }
+  /** Nobody begins a take: they all clap just now. */ quiet = false;
   /** Tests want to know what went wrong in a scene; a visitor does not. */ strict = false;
   /** Is nothing to be played there for now? A car it needs may be away. */ closed: (key: string) => boolean = () => false;
   /** Spots whose people would stand in the picture of each other: never both at a time. */
@@ -167,7 +168,7 @@ export class Director {
     return { view, look: new THREE.Vector3(eye.x + Math.sin(turn) * far, eye.y + Math.tan((aim.pitch * Math.PI) / 180) * far, eye.z - Math.cos(turn) * far) };
   }
   /** What the visitor has asked for, and from where he sees it: until he walks away it is played again and again, and nobody of another spot comes to stand in his picture. */
-  private asked: { key: string; view: THREE.Vector3; aim: number; far: number } | null = null;
+  private asked: { key: string; view: THREE.Vector3; aim: number; far: number } | null = null; /** At which spot that is. */ get holds(): string | null { return this.asked?.key ?? null; }
   /** Would somebody there stand right beside his lens, or between it and what he has asked for? */
   private inWay(p: THREE.Vector3, near: number, wide: number): boolean { const a = this.asked; if (!a) return false; const x = p.x - a.view.x, z = p.z - a.view.z, d = Math.hypot(x, z), off = Math.abs((((Math.atan2(x, z) - a.aim) * 180) / Math.PI + 540) % 360 - 180); return Math.abs(p.y - a.view.y) < 2.4 && (d < near || (d < a.far && off < wide)); }
   /** The visitor asks to see this, and is taken there with a cut: whoever plays elsewhere and would stand in his picture has gone home meanwhile. Says from where he sees it. */
@@ -186,8 +187,10 @@ export class Director {
 
   step(dt: number): void {
     if (this.steps <= DOUBLES + 180) this.doubles(this.steps++); const g = this.g, me = g.player.position; if ((this.lookIn -= dt) <= 0) { this.lookIn = 0.3; this.choose(me); }
-    let best: Live | null = null, most = 0.12; for (const l of this.live.values()) { const s = l.take.spot, d = Math.hypot(s.at.x - me.x, s.at.z - me.z), v = Math.abs(s.at.y - me.y) < 3.4 ? g.cam.inFrame(s.look) ?? g.cam.inFrame(l.take.a.position.clone().setY(s.at.y + 1.1)) : null, k = v ? (1.15 - Math.min(1, Math.hypot(v.x, v.y) * 0.8)) * Math.max(0, 1 - d / 14) + (l === this.current ? 0.08 : 0) : 0; if (k > most) { most = k; best = l; } this.run(l, dt, d, !!v); } this.current = best;
+    let best: Live | null = null, most = 0.12; for (const l of this.live.values()) { const s = l.take.spot, d = Math.hypot(s.at.x - me.x, s.at.z - me.z), v = Math.abs(s.at.y - me.y) < 3.4 ? g.cam.inFrame(s.look) ?? g.cam.inFrame(l.take.a.position.clone().setY(s.at.y + 1.1)) : null, k = v ? (1.15 - Math.min(1, Math.hypot(v.x, v.y) * 0.8)) * Math.max(0, 1 - d / 14) + (l === this.current ? 0.08 : 0) : 0; if (k > most) { most = k; best = l; } this.run(l, dt, d, !!v || this.follows(l, d)); } this.current = best;
   }
+  /** He has gone with somebody who plays in it, away from where it began: that is filming it as well. */
+  private follows(l: Live, d: number): boolean { return l.state === 'action' && d < 18 && l.take.players.some((p) => p !== l.take.a && p.alive && !!this.g.cam.inFrame(p.position.clone().setY(p.position.y + 1.1))); }
   private steps = 0; private readonly hidden: Person[] = [];
   /**
    * Creatures are full models with fur, and the card builds four shaders for one. It did so when the show cut to the ape, and the whole lot stood still for a third of a second. So a double of each is there for three seconds, hidden, in
@@ -217,7 +220,7 @@ export class Director {
     l.since += dt; const { spot, programme } = l.take, t = l.take;
     if (l.state === 'action') { l.long += dt; if (seen && d < 18) l.seen += dt; if (l.since > (t.scene.most ?? 40)) this.cut(l); return; }
     if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (!(p as any).cycling && (p as any).busy !== 'walk') || (!(p as any).cycling && Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5)); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; (this.puts(t.spot), makesRoom(t), t.scene.ready?.(t)); return; }
-    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes) || this.cars(l).some(([car]) => this.lent.has(car)) || (spot.with.aboard && this.closed(spot.key))) return; this.action(l);
+    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (this.quiet || l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes) || this.cars(l).some(([car]) => this.lent.has(car)) || (spot.with.aboard && this.closed(spot.key))) return; this.action(l);
   }
   /** And ... action. */
   action(l: Live): void {
@@ -242,7 +245,7 @@ export class Director {
   private stays(l: Live): boolean { return this.asked?.key === l.take.spot.key; }
   /** It is in the can: back to one, and the next scene. */
   cut(l: Live): void {
-    if (l.state !== 'action') return; const t = l.take, was = t.scene; l.token++; this.winds(l, 0); if (l.long > 0.8 && l.seen / l.long > 0.6) { const all = was.moves.split(' '); this.on?.('taken', l, all); for (const m of all) this.filmed.add(m); } this.on?.('cut', l, []); // on the visitor's tape, if he has held the camera on it for most of the time
+    if (l.state !== 'action') return; const t = l.take, was = t.scene; l.token++; this.winds(l, 0); if (l.long > 0.8 && l.seen / l.long > 0.6) { const all = was.moves.split(' '); this.on?.('taken', l, all); for (const m of all) this.filmed.add(m); } else if (l.seen > 1.5) this.on?.('missed', l, was.moves.split(' ')); this.on?.('cut', l, []); // on the visitor's tape, if he has held the camera on it for most of the time
     const again = this.stays(l); if (!again) l.at = (l.at + 1) % t.programme.scenes.length; this.home(l, !again && was.stays, again);
   }
   /** The take is over for him, and with it everything it asked of him: what he was told to do for good, whom he was afraid of, led away, followed or asked, the cuffs, a hand held out, his way to walk and what he has in his hands; and what he let fall is cleared away. */

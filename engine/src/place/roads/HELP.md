@@ -31,7 +31,7 @@ A closed route goes round: distances past `route.length` start again. `at(distan
 | place | besides `route`, `spots`, `object`, `contains(p)` | `spots` |
 |---|---|---|
 | expressway, highway | `lane(n)` metres to the right of lane n; `opposite` route of oncoming traffic; `zones` `{ from, to, kind, kmh }`; expressway: `tunnels` `{ from, to }`, `ramps` `{ at, on, route }` down to a street (or up: `on`), `route.joints` where the deck thumps | start, straight (the longest begins), tower (the straight that leads to it), tunnel1.., ramp1.., crossing1.., bridge (highway: start) |
-| mountainRoad | `route` the whole two-lane road (for racing); `ours`, `oncoming` one lane each (for traffic); `hairpins`, `tunnels`, `height(x, z)` | start, pass, shrine, hairpin1.., tunnel1.., end |
+| mountainRoad | `route` the whole two-lane road (to race on, and for traffic in both directions); `ours`, `oncoming` one lane each, in its own direction; `hairpins`, `tunnels`, `height(x, z)` | start, pass, shrine, hairpin1.., tunnel1.., end |
 | countryRoad | `route`, `ours`, `oncoming`, `height(x, z)` | start, farm1.., end |
 | raceTrack | `line` the racing line (give drivers the `track` itself), `pit` lane, `stalls(n)` where a car stops in it (`stallCount`), `corners` `{ at, from, to, right, radius }`, `sectors`, `grid(n)` start places, `lights = 'off' \| 'red' \| 'yellow' \| 'green'`, `height(x, z)` | start, pit, corner1.., stand1..; paddock; oval: tower, infield, flagstand |
 | airfield | `route` the runway, `taxiway`, `heading`, `height(x, z)` | threshold, far_threshold, apron, hangar, tower, office, pump, windsock, gate |

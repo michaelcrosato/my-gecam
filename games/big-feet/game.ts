@@ -94,7 +94,7 @@ function poses(g: Game, s: any) {
   if (s.shows) {
     const me = s.shows, foot = s.wood.get(me), [f, r] = axes(me); if (foot) {
       const out = f.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.6, 0)).normalize(), toes = new THREE.Vector3(0, 1, 0).addScaledVector(out, -out.y).normalize();      // the sole to the lens, the toes up
-      foot.position.copy(me.position).addScaledVector(f, 0.55).addScaledVector(r, 0.34); foot.position.y += 1.55; foot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(toes, out), out.clone().negate(), toes.clone().negate())); grips(me, foot, 1);
+      foot.position.copy(me.position).addScaledVector(f, 0.55).addScaledVector(r, 0.34); foot.position.y += 1.55; foot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(out, toes), out.clone().negate(), toes.clone().negate())); grips(me, foot, 1);
       const rest = me.position.clone().addScaledVector(r, -0.3).addScaledVector(f, 0.05); rest.y += 0.8; me.body.wheel.left = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0).cross(f), new THREE.Vector3(0, -1, 0), f).setPosition(rest); now.add(me);
     }
   }
@@ -266,9 +266,9 @@ export default game({
 
     const s = {
       woods, dale, norm, marge, ellis, deb, foot, wood,
-      men, act: act0, viewers: START, proof: 0, strikes: 0, trust: 1, minutes: 14 * 60 + 10, rate: 0, live: false, insert: '' as '' | 'thing' | 'man', steps: null as null | number, reach: 2.4, tells: false, out: 0, joked: false, shouts: 0, told: 0, ring: false, you: scene ? 0 : -9, asks: false, crow: false,
+      men, act: act0, viewers: g.from ? Math.max(act0 === 3 ? 300 : 280, g.from.viewers ?? 0) : START, proof: g.from?.proof ?? 0, strikes: 0, trust: 1, minutes: 14 * 60 + 10, rate: 0, live: false, insert: '' as '' | 'thing' | 'man', steps: null as null | number, reach: 2.4, tells: false, out: 0, joked: false, shouts: 0, told: 0, ring: false, you: scene ? 0 : -9, asks: false, crow: false,
       busy: true, lost: 0, seen: true, front: true, sees: new Map(men.map((m) => [m, true])), score: 0, fresh: 1, noise: 0, warned: false, finale: false,
-      ape: null as null | ReturnType<typeof foot.appear>, real: 0, sighted: 0, taped: false, mudTold: 0, asking: null as null | { ids: string[]; at: number }, muttered: 0, mutterIndex: 0, apeInShot: 0, taught: false, tapped: 0,
+      ape: null as null | ReturnType<typeof foot.appear>, real: 0, sighted: 0, taped: false, mudTold: 0, asking: null as null | { ids: string[]; at: number }, muttered: 0, mutterIndex: 0, apeInShot: 0, taught: false, tapped: 0, /** Where he was last seen, and until when whoever points there has not lied. */ last: new THREE.Vector3(), honest: 0, /** When he was told of the button. */ hint: -9, enough: false,
       signs: [] as Sign[], muds: [] as Mud[], shown: 0, faked: 0,
       carry: new Map<unknown, string>(), items: [] as Item[], traps: [] as Trap[], alarm: null as null | Trap, checked: 0,
       target: null as null | THREE.Vector3, targetName: '', mark: null as null | THREE.Object3D, beams: new Map<unknown, THREE.Vector3>(), talked: {} as Record<string, boolean>, claim: '', hamIndex: 0,
@@ -326,7 +326,10 @@ export default game({
       if (drawn === 1) write(c, label, Math.min(all.right - 60, x + w * 1.15), y - h * 0.72 > all.top + 135 || x + w * 1.15 < all.right - (short ? 190 : 380) ? Math.max(all.top + 40, y - h * 0.72) : Math.max(all.top + 150, y + h * 0.75), { size: 34, face: 'hand', color: '#ffe23a', edge: 'ring' });
     };
     const like = (n: number) => { s.viewers = Math.max(0, Math.min(999, s.viewers + n)); if (Math.abs(n) >= 12) g.log(n > 0 ? 'viewers up' : 'viewers down', Math.round(n), 'to', Math.round(s.viewers)); };
-    const prove = (n: number) => { s.proof = Math.max(0, Math.min(100, s.proof + n)); g.log('proof', Math.round(n), 'to', Math.round(s.proof)); };
+    const prove = (n: number) => {
+      s.proof = Math.max(0, Math.min(100, s.proof + n)); g.log('proof', Math.round(n), 'to', Math.round(s.proof));
+      if (s.proof >= NEED && !s.enough && !g.challenge && !scene && !s.finale) { s.enough = true; g.after(2.5, () => { if (s.checked < 3 && !g.over) g.ui.tell('That is PROOF enough. Now keep them watching until seven.', { seconds: 6 }); }); }
+    };
     const free = () => !s.busy && !g.over;
     const freeze = (on: boolean) => { for (const p of g.players) p.frozen = on; if (!on && mate && !played(dale)) dale.follow(norm, { distance: 2.6 }); };
     /** Metres from a place to whoever is nearest to it. */
@@ -491,6 +494,12 @@ export default game({
     const near = () => { const f = s.ape; return !s.taped && (s.walks ? s.apeInShot > 0 || g.cam.maySee(foot.position.clone().setY(foot.position.y + 1.6)) : !!f && (f.state === 'shows' || s.apeInShot > 0 || (f.state === 'goes' && s.real > g.time))); };
     const decoy = (by = dale) => {
       s.decoyHot = g.time + 3; s.hamHot = Math.max(s.hamHot, g.time + 2);
+      // They have him on tape already and he still stands there, or he has gone this very moment: whoever shouts then has not lied. They look, and that is all.
+      const still = s.apeInShot > 0; if (!near() && (still || g.time < s.honest)) {
+        const at = still ? foot : s.last.clone().setY(s.last.y + 1.5); s.called = true; s.noise = g.time + 5; g.log(still ? 'they have him already' : 'he has just gone'); by.pointAt(at, { seconds: 3 }); if (by === dale) CALLS[s.calls++ % CALLS.length]!(); else norm.say('Behind you! Behind you, for crying out loud!', { loud: true, mood: 'scared', must: true });
+        g.after(5, () => { if (by.mood === 'scared') by.mood = 'calm'; }); g.cam.attend(at, { seconds: 3, shot: still ? 'close' : 'wide', delay: 0.1 + (1 - s.trust) * 1.5 }); g.input.rumble({ weak: 0.4, seconds: 0.1 });
+        if (!still) g.after(3.4, () => { if (!s.busy) g.sound.speak('Sorry. I thought it was another tree.', crew); }); return;
+      }
       if (near()) {
         s.called = true; g.log('real sighting called, trust', s.trust.toFixed(2)); by.pointAt(foot, { seconds: 3 }); if (by === dale) CALLS[s.calls++ % CALLS.length]!(); else norm.say('Behind you! Behind you, for crying out loud!', { loud: true, mood: 'scared', must: true });
         g.after(5, () => { if (by.mood === 'scared') by.mood = 'calm'; });               // and on with his jokes, in the voice he always has for them
@@ -525,7 +534,10 @@ export default game({
     const talk = (who: typeof norm, id: string, label: string, says: () => Generator<any, any, any>) => {
       return g.player.usable(who, { label, reach: 2.8, ...(mate ? { for: g.players[0] } : {}), when: () => !scene && !s.talked[id] && free() && s.act > 0 && s.act < 3 && !!played(dale) && !atWork(played(dale)), use() { s.talked[id] = s.busy = true; g.log('talks to', who.name); scenes.push(function* () {
         s.busy = true; freeze(true); who.lookAt(dale); who.face(dale); dale.face(who); const near = !mate && g.cam.shot(who).seen && g.cam.shot(dale).seen; if (near) g.cam.film([dale, who], { style: 'documentary' }); else { pair(dale, who); g.after(0.05, () => keep(true)); }
+        const third = !mate && who !== norm && norm.position.distanceTo(who.position) < 2 ? norm : null;      // he has come after his gnome. Right behind her he would be her second head: he listens from behind the two, between them
+        if (third) { const m = dale.position.clone().add(who.position).multiplyScalar(0.5), r = new THREE.Vector3(dale.position.z - who.position.z, 0, who.position.x - dale.position.x).normalize(); m.addScaledVector(r, r.dot(g.cam.position.clone().sub(m)) > 0 ? -1.9 : 1.9); third.goTo([m.x, m.z], { near: 0.3 }); third.lookAt(who); }
         yield 0.5; yield* says(); who.lookAt(null); if (near && !two) everyday(); else refilm(); freeze(false); s.busy = false;
+        if (third) { third.lookAt(null); if (s.act === 2 && [...s.carry.values()].includes('garden_gnome')) third.follow(dale, { distance: 4.5 }); }
       }); } });
     };
     const askNorm = () => talk(norm, 'norm', 'Talk to Norm', function* () {
@@ -613,13 +625,19 @@ export default game({
 
     // ---- him
     const seen = () => {
-      s.real = g.time + 9; g.log('he is in the picture'); g.sound.play(g.rng.pick(['twig_snap', 'branch_snap']), { at: foot, gain: 1.2 });
-      if (!s.taught) { s.taught = true; g.after(1, () => g.ui.tell('Behind you, Dale! Press {decoy}', { seconds: 5 })); }
+      s.real = g.time + 9; s.taped = false; g.log('he is in the picture'); g.sound.play(g.rng.pick(['twig_snap', 'branch_snap']), { at: foot, gain: 1.2 });
+      if (!s.taught) g.run(function* () {                            // he hears of the button when he can use it and sees what for: not in the middle of a scene, nor when that one has gone again
+        const late = g.time + 5; yield 0.8; do { yield () => s.called || g.time > late || (!s.busy && s.apeInShot > 0.3); if (!s.called) yield 0.3; } while (!s.called && g.time < late && (s.busy || s.apeInShot < 0.3));
+        if (s.called) s.taught = true; if (s.taught || g.time > late) return; s.taught = true; s.hint = g.time; s.honest = g.time + 6; g.ui.tell('Behind you, Dale! Press {decoy}', { seconds: 5 });
+      });
     };
     const letOut = (every: number) => {
       s.ape = foot.appear({ from: s.act === 3 ? 9 : 13, to: s.act === 3 ? 17 : 27, seconds: g.tune.stays!, every: every * g.tune.visits! });
       s.ape.on('seen', seen);
-      s.ape.on('gone', () => { s.taped = false; g.log('he is gone'); });
+      s.ape.on('gone', () => {
+        if (!s.taped) s.honest = Math.max(s.honest, g.time + 3); s.taped = false; g.log('he is gone');
+        if (g.time < s.hint + 5 && !s.called) { g.ui.tell(''); s.taught = g.time > s.hint + 3; }      // nobody is to be told of somebody who is not there; if he had hardly time to read it, he is told again
+      });
     };
 
     // ---- the programme
@@ -858,7 +876,11 @@ export default game({
       s.finale = true; s.minutes = Math.max(s.minutes, 18 * 60 + 53); g.log('finale'); s.ape?.leave(); g.sound.music(null);
       if (!scene) yield unseen(foot.position, ...[...CRUMBS, DEN].map((at) => g.world.point(at))); foot.peace(); s.ape = null;
       const { ring, lamp, trail } = den(); for (const o of trail) o.visible = true; s.gnomes = [...ring, ...trail];
-      debbie('Dale. Is that one of the gnomes?'); g.ui.goal('Follow the gnomes up the trail');
+      debbie('Dale. Is that one of the gnomes?'); const one = trail[0]!.position, lens = [[0.7, 2], [-0.7, 2], [1.7, 1.2], [-1.7, 1.2]].map(([x, z]) => new THREE.Vector3(one.x + x!, one.y + 0.7, one.z + z!)).find((q) => g.world.sees(q, one.clone().setY(one.y + 0.3)));
+      if (lens && !scene && !g.challenge) {                           // the first of them, for everybody to see: small, in the middle of the wood. Then back to Dale, who has to find it
+        s.busy = true; freeze(true); s.insert = 'thing'; g.cam.cut(() => { g.cam.tripod([lens.x, lens.y, lens.z], [one.x, one.y + 0.25, one.z]); g.cam.zoom(1.1, { snap: true }); g.cam.lampObject.level = 0.2; }); yield 2.2; s.insert = ''; g.cam.lampObject.level = LAMP; refilm(); freeze(false); s.busy = false;
+      }
+      g.ui.goal('Follow the gnomes up the trail');
       yield () => far(foot.position) < 9.5 && !s.busy; s.ring = true; g.ui.goal(null); g.cam.lampObject.level = 0.3;      // a lamp two steps behind him makes a ghost of whoever stands in it
       s.busy = true; freeze(true); if (mate) g.cam.cut(() => { move(dale, [DEN[0] + 0.4, DEN[1] + 5.4], 0); move(norm, [DEN[0] - 1.2, DEN[1] + 5.9], 0); norm.crouch = true; norm.face(foot); everyday(); }); dale.crouch = true; dale.face(foot); foot.lookAt(ring[5]!);
       g.cam.attend(ring[0]!, { seconds: 2.4, shot: 'medium' });
@@ -877,7 +899,7 @@ export default game({
       const beam = (up: number) => { const hand = played(dale); if (!hand) { g.cam.lampObject.level = 1; return; } hand.torch.on = true; dale.pointAt(null); dale.aimAt(head().add(new THREE.Vector3(0, up, 0))); g.cam.lampObject.level = 0.12; };
       if (!tells) {
         // He says that there is nothing, and has to see to it himself: whoever plays stands in front of what is not there.
-        g.cam.cut(() => goLive(lamp)); g.after(0.05, () => keep(true)); g.ui.caption('LIVE  Dale Hutchins', 'Has seen nothing', { seconds: 2.4 }); g.ui.goal('Stand in front of him'); s.busy = false; freeze(false);
+        g.cam.cut(() => goLive(lamp)); g.after(0.05, () => keep(true)); g.ui.caption('LIVE  Dale Hutchins', 'Has seen nothing', { seconds: 2.4 }); g.ui.goal('Step sideways and stand in front of him'); s.busy = false; freeze(false);
         const he = g.run(() => potters(40)), says = g.run(function* () {
           yield 2.3; yield dale.say('Good evening. There\'s nothing out here. Just trees.'); g.ui.goal(null);
           yield debbie('Nothing at all?'); if (s.out > 1.1) { yield 0.3; yield debbie('Then what is that behind you?'); yield dale.say('That\'s a tree.'); }
@@ -915,7 +937,7 @@ export default game({
 
     // ---- him, in the picture
     const him = (s.ape || s.walks) && s.foot.object.visible ? g.cam.shot(s.foot) : null;
-    const plain = !!him && (him.seen || half(g, s.foot, s.men)); s.apeInShot = plain ? s.apeInShot + dt : 0; if (plain && s.called) s.footage += dt;
+    const plain = !!him && (him.seen || half(g, s.foot, s.men)); s.apeInShot = plain ? s.apeInShot + dt : 0; if (plain) s.last.copy(s.foot.position); if (plain && s.called) s.footage += dt;
     s.onHim = !s.seen && s.called && (plain || g.time < s.sighted); s.lost = s.seen || s.busy || s.onHim ? 0 : s.lost + dt;      // whoever shouts is not lost: they film what he has shown them
     if (g.time < s.sighted && plain) { s.tapped += dt; if (s.tapped > 0.8) { s.sighted = 0; s.taped = true; s.like(75); s.prove(20); g.log('BIGFOOT ON TAPE'); g.ui.banner('ON TAPE', { color: 'green' }); s.onTape(); } }
     else if (s.sighted && g.time > s.sighted) { s.sighted = 0; g.log('missed him'); g.sound.speak('Sorry. I thought it was another tree.', crew); }

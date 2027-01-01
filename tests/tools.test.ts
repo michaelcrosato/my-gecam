@@ -59,6 +59,11 @@ test('what help says of types is TypeScript, and what a call or a type of its ow
   const named = new Set([...said.matchAll(/\.\/gecam help ((?:[a-z][\w.-]*)(?: --types)?)/g)].map((m) => m[1]!)); assert.ok(named.size > 40, `only ${named.size}`); for (const types of [false, true]) ask(...[...named].filter((n) => / --types$/.test(n) === types).map((n) => n.replace(' --types', '')), ...(types ? ['--types'] : [])); // it stops with an error at the first one it does not know
   assert.match(ask('voices', 'person', '--types'), /interface SoundPart[^]*interface PeoplePart/, 'parts and commands of one name'); for (const [one, more] of [[['voices'], ['sound', 'voices']], [['together', 'hub'], ['shared-world', 'game']]] as const) { const t = ask(...one, ...more, '--types'), heads = t.match(/^interface \w+/gm)!; assert.equal(new Set(heads).size, heads.length, 'what one page has said already the next leaves out'); assert.ok(t.length >= ask(...one, '--types').length); }
 });
+/** A help page, or of a source the remarks that `help --types` prints, each in its own line: those of the contract and of what the parts add to it. */
+function pageOf(f: string): string {
+  const t = fs.readFileSync(f, 'utf8'); if (!f.endsWith('.ts')) return t; const own = f.endsWith('/contract.ts') ? [[0, t.length]] : [...t.matchAll(/^declare module '[^']*contract\.ts' \{.*$/gm)].map((m) => [m.index, m[0].endsWith('}') ? m.index + m[0].length : t.indexOf('\n}', m.index)]);
+  return t.replace(/(\/\*\*(?:(?!\*\/)[\s\S])*\*\/)|[^\n]/g, (x, said: string | undefined, at: number) => (said && own.some(([a, b]) => at >= a! && at < b!) ? said.replace(/`[^`]*`/g, (q) => (q.includes('\n') ? q.replace(/[^\n]/g, ' ') : q)) /* one that goes on in the next line is no example */ : x.replace(/[^\n]/g, ' ')));
+}
 test('the project with its tests, games and starters is right for TypeScript, and so are the examples of the guide and the help pages and the calls their text names', async () => {
   const { spawnSync } = await import('node:child_process'), { transformSync } = await import('esbuild'), root = new URL('..', import.meta.url).pathname, cache = `${root}.cache`; fs.mkdirSync(cache, { recursive: true }); const dir = fs.mkdtempSync(`${cache}/types-`), from = new Map<string, (line: number) => string>();
   const reads = (code: string): boolean => { try { transformSync(code, { loader: 'ts' }); return true; } catch { return false; } }, brief = (code: string): string => code.replace(/(?<=\)) \.\.\.(?= *(?:\/\/| {2}|$))/gm, ';').replace(/^.*?(?= \/\/|$)/gm, (l) => l.replace(/(?<=[\w)\]'"]) {2,}(?=[A-Za-z(])/g, '; ')).replace(/(?<=\S) {2,}\.[a-z].*$/gm, ';').replace(/\{\s*\.\.\.\s*\}/g, '{}').replace(/, \.\.\.(?= *(?:$|\/\/))/gm, ',').replace(/,?\s*\.\.\.\s*(?=[)\]}])/g, ''), 
@@ -67,8 +72,8 @@ test('the project with its tests, games and starters is right for TypeScript, an
     parts = (code: string): string[] => { const out: string[] = []; let own = ''; for (const l of code.split('\n')) { own += `${own ? '\n' : ''}${l}`; const bare = own.replace(/\/\/.*$/gm, '').replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, ''); if ((bare.match(/[({[]/g)?.length ?? 0) <= (bare.match(/[)}\]]/g)?.length ?? 0)) { out.push(own); own = ''; } } return own.trim() ? [...out, own] : out; };
   try {
     let blocks = 0, calls = 0; const broken: string[] = [];
-    for (const f of files('engine/src').filter((x) => x.endsWith('HELP.md')).concat('GUIDE.md')) {
-      const text = fs.readFileSync(f, 'utf8'), line = (at: number): number => text.slice(0, at).split('\n').length, id = f.replace(/\W/g, '_');
+    for (const f of files('engine/src').filter((x) => x.endsWith('HELP.md') || (x.endsWith('.ts') && /^declare module '[^']*contract\.ts'|^export interface PlacePart\b/m.test(fs.readFileSync(x, 'utf8')))).concat('GUIDE.md')) {
+      const text = pageOf(f), line = (at: number): number => text.slice(0, at).split('\n').length, id = f.replace(/\W/g, '_');
       for (const m of text.matchAll(/^```(?:ts)?\n([\s\S]*?)^```/gm)) {
         // An example is a whole game, or lines of its functions, or fields of game(): whichever of them it can be read as. What is left out in it ("...") is left out here.
         // Where it is some of each, its parts are read one by one, all in their own lines; an import goes to the top.
@@ -79,7 +84,7 @@ test('the project with its tests, games and starters is right for TypeScript, an
         write('', lines(only('lines'))); if (kinds.includes('fields')) write('_fields', fields(only('fields')));
       }
       const rows: string[] = [], at: number[] = [], prose = text.replace(/^```[\s\S]*?^```/gm, (x) => x.replace(/[^\n]/g, ' '));
-      for (const m of prose.matchAll(/`([^`\n]*\w\.\w+[^`\n]*)`/g)) { const code = m[1]!.replace(/;?\s*$/, ';'); if (/\.\.\.| \/ |'\s*[/|]\s*'/.test(code) || !reads(`async function* f() { ${code} }`)) continue; calls++; rows.push(`{ ${code} }`); at.push(line(m.index)); }
+      for (const m of prose.matchAll(/`([^`\n]*)`/g)) { const code = m[1]!.replace(/;?\s*$/, ';'); if (!/\w\.\w/.test(code) || /\.\.\.| \/ |'\s*[/|]\s*'/.test(code) || !reads(`async function* f() { ${code} }`)) continue; calls++; rows.push(`{ ${code} }`); at.push(line(m.index)); }
       if (rows.length) { fs.writeFileSync(`${dir}/${id}.ts`, `${within}\n${rows.join('\n')}\n} };`); from.set(`${id}.ts`, (n) => `${f}:${at[n - 2]}`); }
     }
     assert.deepEqual(broken, [], 'nobody can read this: a whole game, or a part of an example'); assert.ok(blocks > 40 && calls > 150, `only ${blocks} examples and ${calls} calls were read`);
@@ -114,6 +119,10 @@ test('what the help pages say in passing holds: where a guard stands at a barrie
   assert.match(page('core/together'), /`g\.ui\.goal\(\.\.\.\)` there tells only him\..*`for \(const p of g\.players\) p\.ui\.goal\('\.\.\.'\)`/); const two = await play({ together: 'split-screen co-op 2', build(g: any) { g.player.walk({ at: [0, 0] }); g.player.usable(V(0, 1, -1.5), { label: 'Ask', use() { g.ui.goal('his'); g.after(0.2, () => g.ui.goal('his too')); for (const p of g.players) p.ui.goal('everybody'); } }); }, autopilot(g: any, _: unknown, pad: any) { if (g.player.n === 2 && g.time < 1) { pad.lookAt(V(0, 1, -1.5)); pad.press('interact'); } } }, { way: 'split-screen co-op', count: 2, auto: true }); two.go(4);
   assert.deepEqual([1, 2].map((n) => [...new Set(two.papers.filter((p) => p.n === n).flatMap((p) => p.told).filter((t) => t.startsWith('goal ')))].sort()), [['goal everybody'], ['goal everybody', 'goal his', 'goal his too']]);
   assert.match(page('hub/shared-world'), /g\.world\.add\(bars, \{ at: \[0, 0, -9\], moves: true \}\)/); const bars = await play({ build: (g: any) => ({ gate: g.world.add(new Mesh(new BoxGeometry(6, 2, 0.1).translate(0, 1, 0), new MeshStandardMaterial()), { at: [0, 0, -9], moves: true }) }), update: (_: unknown, s: any) => { s.gate.position.y = 2.2; } }); bars.go(1); assert.ok(bars.run.world.sees(V(0, 0.6, -7), V(0, 0.6, -11)) && !bars.run.world.sees(V(0, 3, -7), V(0, 3, -11)), 'one walks through under them');
+});
+test('the bench on which whole games run without a browser takes every option of a sound that the engine takes, and a change of weather', async () => {
+  const [engine, lab] = ['../engine/src/sound/index.ts', './seats-lab.ts'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')) as [string, string]; for (const call of ['play', 'music']) { const of = (t: string): string => new RegExp(`'sound\\.${call}', (?:o|'\\w+'), (\\{[^}]*\\})`).exec(t)![1]!; assert.equal(of(lab), of(engine), call); }
+  const { load, play } = await import('./seats-lab.ts'); await load(); const w = await play({ build(g: any) { g.player.walk({ at: [0, 0] }); g.sound.play('knock_door', { start: 0.2 }); g.sky.change('rain', 5); g.sky.backdrop('hills_summer'); } }); w.go(0.5); assert.equal(w.run.sky.weather, 'rain');
 });
 test('no remark has swallowed the code behind it', () => {
   // Lines here are long. Whoever puts a `// remark` into the middle of one switches off all that follows, and neither TypeScript nor anybody's eye objects: on the last day of 2026 that had happened four times in one afternoon.

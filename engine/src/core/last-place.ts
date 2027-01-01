@@ -57,6 +57,8 @@ export class LastPlace {
   try(): Place | null { const p = this.now; if (!p) return null; this.trying = true; this.away(false); return structuredClone(p); }
   /** The page is closed or put away, or comes back, while that run is still being made: closing it breaks nothing. A page that hangs or goes down does not get to say so. */
   away(gone: boolean): void { if (this.trying && this.now && this.mine) this.write(gone ? this.now : { ...this.now, tried: true }); for (const p of this.others.values()) p.away(gone); }
+  /** Whoever was going on from here has gone back to the title, or begins at the start: that says nothing against the place. */
+  breaksOff(): void { this.away(true); this.trying = false; for (const p of this.others.values()) p.breaksOff(); }
   /** It could not be made: it stays as it is, tried and not offered again. */
   fails(): void { this.trying = false; for (const p of this.others.values()) p.fails(); }
   /** That run goes. */

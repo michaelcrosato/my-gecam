@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 // @ts-ignore a plain module of the command line
-import { parse } from '../tools/lib/keys.mjs';
+import { newer, parse } from '../tools/lib/keys.mjs';
 // @ts-ignore a plain module of the command line
 import { decodePng } from '../tools/lib/png.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
@@ -39,14 +39,19 @@ test('keys, looks and actions by name; each step says where one is and what happ
   const z = (l: string): number => +/at \[-?[\d.]+, (-?[\d.]+)\]/.exec(l)![1]; assert.ok(z(line(3)) < -2 && z(line(3)) > -4.5, line(3)); assert.match(line(4), /\| E: Ring the bell/);
   assert.ok(fs.statSync(path.join(home, 'bell/out/keys.png')).size > 20000);
   // Goes on from there: the same run, with the key and with the action's name.
-  const then = await run('keys', 'bell', '--on', 'E, wait 0.6, Enter, wait 0.4, Right, Enter, hold Z 0.2'); assert.ok(!then.bad, then.out); assert.equal(z(line(1, then.out)), z(line(4))); assert.match(then.out, /used: Ring the bell[^]*the bell rings 1/); assert.match(line(2, then.out), /reads a sheet/);
+  const then = await run('keys', 'bell', '--on', 'E, wait 0.6, Enter, wait 0.4, Right, Enter, hold Z 0.2'); assert.ok(!then.bad, then.out); assert.doesNotMatch(then.out, /bell\/game\.ts [^\n]*changed since/); assert.equal(z(line(1, then.out)), z(line(4))); assert.match(then.out, /used: Ring the bell[^]*the bell rings 1/); assert.match(line(2, then.out), /reads a sheet/);
   assert.match(line(4, then.out), /asks "Once more\?": > Yes \| Not now/, 'Enter has put the sheet away'); assert.match(line(5, then.out), /Yes \| > Not now/); assert.match(then.out, /says no/); assert.ok(!/Enter[^\n]*does nothing/.test(then.out), then.out); assert.match(line(7, then.out), /KeyZ does nothing in this game/);
   // The end is no end: the results come up as for a player, and lead back to the checkpoint. The pause menu, by key and by mouse.
-  const end = await run('keys', 'bell', '--on', 'interact, wait 3, Enter, wait 0.5, Esc, Down, Down, click Restart, Esc, wait 0.2'); assert.ok(!end.bad, end.out); assert.match(end.out, /the bell rings 2/); assert.match(line(2, end.out), /results "BOTH TIMES": > From the first ring \| From the start \| Title/); assert.match(end.out, /a new run\n[^\n]*world 37\n[^\n]*back at the bell/);
+  fs.utimesSync(path.join(home, 'bell/game.ts'), new Date(), new Date()); // somebody has saved it since
+  const end = await run('keys', 'bell', '--on', 'interact, wait 3, Enter, wait 0.5, Esc, Down, Down, click Restart, Esc, wait 0.2'); assert.ok(!end.bad, end.out); assert.match(end.out, /^\(bell\/game\.ts (?:has|and \d+ more have) changed since the last call\. The steps before are played again/m); assert.match(end.out, /the bell rings 2/); assert.match(line(2, end.out), /results "BOTH TIMES": > From the first ring \| From the start \| Title/); assert.match(end.out, /a new run\n[^\n]*world 37\n[^\n]*back at the bell/);
   assert.match(line(5, end.out), /pause menu: > Resume \| How to play \| Settings \| Restart \| From the first ring \| Dev mode \| Quit/); assert.match(line(7, end.out), /How to play \| > Settings/, 'two presses are two steps'); assert.match(line(8, end.out), /> Restart\? Press again/); assert.ok(!/menu/.test(line(9, end.out)), 'Esc goes on');
   const none = await run('keys', 'bell', 'Esc, click Save the game'); assert.ok(none.bad); assert.match(none.out, /there is no "Save the game" to click[^]*here: Resume, How to play, Settings/);
 });
 
+test('whoever goes on from earlier steps is told when one of the sources is newer than they are, of the game or of the engine', () => {
+  const dir = path.join(home, 'two'), f = (n: string): string => path.join(dir, n), now = Date.now(), at = (n: string, t: number): void => fs.utimesSync(f(n), t / 1000, t / 1000), own = (since: number): string[] => newer(dir, since).filter((x: string) => x.startsWith(dir)); fs.mkdirSync(dir); fs.writeFileSync(f('game.ts'), "import { LEVELS } from './levels.ts'; import table from './table.json';"); fs.writeFileSync(f('levels.ts'), 'export const LEVELS = [1];'); fs.writeFileSync(f('table.json'), '{}');
+  for (const n of ['game.ts', 'levels.ts', 'table.json']) at(n, now - 60000); assert.deepEqual(own(now - 30000), []); for (const n of ['levels.ts', 'table.json', 'game.ts']) { at(n, now); assert.deepEqual(own(now - 30000), [f(n)]); at(n, now - 60000); } assert.ok(newer(dir, 0).includes(path.join(root, 'engine/src/core/session.ts')));
+});
 test('a step may hold several things at once, keys, buttons of the mouse and actions, and none of them is lost', () => {
   const rows = [['move', ['W'], true, ['KeyW', 'ArrowUp']], ['fire', ['Click'], true, ['MouseLeft']], ['aim', ['Right click'], true, ['MouseRight']], ['nextWeapon', ['Wheel'], true, ['WheelDown']]], of = (t: string): unknown[] => parse(t, rows, (what: string) => { throw new Error(what); }).map((a: any) => [a.keys, a.buttons, a.seconds]);
   assert.deepEqual(of('W+fire 2, aim+fire 1, W+Shift 1.5, fire, W+rclick 0.5, click'), [[['KeyW'], ['left'], 2], [[], ['right', 'left'], 1], [['KeyW', 'ShiftLeft'], [], 1.5], [[], ['left'], 0.1], [['KeyW'], ['right'], 0.5], [[], ['left'], 0.1]]); assert.throws(() => of('W+nextWeapon'), /"nextWeapon" in "W\+nextWeapon" is no key/);

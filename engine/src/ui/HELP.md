@@ -9,7 +9,7 @@ running demo after a few seconds, with everything your game writes: let the auto
 g.ui.goal('Find the three reels');                    // under 60 letters; shown a while when it changes and again in the pause menu
 g.ui.tell('Hold {crouch} to hide', { title: 'Tip' }); // {action} becomes the player's own button, key or touch picture; one way of it: {throttle+} {stick.back}
 g.ui.offer('interact', 'Next scene');                  // every step while it is possible: the button and what it does now; on a phone a button that pops up, even where the others step aside for a scene
-g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }); // big and short, at the top or right below what stands there; ' - ' starts a new row
+g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }); // big and short, at the top or right below what stands there, letters only, no {buttons}; ' - ' starts a new row
 g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district'); // name or place, in the style of the programme; can be waited for
 g.ui.subtitle('Did you hear that?', { who: 'Owen' }); // closed captions; person.say() does this by itself
 g.ui.gauge('battery', () => g.player.torch.battery, { warn: (v) => v < 0.2 });
@@ -25,7 +25,7 @@ g.run(function* () {
 
 | call | options and defaults |
 |---|---|
-| `goal(text)`, `tell(text, o)` | `seconds` (by length), `title`. In the picture in the letters of the machine: camcorder display, lower third, race graphics, film subtitle. **One at a time**: the goal, then the tips as they came; what is up makes room for the next once it can have been read (12 letters 1.5 s, 60 letters 4 s), so say what is urgent in few words. Never over somebody close to the camera if there is a place beside him. What is too long for the free part of the picture (in a player's 4:3 from about 140 letters on) comes in pieces. The same text again while it is up only keeps it longer |
+| `goal(text)`, `tell(text, o)` | `seconds` (by length), `title`. In the picture in the letters of the machine: camcorder display, lower third, race graphics, film subtitle. **One at a time**: the goal, then the tips as they came; what is up makes room for the next once it can have been read (12 letters 1.5 s, 60 letters 4 s), so say what is urgent in few words. Never over somebody close to the camera if there is a place beside him. What is too long for the free part of the picture (in a player's 4:3 from about 140 letters on) comes in pieces. The same text again while it is up only keeps it longer, and the same goal again shows nothing: remind him with `tell`. A tip that had to make room comes back for the rest of its time: `g.ui.tell('')` takes away what is no longer true |
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
 | `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. A noise in writing: `noise: true`, and `who` is where it comes from ('Upstairs'), named every time. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |

@@ -9,7 +9,7 @@ export type Wait = number | (() => unknown) | { readonly done: boolean } | reado
 export type Sequence = Generator<Wait, unknown, any> | Generator<any, any, any>;
 
 /** Several at once: over when the last of them is. What has been true once counts, as in a row of sentences each of which waits for one. */
-class All { private readonly parts: { it: Exclude<Wait, null | undefined | void>; left: number }[]; constructor(list: readonly Wait[], dt: number) { this.parts = list.flat(Infinity as 1).filter((w) => w !== null && w !== undefined).map((it) => ({ it: it as Exclude<Wait, null | undefined | void>, left: typeof it !== 'number' || it <= 0 ? 0 : Math.max(it, dt + 1e-9) /* also the shortest wait ends in the next step */ })); }
+class All { private readonly parts: { it: Exclude<Wait, null | undefined | void>; left: number }[]; constructor(list: readonly Wait[], dt: number) { this.parts = list.flat(Infinity as 1).filter((w) => w !== null && w !== undefined).map((it) => ({ it: it as Exclude<Wait, null | undefined | void>, left: typeof it !== 'number' ? 0 : it <= 0 ? 1e-9 /* as by itself: once in a step */ : Math.max(it, dt + 1e-9) /* also the shortest wait ends in the next step */ })); }
   over(dt: number): boolean { for (let i = this.parts.length - 1; i >= 0; i--) { const p = this.parts[i]!, { it } = p; if (typeof it === 'number' ? (p.left -= dt) <= 0 : typeof it === 'function' ? !!it() : (it as { done: boolean }).done) this.parts.splice(i, 1); } return !this.parts.length; }
 }
 /** Can one wait for that, as a part of a list? */

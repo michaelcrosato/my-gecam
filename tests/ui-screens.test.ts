@@ -181,9 +181,23 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await ask(); await h.see('.ask'); await h.pad(0); await h.becomes(answer, 'yes');
     await ask(); await h.click('.ask [data-id=no]'); await h.becomes(answer, 'no');
     await ask(); await h.see('.ask'); await h.pad(9); await h.until('pause'); assert.equal(await answer(), null); await h.pad(0); await h.until('play'); await h.see('.ask'); await h.pad(0); await h.becomes(answer, 'yes');
-    await ask(0.5); await h.becomes(() => h.eval(() => (globalThis as any).__q.done), true, 'the moment does not pass'); assert.equal(await answer(), null); await h.becomes(open_, 0); await h.close();
+    await ask(0.5); await h.becomes(() => h.eval(() => (globalThis as any).__q.done), true, 'the moment does not pass'); assert.equal(await answer(), null); await h.becomes(open_, 0);
+    await h.eval(() => { const w = globalThis as any; w.__q = w.__gecamSession.run.ui.list('Where to?', [{ id: 'mill', label: 'The mill' }], { seconds: 0.5 }); }); await h.see('.rows .ask-time'); await h.becomes(() => h.eval(() => (globalThis as any).__q.done), true, 'a list has all the time there is'); assert.equal(await answer(), null); await h.becomes(() => h.eval(() => document.querySelectorAll('.menu.rows').length), 0); await h.close();
+    const p = await open('tall'), tip = () => p.eval(() => [...document.querySelectorAll('.notice')].map((e) => e.checkVisibility({ visibilityProperty: true })).join()); await p.tap('[data-id=play]'); await p.until('play'); await p.eval(() => { const { ui } = (globalThis as any).__gecamSession.run; ui.hud.notices.clear(); ui.tell('Somebody is coming', { seconds: 60 }); }); await p.becomes(tip, 'true'); await p.eval(() => void (globalThis as any).__gecamSession.run.ui.list('Where to?', [{ id: 'mill', label: 'The mill' }])); await p.becomes(tip, 'false', 'the tip lies on the list'); await p.eval(() => void (globalThis as any).__gecamSession.run.ui.answer('mill')); await p.becomes(tip, 'true', 'and is there again behind it'); await p.close();
   });
 
+  test('a row of a list is taken with a finger, with the mouse and with the keys; a search that finds nothing takes nothing and says nothing of a row that is gone; Tab leaves', async () => {
+    const rows = [{ id: 'mill', label: 'The mill', hint: 'By the river' }, { id: 'pier', label: 'The pier', hint: 'In the harbour' }, { id: 'bar', label: 'The bar', hint: 'Round the corner' }];
+    for (const shape of ['tall', 'flat', undefined] as const) {
+      const h = shape ? await open(shape) : await open(), press = (sel: string) => (shape ? h.tap(sel) : h.click(sel)), answer = () => h.eval(() => { const q = (globalThis as any).__q; return q.done ? q.value : 'open'; }), ask = (search = false) => h.eval((rows: unknown, search: boolean) => { const w = globalThis as any; w.__q = w.__gecamSession.run.ui.list('Where to?', rows, search ? { search: (t: string) => (rows as { id: string; label: string }[]).filter((r) => r.label.includes(t)).map((r) => r.id) } : {}); }, rows, search);
+      await press('[data-id=play]'); await h.until('play'); await ask(); await h.see('.rows [data-id=pier]'); await h.beat(20); await press('.rows [data-id=pier]'); await h.becomes(answer, 'pier', `${shape ?? 'mouse'}: nothing answers`);
+      if (!shape) {
+        await ask(true); await h.see('.rows .menu-find'); await h.beat(20); const hint = () => h.eval(() => document.querySelector('.rows .menu-hint')!.textContent), types = (t: string) => h.eval((t: string) => { const f = document.querySelector<HTMLInputElement>('.menu-find')!; f.focus(); f.value = t; f.dispatchEvent(new Event('input')); }, t);
+        await types('bar'); await h.becomes(hint, 'Round the corner'); await types('moon'); await h.becomes(hint, ''); await h.key('Enter'); await h.beat(6); assert.equal(await answer(), 'open', 'a row nobody sees was taken'); await h.key('Tab'); await h.becomes(answer, null);
+      }
+      await h.close();
+    }
+  });
   test('results show what the game said, and lead on', async () => {
     // The session's own recorder is ready some time after the start: it must not take the place of these stand-ins.
     const h = await open(), count = () => h.eval(() => (globalThis as any).__gecamSession.count); await h.key('Enter'); await h.until('play'); await h.eval(() => { const s = (globalThis as any).__gecamSession; Object.defineProperty(s, 'clip', { get: () => null, set() {}, configurable: true }); s.run.end({ won: false, title: 'Lost <again>', lines: ['one', 'two', 'three', 'four', 'five'] }); }); await h.until('over');

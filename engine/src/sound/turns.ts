@@ -11,6 +11,8 @@ export interface Turn {
   loud: boolean;
   /** Said by the player, or by whoever holds the camera: never dropped, and he does not wait to shout. */
   mine: boolean;
+  /** Which of those who play says it. */
+  who?: unknown;
   /** Breaks it off: he shouts while he is still saying something else. */
   cut?(): void;
   /** Never dropped, however long it takes. */
@@ -36,7 +38,7 @@ export const NEAR = 6, SHOUT = 12, EARSHOT = 40, PATIENCE = 6;
 export class Turns {
   private list: Entry[] = [];
   add(t: Turn, now: number): void {
-    if (t.mine && t.loud) for (const o of this.list) if (o.t.mine && !o.waits && !o.t.done && (!t.run || t.run !== o.t.run)) o.t.cut?.();
+    if (t.mine && t.loud) for (const o of this.list) if (o.t.mine && o.t.who === t.who && !o.waits && !o.t.done && (!t.run || t.run !== o.t.run)) o.t.cut?.();
     const e: Entry = { t, close: t.far() < (t.loud ? SHOUT : NEAR), waits: true, came: now, began: -1, waited: 0, ended: -1 }; this.list.push(e); if (!this.held(e, now)) this.begin(e, now);
   }
   step(now: number, dt: number): void {

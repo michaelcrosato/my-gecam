@@ -33,7 +33,7 @@ class Wait implements Done { done = false; }
 
 export class Cycling implements Worker {
   readonly bike: Object3D; private readonly g: Game; private readonly p: Person; private stage: Stage = 'comes'; private t = 0; /** The bicycle says where he is. */ holds = false; private gone = false;
-  private readonly part: Record<string, { o: Object3D; rest: Quaternion }> = {}; private readonly saddle = new Vector3(); private readonly bar: Hands; private readonly on: Wait = new Wait(); private off: Wait | null = null; private trip: (Wait & { way: Vector3[]; near: number; speed: number; stands: boolean; /** What he walks at the end: the wheels do not get there. */ rest: Vector3 | null }) | null = null; private way: Done | null = null;
+  private readonly part: Record<string, { o: Object3D; rest: Quaternion }> = {}; private readonly saddle = new Vector3(); private readonly bar: Hands; private readonly on: Wait = new Wait(); private off: Wait | null = null; private trip: (Wait & { way: Vector3[]; near: number; speed: number; stands: boolean; /** What he walks at the end: the wheels do not get there. */ rest: Vector3 | null; /** A way on a deck goes on with it. */ goes: () => unknown }) | null = null; private way: Done | null = null;
   /** Metres a second, how sharply it turns (1/m, to the left), how far it leans to the left, where the left pedal is, how far the wheels have turned; radians. */
   speed = 0; private bend = 0; private tilt = 0; private crank = 0; private rolled = 0; private wheel = 0; private h = 0; private pitch = 0;
   /** How much of each way of riding there is, and how much of it he pedals. */ private readonly much: Record<Way, number> = { ride: 0, free: 0, stand: 0 }; private readonly layers: Partial<Record<Way, Layer>> = {}; private loose = 0; private lets = 0; private pedals = 0; private coasts = 3; private layer: Layer | null = null;
@@ -52,10 +52,11 @@ export class Cycling implements Worker {
   get rides(): boolean { return this.stage === 'rides' || this.stage === 'stands'; }
   /** Rides there, the way the engine finds; `run`: up on the pedals, faster. With `near` over 1.5 m he does not brake for it, but passes by: for one point of a tour after the other. */
   goTo(goal: Vector3, o: { near: number; speed?: number; run?: boolean }): Done {
-    if (this.trip) this.trip.done = true; const t = Object.assign(new Wait(), { way: [] as Vector3[], near: Math.max(0.6, o.near), speed: clamp(o.speed ?? (o.run ? 6.4 : 3.9), 0.8, 9), stands: !!o.run, rest: null as Vector3 | null }); this.trip = t; this.tries = 0; this.scoots = null; this.seen = 0; t.way = this.finds(goal, t); return t;
+    if (this.trip) this.trip.done = true; const t = Object.assign(new Wait(), { way: [] as Vector3[], near: Math.max(0.6, o.near), speed: clamp(o.speed ?? (o.run ? 6.4 : 3.9), 0.8, 9), stands: !!o.run, rest: null as Vector3 | null, goes: (): unknown => 0 }); this.trip = t; this.tries = 0; this.scoots = null; this.seen = 0; t.way = this.finds(goal, t); return t;
   }
   /** The way for somebody on foot, further away from the walls where there is room, for a bicycle needs more of it; and only as far as wheels go: not up or down stairs. */
-  private finds(goal: Vector3, trip: { rest: Vector3 | null }): Vector3[] {
+  private finds(goal: Vector3, trip: { rest: Vector3 | null; goes: () => unknown }): Vector3[] { const way = this.ways(goal, trip); trip.goes = this.p.moored([goal.clone(), trip.rest, ...way], true); return way; }
+  private ways(goal: Vector3, trip: { rest: Vector3 | null }): Vector3[] {
     const W = this.g.world, way = W.path(this.bike.position, goal).map((x) => x.clone()); trip.rest = null; if (!way.length) return [goal.clone()];
     for (let i = 0, a = this.bike.position; i < way.length; a = way[i++]!) { const b = way[i]!, l = Math.hypot(b.x - a.x, b.z - a.z); if (Math.abs(b.y - a.y) < 0.25) continue; const high: number[] = []; for (let d = 0; d <= l; d += 0.2) { high.push(W.ground(a.x + ((b.x - a.x) * d) / l, a.z + ((b.z - a.z) * d) / l, (high.at(-1) ?? a.y) + 0.5).y); const n = high.length; if (n > 3 && Math.abs(high[n - 1]! - high[n - 4]!) > 0.3) { const k = Math.max(0, d - 1.8) / l; trip.rest = way[way.length - 1]!; way.splice(i, way.length, new Vector3(a.x + (b.x - a.x) * k, a.y, a.z + (b.z - a.z) * k)); break; } } if (trip.rest) break; }
     for (const n of way.slice(0, -1)) { v.set(0, 0, 0); from.set(n.x, n.y + 0.5, n.z); for (let i = 0; i < 8; i++) { const h = W.ray(from, dir.set(Math.sin((i * Math.PI) / 4), 0, Math.cos((i * Math.PI) / 4)), 0.9, { people: false, vehicles: 'block' }); if (h) v.addScaledVector(dir, h.distance - 0.9); } const l = v.length(); if (l > 0.05 && !W.ray(from, v, Math.min(l, 0.6) + 0.3, { people: false, vehicles: 'block' })) n.addScaledVector(v, Math.min(1, 0.6 / l)); }
@@ -73,8 +74,12 @@ export class Cycling implements Worker {
   }
   private end(): void { this.gone = true; this.holds = false; this.on.done = true; if (this.off) this.off.done = true; if (this.trip) this.trip.done = true; this.trip = null; const all = this.p.body.workers, i = all.indexOf(this); if (i >= 0) all.splice(i, 1); }
   /** From now on it is his, and nobody walks round a box where it stood. */
-  private lifts(): void { const { p, bike } = this; if (this.solid) { this.solid = false; const under = bike.parent; p.takesUp(bike); (under ?? this.g.scene).add(bike); } this.holds = true; p.body.workers.push(this); p.rides_(this.bar, () => this.bar.step(0)); p.body.grip.left = p.body.grip.right = 0; bike.userData['work']?.(0, 'stand'); }
-  private parks(): void { const { bike } = this; bike.userData['work']?.(1, 'stand'); if (!this.solid) { this.solid = true; this.g.world.add(bike, { solid: 'box', moves: true } as never); } }
+  private lifts(): void { const { p, bike } = this; if (this.solid) { this.solid = false; const under = bike.parent, S = this.g.scene; bike.updateWorldMatrix(true, false); M4.copy(bike.matrixWorld); p.takesUp(bike); S.add(bike); if (under && under !== S) M4.decompose(bike.position, bike.quaternion, bike.scale); } /* from a deck as well: while he rides it, its place is one in the world, like his own */ this.holds = true; p.body.workers.push(this); p.rides_(this.bar, () => this.bar.step(0)); p.body.grip.left = p.body.grip.right = 0; bike.userData['work']?.(0, 'stand'); }
+  private parks(): void { const { bike } = this, W = this.g.world as World; bike.userData['work']?.(1, 'stand'); if (!this.solid) { this.solid = true; const f = W.carry && W.below(v.copy(bike.position).setY(bike.position.y + 0.35), 0.7); if (f && W.carry!.within(f.owner)) (f.object ?? f.owner).attach(bike); /* on a deck it goes along with that */ this.g.world.add(bike, { solid: 'box', moves: true } as never); } }
+  /** The floor has taken him along, and what he rides with him; `turn`: degrees clockwise. */
+  carried(m: Matrix4, turn: number): void {
+    if (!this.holds) return; const { bike, p, wheels } = this, y = bike.position.y; bike.position.applyMatrix4(m); bike.quaternion.premultiply(q.setFromRotationMatrix(m)); bike.updateMatrixWorld(true); this.h += turn; wheels.front.y += bike.position.y - y; wheels.rear.y += bike.position.y - y; for (const x of [this.stood, this.stepped, this.before.left, this.before.right]) x.applyMatrix4(m); p.object.quaternion.premultiply(q);
+  }
   /** In the saddle at once: at the beginning of a scene. */ private settle(): void { const { p } = this; this.on.done = true; this.stage = 'stands'; this.sits = this.ground = this.leans = 1; this.grip.left = this.grip.right = this.foot.right = 1; this.loops(0.01); for (const k in this.layers) { const l = this.layers[k as Way]!; l.w = l.to; } this.tilt = 0.11; this.place(0); this.seat(); }
   private next(s: Stage): true { this.stage = s; this.t = 0; return true; }
 
@@ -99,11 +104,11 @@ export class Cycling implements Worker {
     }
   }
   /** Where he begins to get on, in the world. */
-  private start(out: Vector3): Vector3 { this.beside(ON, 0, 0, 0, out); const f = this.g.world.ground(out.x, out.z, this.bike.position.y + 0.6); if (!f.none) out.y = f.y; return out; }
+  private start(out: Vector3): Vector3 { if (!this.holds) { const e = this.bike.matrixWorld.elements; this.bike.updateWorldMatrix(true, false); this.h = 180 - Math.atan2(e[8]!, e[10]!) / RAD; } this.beside(ON, 0, 0, 0, out); const f = this.g.world.ground(out.x, out.z, out.y + 0.6); if (!f.none) out.y = f.y; return out; }
   private get size(): number { return (this.p.body.proto.hip / MEASURED) * this.p.body.scale[1]; }
   /** A place of the recording, metres to his left and ahead of where he began, beside the real bicycle. Returns how he is turned there, degrees. */
   private beside(k: typeof ON | typeof OFF, x: number, z: number, yaw: number, out: Vector3): number {
-    const s = this.size, a = -k.turn * RAD, dx = x - k.crank[0] * s, dz = z - k.crank[1] * s, bx = dx * Math.cos(a) + dz * Math.sin(a), bz = -dx * Math.sin(a) + dz * Math.cos(a), y = Math.PI - this.h * RAD; out.set(this.bike.position.x + bx * Math.cos(y) + bz * Math.sin(y), this.bike.position.y, this.bike.position.z - bx * Math.sin(y) + bz * Math.cos(y)); return this.h - (yaw / RAD - k.turn);
+    const s = this.size, a = -k.turn * RAD, dx = x - k.crank[0] * s, dz = z - k.crank[1] * s, bx = dx * Math.cos(a) + dz * Math.sin(a), bz = -dx * Math.sin(a) + dz * Math.cos(a), y = Math.PI - this.h * RAD, e = this.bike.matrixWorld.elements, P = this.holds ? this.bike.position : w.set(e[12]!, e[13]!, e[14]!) /* it may stand on a deck */; out.set(P.x + bx * Math.cos(y) + bz * Math.sin(y), P.y, P.z - bx * Math.sin(y) + bz * Math.cos(y)); return this.h - (yaw / RAD - k.turn);
   }
   private readonly root = [0, 0, 0];
   /** He goes as he went then, and the bicycle stays under him. */
@@ -123,7 +128,7 @@ export class Cycling implements Worker {
 
   // ---- on the way
   private rolls(dt: number): void {
-    const { p, bike } = this, trip = this.trip, P = bike.position, y = Math.PI - this.h * RAD, fx = Math.sin(y), fz = Math.cos(y); let want = 0, bend = 0, left = 0;
+    const { p, bike } = this, trip = this.trip, P = bike.position; trip?.goes(); const y = Math.PI - this.h * RAD, fx = Math.sin(y), fz = Math.cos(y); let want = 0, bend = 0, left = 0;
     if (this.loose > 0) this.loose -= dt;
     if (trip && !this.scoots) { // towards a place on his way that lies a little ahead: so he cuts no corner and draws no angles
       const way = trip.way; while (way.length > 1 && (Math.hypot(way[0]!.x - P.x, way[0]!.z - P.z) < 0.9 || ((way[1]!.x - way[0]!.x) * (P.x - way[0]!.x) + (way[1]!.z - way[0]!.z) * (P.z - way[0]!.z) > 0 && Math.hypot(way[0]!.x - P.x, way[0]!.z - P.z) < 3))) way.shift();

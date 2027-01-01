@@ -1108,8 +1108,8 @@ export class Person implements Contract {
   }
   private recover(): void {
     const h = this.hurting; if (!h || !this.alive) return; const lay = this.deed?.name === 'wounded' && this.deed.layer.clip.name !== 'm_crouch_in' && this.deed.layer.clip.name !== 'm_crouch_idle'; h.prompt?.remove(); this.hurting = null; this.body.wound = null; this.health = Math.max(60, this.health); this.mood = 'tired'; h.end(); this.g.log(`${this.name} is up again`);
-    if (this.seat) return; let wait = 0.4; if (lay) { const up = this.act('get_up', { speed: 1.5 }) as Deed; wait = up.left; } else this.stop();
-    if (h.where === 'leg') { this.limping = true; this.gait('limp'); } this.g.after(wait, () => { if (h.gun && this.able && !this.bound && !this.holding()) { this.loose.get(h.gun)?.remove(); this.hold(h.gun); } });
+    if (this.seat) return; let wait = 0.4; if (this.afloat?.on) { const d = this.deed; this.deed = null; d?.end(); this.stand(0.3); } /* in deep water nobody gets up, and his gun has gone down */ else if (lay) { const up = this.act('get_up', { speed: 1.5 }) as Deed; wait = up.left; } else this.stop();
+    if (h.where === 'leg') { this.limping = true; this.gait('limp'); } this.g.after(wait, () => { if (h.gun && !this.afloat?.on && this.able && !this.bound && !this.holding()) { this.loose.get(h.gun)?.remove(); this.hold(h.gun); } });
   }
   private loose = new Map<Object3D, { remove(): void }>();
   /** Time goes by for somebody who lies there: calls, stirs, bleeds. */
@@ -1616,13 +1616,13 @@ export class Person implements Contract {
   lost(): void { this.adrift = true; }
   private adrift = false;
   /** Does the floor decide where he is? @internal */
-  get afoot(): boolean { return (this.alive || !!this.limp) && !this.gone && !this.seat && !this.driven && !this.boarding?.holds && !this.cycle?.holds && !this.afloat?.on; }
+  get afoot(): boolean { return (this.alive || !!this.limp) && !this.gone && !this.seat && !this.driven && !this.boarding?.holds && !this.afloat?.on; }
   /** In deep water, or on his way into it or out of it: swimming.ts. The sea sets it, and says where he is as long as it is `on`. @internal */
   afloat: Swimmer | null = null;
   /** Everybody in the water of this run, if it has a sea. */ private get water(): Swimming | undefined { return ((this.g as any).root ?? this.g).swimming; }
   /** From now on the water carries him; null: he has ground under his feet again, and goes on as on land. @internal */
   wets(s: Swimmer | null): void {
-    const b = this.body; if (s) { this.afloat = b.afloat = s; this.joints.stop(); this.lands(); this.passage?.stop(); this.passage = null; this.slide = null; this.seating = null; this.rising = 0; this.upright(); if (this.deed && this.deed.name !== 'wounded') this.stopDeed(true); return; }
+    const b = this.body; if (s) { this.unrides(); this.afloat = b.afloat = s; this.joints.stop(); this.lands(); this.passage?.stop(); this.passage = null; this.slide = null; this.seating = null; this.rising = 0; this.upright(); if (this.deed && this.deed.name !== 'wounded') this.stopDeed(true); return; }
     this.grounded = true; this.groundCheck = 0; this.level.copy(this.position); this.firm.copy(this.position); this.sure.copy(this.position); this.mark(); this.push[2] = 0; b.replant(); const t = this.trip; if (t) { t.replan = t.stuck = t.back = t.tries = 0; t.way = []; } if (!this.deed && this.alive) this.stand(0.3);
   }
   /** Without strength in the water he is no heap of loose joints any more, but a body that lies in it, first of all just as he has fallen. @internal */
@@ -1633,7 +1633,7 @@ export class Person implements Contract {
   carried(m: Matrix4, turn: number): void {
     if (this.pair?.a === this) this.pair.carried(m, turn); this.body.carry(m, -turn * RAD); const all = [this.position, this.level, this.firm, this.sure, this.slide?.to, this.trip?.aim, ...(this.trip?.way ?? []), ...this.came], y = this.position.y; for (const v of new Set(all)) v?.applyMatrix4(m); if (this.trip) this.trip.from += this.position.y - y; (this.mind as { carried?(m: Matrix4): void } | null)?.carried?.(m);
     if (this.limp) { this.limp.carry(m); this.fellAt.copy(this.position); this.frozen = 0; this.object.rotation.y -= turn * RAD; this.object.position.copy(this.position); this.object.updateMatrixWorld(true); this.h += turn; return; } // whoever has fallen on a deck lies on it
-    tmp.set(this.marked[0]!, y, this.marked[1]!).applyMatrix4(m); this.marked[0] = tmp.x; this.marked[1] = tmp.z; this.h += turn; if (this.wantHeading !== null) this.wantHeading += turn; this.object.rotation.set(0, Math.PI - this.h * RAD, 0); this.moved();
+    tmp.set(this.marked[0]!, y, this.marked[1]!).applyMatrix4(m); this.marked[0] = tmp.x; this.marked[1] = tmp.z; this.h += turn; if (this.wantHeading !== null) this.wantHeading += turn; if (this.cycle?.holds) this.cycle.carried(m, turn); else this.object.rotation.set(0, Math.PI - this.h * RAD, 0); this.moved();
   }
   /** Where he last stood upright with nothing above his feet, and when he looks again. */
   private sure = new Vector3(0, -1e9, 0); private sureIn = 0;

@@ -1,5 +1,5 @@
 {
- "source": "767e07ac3b63",
+ "source": "3c3b56558c80",
  "lines": [
   {
    "voice": "man_southern",
@@ -139,23 +139,10 @@
    "text": "Did you kill the lights?"
   },
   {
-   "voice": "man_latino",
-   "how": "sad",
-   "text": "One more on the curb. Coming back in.",
-   "radio": "police",
-   "together": true
-  },
-  {
    "voice": "man",
    "how": "loud",
    "text": "Okay! Okay!",
    "named": true,
-   "together": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Drop it!",
    "together": true
   },
   {
@@ -627,11 +614,6 @@
    "named": true
   },
   {
-   "voice": "man_latino",
-   "how": "calm",
-   "text": "You're first. I'm right behind you."
-  },
-  {
    "voice": "man_gravel",
    "how": "loud",
    "text": "Show me your hands!",
@@ -680,12 +662,6 @@
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "This one's mine. Don't go up without me.",
-   "together": true
-  },
-  {
-   "voice": "man_latino",
-   "how": "calm",
    "text": "Dwyer has that one. I'm on my way back.",
    "radio": "police"
   },
@@ -713,63 +689,56 @@
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Don't come any closer!"
+   "text": "Don't come any closer!",
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Don't shoot, please!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Please, don't!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Okay, okay!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Okay! Okay!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "I didn't do anything!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "I'm putting it down!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "scared",
    "text": "Don't shoot!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "loud",
    "text": "Get out of here!",
-   "named": true,
-   "together": true
+   "named": true
   },
   {
    "voice": "woman_dispatcher",
@@ -887,28 +856,31 @@
    "together": true
   },
   {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "All right, I give up!"
+  },
+  {
    "voice": "man_young",
    "how": "loud",
-   "text": "Don't shoot!",
+   "text": "Okay! Okay!",
    "together": true
   },
   {
-   "voice": "man_southern",
+   "voice": "man_latino",
    "how": "calm",
-   "text": "Stay right there. Don't turn around.",
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "calm",
-   "text": "Clear!",
-   "together": true
+   "text": "You're first. I'm right behind you."
   },
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "All right, I give up!",
+   "text": "Drop it!",
    "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "This one's mine. Don't go up without me."
   }
  ],
  "cast": {
@@ -942,12 +914,13 @@
   },
   "Eddie": {
    "voice": "man_russian",
-   "mood": "angry",
-   "fights": true
+   "mood": "calm",
+   "fights": true,
+   "fears": true
   },
   "Denise": {
    "voice": "woman_warm",
-   "mood": "scared",
+   "mood": "calm",
    "fears": true
   },
   "ruiz": {

@@ -41,20 +41,20 @@ export interface Lot {
 }
 
 /** The plan of the lot. Every set floors its own rectangles from edge to edge; what no set has is asphalt, laid by `ground`. */
-export const PLAN: Record<SetName, { name: string; about: string; ground: readonly Rect4[]; entry: readonly [number, number]; facing: number; inside?: boolean; make: (k: Kit) => Generator<void, void, void> }> = {
-  gate: { name: 'The gate', about: 'Everybody comes in here, and nobody gets in without a name on the list.', ground: [[-62, 40, -36, 75]], entry: [-44, 64], facing: 0, make: gate },
-  lot: { name: 'Behind the scenes', about: 'Trailers, coffee, cables, and a door that leads nowhere.', ground: [[-72, 26, -50, 40]], entry: [-44, 38], facing: 0, make: backstage },
-  street: { name: 'The street', about: 'Any town, any year. Walk round the corner and it is plywood.', ground: [[-38, -12, 2, 22], [2, 1.2, 22, 22], [19.8, -12, 22, 1.2]], entry: [-39, 8], facing: 90, make: street },
-  house: { name: 'The house', about: 'A home on one side, a doll\'s house on the other.', ground: [[31.6, -14, 72, 15]], entry: [34, 8], facing: 60, make: house },
-  cars: { name: 'Route 9', about: 'Two hundred feet of road, a petrol station, and a painted horizon.', ground: [[22, -14, 31.6, 56], [31.6, 15, 72, 56], [15, 24, 22, 56]], entry: [21, 18], facing: 140, make: cars },
-  bar: { name: 'The Martini', about: 'It is always ten in the evening in here.', ground: [[2, -12, 19.8, 1.2]], entry: [4.2, 2.6], facing: 0, inside: true, make: bar },
-  gym: { name: 'Gym and ball court', about: 'Where heroes get their shoulders.', ground: [[20, -42, 56, -23]], entry: [29, -22], facing: 0, make: gym },
-  workshop: { name: 'Props and paint', about: 'If it is on the screen, somebody here has made it, painted it, or glued it back together.', ground: [[-2, -44, 20, -23]], entry: [6, -22], facing: 0, inside: true, make: workshop },
-  police: { name: 'Police corner', about: 'They practise for the camera, and some of them for real.', ground: [[-72, -58, -49, -1]], entry: [-48, -4], facing: 270, make: police },
-  stunt: { name: 'Stunt corner', about: 'Falling is easy. Getting up in time for lunch is the art.', ground: [[-72, -1, -49, 26]], entry: [-48, 6], facing: 270, make: stunt },
-  wood: { name: 'Stage 3: the wood', about: 'Midnight, every day from eight to six.', ground: [[-40, -58, -2, -23]], entry: [-10, -21], facing: 0, inside: true, make: wood },
-  stand: { name: 'Grandstand', about: 'Two hundred people who are paid to be amazed.', ground: [[-36, 24, 15, 56]], entry: [-39, 34], facing: 90, make: stand },
-  tank: { name: 'The tank', about: 'A quarter of a million gallons of sea, a real boat, and a hundred and sixty feet of sky.', ground: [[37, -58, 72, -42]], entry: [38, -43.6], facing: 80, make: tank },
+export const PLAN: Record<SetName, { name: string; about: string; ground: readonly Rect4[]; entry: readonly [number, number]; facing: number; inside?: boolean; /** The spots the call sheet takes him to, best first: something is going on there, and one sees where one is. */ first: string; /** What else people call it, for whoever types it. */ called: string; make: (k: Kit) => Generator<void, void, void> }> = {
+  gate: { name: 'The gate', about: 'Everybody comes in here, and nobody gets in without a name on the list.', ground: [[-62, 40, -36, 75]], entry: [-44, 64], facing: 0, first: 'guard_post', called: 'entrance guard', make: gate },
+  lot: { name: 'Behind the scenes', about: 'Trailers, coffee, cables, and a door that leads nowhere.', ground: [[-72, 26, -50, 40]], entry: [-44, 38], facing: 0, first: 'directors_chairs walk_test', called: 'trailers golf cart backstage', make: backstage },
+  street: { name: 'The street', about: 'Any town, any year. Walk round the corner and it is plywood.', ground: [[-38, -12, 2, 22], [2, 1.2, 22, 22], [19.8, -12, 22, 1.2]], entry: [-39, 8], facing: 90, first: 'crossing dance_corner', called: 'town city taxi bus shops', make: street },
+  house: { name: 'The house', about: 'A home on one side, a doll\'s house on the other.', ground: [[31.6, -14, 72, 15]], entry: [34, 8], facing: 60, first: 'front_door lawn', called: 'home kitchen garden bedroom', make: house },
+  cars: { name: 'Route 9', about: 'Two hundred feet of road, a petrol station, and a painted horizon.', ground: [[22, -14, 31.6, 56], [31.6, 15, 72, 56], [15, 24, 22, 56]], entry: [21, 18], facing: 140, first: 'traffic_stop junction', called: 'cars road drive driving petrol station motorcycle', make: cars },
+  bar: { name: 'The Martini', about: 'It is always ten in the evening in here.', ground: [[2, -12, 19.8, 1.2]], entry: [4.2, 2.6], facing: 0, inside: true, first: 'toast_table bar_stools', called: 'bar pub', make: bar },
+  gym: { name: 'Gym and ball court', about: 'Where heroes get their shoulders.', ground: [[20, -42, 56, -23]], entry: [29, -22], facing: 0, first: 'court_hoop gym_mat', called: 'sport basketball', make: gym },
+  workshop: { name: 'Props and paint', about: 'If it is on the screen, somebody here has made it, painted it, or glued it back together.', ground: [[-2, -44, 20, -23]], entry: [6, -22], facing: 0, inside: true, first: 'saw_horses vice', called: 'workshop tools', make: workshop },
+  police: { name: 'Police corner', about: 'They practise for the camera, and some of them for real.', ground: [[-72, -58, -49, -1]], entry: [-48, -4], facing: 270, first: 'frisk_car range', called: 'guns shooting range cops', make: police },
+  stunt: { name: 'Stunt corner', about: 'Falling is easy. Getting up in time for lunch is the art.', ground: [[-72, -1, -49, 26]], entry: [-48, 6], facing: 270, first: 'crash_mats breakaway_bar', called: 'stunts falls boxing ring', make: stunt },
+  wood: { name: 'Stage 3: the wood', about: 'Midnight, every day from eight to six.', ground: [[-40, -58, -2, -23]], entry: [-10, -21], facing: 0, inside: true, first: 'campfire stage_door', called: 'forest camp fire night monsters', make: wood },
+  stand: { name: 'Grandstand', about: 'Two hundred people who are paid to be amazed.', ground: [[-36, 24, 15, 56]], entry: [-39, 34], facing: 90, first: 'arena extras', called: 'crowd audience extras', make: stand },
+  tank: { name: 'The tank', about: 'A quarter of a million gallons of sea, a real boat, and a hundred and sixty feet of sky.', ground: [[37, -58, 72, -42]], entry: [38, -43.6], facing: 80, first: 'tank_seasick tank_mark tank_sky', called: 'boat ship sea water storm swimming', make: tank },
 };
 
 /**

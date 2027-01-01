@@ -1,0 +1,415 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "announcer_tv.calm.1f6fr4tguv": "announcer_tv.calm.1f6fr4tguv.opus",
+   "announcer_tv.calm.1flrbia2no": "announcer_tv.calm.1flrbia2no.opus",
+   "announcer_tv.calm.1hczw2iiey": "announcer_tv.calm.1hczw2iiey.opus",
+   "announcer_tv.calm.1xgvkrsy00": "announcer_tv.calm.1xgvkrsy00.opus",
+   "announcer_tv.calm.1yydcyws9a": "announcer_tv.calm.1yydcyws9a.opus",
+   "announcer_tv.calm.v0olzeh2e": "announcer_tv.calm.v0olzeh2e.opus",
+   "man_young.scared.17ly25z57": "man_young.scared.17ly25z57.opus",
+   "man_young.scared.jim99esoc": "man_young.scared.jim99esoc.opus",
+   "man_young.scared.o7q00ug7g": "man_young.scared.o7q00ug7g.opus",
+   "old_man_slow.sad.10kcndpgij": "old_man_slow.sad.10kcndpgij.opus",
+   "old_man_slow.sad.10n7z5vdvp": "old_man_slow.sad.10n7z5vdvp.opus",
+   "old_man_slow.sad.162rusmqk0": "old_man_slow.sad.162rusmqk0.opus",
+   "old_man_slow.sad.169ppgrpr1": "old_man_slow.sad.169ppgrpr1.opus",
+   "old_man_slow.sad.19j4rspvn9": "old_man_slow.sad.19j4rspvn9.opus",
+   "old_man_slow.sad.1asqrz2iza": "old_man_slow.sad.1asqrz2iza.opus",
+   "old_man_slow.sad.1ayegn6nfi": "old_man_slow.sad.1ayegn6nfi.opus",
+   "old_man_slow.sad.1ct1vcpaw3": "old_man_slow.sad.1ct1vcpaw3.opus",
+   "old_man_slow.sad.1dbvb5zoml": "old_man_slow.sad.1dbvb5zoml.opus",
+   "old_man_slow.sad.1dlc6t8tw2": "old_man_slow.sad.1dlc6t8tw2.opus",
+   "old_man_slow.sad.1epylk24w0": "old_man_slow.sad.1epylk24w0.opus",
+   "old_man_slow.sad.1g73x0zvh9": "old_man_slow.sad.1g73x0zvh9.opus",
+   "old_man_slow.sad.1jsvpol773": "old_man_slow.sad.1jsvpol773.opus",
+   "old_man_slow.sad.1kgd2geuzc": "old_man_slow.sad.1kgd2geuzc.opus",
+   "old_man_slow.sad.1p3pbb5rn9": "old_man_slow.sad.1p3pbb5rn9.opus",
+   "old_man_slow.sad.1p7kx5ltf1": "old_man_slow.sad.1p7kx5ltf1.opus",
+   "old_man_slow.sad.1pv5upeb00": "old_man_slow.sad.1pv5upeb00.opus",
+   "old_man_slow.sad.1qup5273ff": "old_man_slow.sad.1qup5273ff.opus",
+   "old_man_slow.sad.1szdnyuzis": "old_man_slow.sad.1szdnyuzis.opus",
+   "old_man_slow.sad.1uhc5s2ra2": "old_man_slow.sad.1uhc5s2ra2.opus",
+   "old_man_slow.sad.1ujylpyds4": "old_man_slow.sad.1ujylpyds4.opus",
+   "old_man_slow.sad.1v1pfqj221": "old_man_slow.sad.1v1pfqj221.opus",
+   "old_man_slow.sad.1w1ugk8pas": "old_man_slow.sad.1w1ugk8pas.opus",
+   "old_man_slow.sad.1xa0kxmx8q": "old_man_slow.sad.1xa0kxmx8q.opus",
+   "old_man_slow.sad.1xy9h6no21": "old_man_slow.sad.1xy9h6no21.opus",
+   "old_man_slow.sad.22z0vmb02": "old_man_slow.sad.22z0vmb02.opus",
+   "old_man_slow.sad.2pvz2q64": "old_man_slow.sad.2pvz2q64.opus",
+   "old_man_slow.sad.33ay133nn": "old_man_slow.sad.33ay133nn.opus",
+   "old_man_slow.sad.8bgkin733": "old_man_slow.sad.8bgkin733.opus",
+   "old_man_slow.sad.8syn637o3": "old_man_slow.sad.8syn637o3.opus",
+   "old_man_slow.sad.8whi9meo4": "old_man_slow.sad.8whi9meo4.opus",
+   "old_man_slow.sad.awt6rpisn": "old_man_slow.sad.awt6rpisn.opus",
+   "old_man_slow.sad.azqem9ii3": "old_man_slow.sad.azqem9ii3.opus",
+   "old_man_slow.sad.cmmqkcdc4": "old_man_slow.sad.cmmqkcdc4.opus",
+   "old_man_slow.sad.gfm9y1oed": "old_man_slow.sad.gfm9y1oed.opus",
+   "old_man_slow.sad.i21t508km": "old_man_slow.sad.i21t508km.opus",
+   "old_man_slow.sad.j09nhz503": "old_man_slow.sad.j09nhz503.opus",
+   "old_man_slow.sad.lpd561ggx": "old_man_slow.sad.lpd561ggx.opus",
+   "old_man_slow.sad.p8gh0lljz": "old_man_slow.sad.p8gh0lljz.opus",
+   "old_man_slow.sad.r4r88eemw": "old_man_slow.sad.r4r88eemw.opus",
+   "old_man_slow.sad.s3kkaoyh0": "old_man_slow.sad.s3kkaoyh0.opus",
+   "old_man_slow.sad.t0wsokevs": "old_man_slow.sad.t0wsokevs.opus",
+   "old_man_slow.sad.tnwm1godq": "old_man_slow.sad.tnwm1godq.opus",
+   "old_man_slow.sad.u6f7vqkvm": "old_man_slow.sad.u6f7vqkvm.opus",
+   "old_man_slow.sad.up4o7q7xo": "old_man_slow.sad.up4o7q7xo.opus",
+   "old_man_slow.sad.vov4h636m": "old_man_slow.sad.vov4h636m.opus",
+   "old_woman.calm.1nifut2tsc": "old_woman.calm.1nifut2tsc.opus"
+  },
+  "data": {
+   "announcer_tv.calm.1f6fr4tguv": {
+    "voice": "announcer_tv",
+    "how": "calm",
+    "text": "One minute to midnight! The very last one of the eighties!",
+    "seconds": 2.85,
+    "radio": "tv"
+   },
+   "announcer_tv.calm.1flrbia2no": {
+    "voice": "announcer_tv",
+    "how": "calm",
+    "text": "Four minutes to go, and the storm is taking down power lines all over the county.",
+    "seconds": 4.01,
+    "radio": "tv"
+   },
+   "announcer_tv.calm.1hczw2iiey": {
+    "voice": "announcer_tv",
+    "how": "calm",
+    "text": "Five minutes to midnight, folks! Five minutes left of the eighties!",
+    "seconds": 3.64,
+    "radio": "tv"
+   },
+   "announcer_tv.calm.1xgvkrsy00": {
+    "voice": "announcer_tv",
+    "how": "calm",
+    "text": "Ten! Nine! Eight! Seven! Six! Five! Four! Three! Two! One!",
+    "seconds": 6.8,
+    "radio": "tv"
+   },
+   "announcer_tv.calm.1yydcyws9a": {
+    "voice": "announcer_tv",
+    "how": "calm",
+    "text": "Three minutes, folks. If you have light where you are, be grateful.",
+    "seconds": 3.7,
+    "radio": "tv"
+   },
+   "announcer_tv.calm.v0olzeh2e": {
+    "voice": "announcer_tv",
+    "how": "calm",
+    "text": "Two minutes! Find somebody to kiss!",
+    "seconds": 2.62,
+    "radio": "tv"
+   },
+   "man_young.scared.17ly25z57": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "Aah! Oh. It's you. Shut the door! Shut the door!",
+    "seconds": 4.45
+   },
+   "man_young.scared.jim99esoc": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "He does this every New Year's Eve. Did nobody tell you?",
+    "seconds": 2.82
+   },
+   "man_young.scared.o7q00ug7g": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "I'm fine in here. I have potato chips. Go away.",
+    "seconds": 3.53
+   },
+   "old_man_slow.sad.10kcndpgij": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Confiscated. It is in the icebox, Matron. Behind the butter.",
+    "seconds": 4.67
+   },
+   "old_man_slow.sad.10n7z5vdvp": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Running in the corridor, Jenkins. Off to bed.",
+    "seconds": 3.12
+   },
+   "old_man_slow.sad.162rusmqk0": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "I could hear you two floors down. Bed.",
+    "seconds": 3.08
+   },
+   "old_man_slow.sad.169ppgrpr1": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "I can hear you breathing, Jenkins.",
+    "seconds": 1.8
+   },
+   "old_man_slow.sad.19j4rspvn9": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "A light on, at this hour. To bed with you.",
+    "seconds": 2.92
+   },
+   "old_man_slow.sad.1asqrz2iza": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "No reading after ten!",
+    "seconds": 1.52
+   },
+   "old_man_slow.sad.1ayegn6nfi": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "No candles in the dormitory!",
+    "seconds": 2.06
+   },
+   "old_man_slow.sad.1ct1vcpaw3": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Out of bed again? We shall see about that.",
+    "seconds": 2.72
+   },
+   "old_man_slow.sad.1dbvb5zoml": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Eyes shut. Mouth shut. Good boy.",
+    "seconds": 2.63
+   },
+   "old_man_slow.sad.1dlc6t8tw2": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "There you are, standing about in the dark. Bed.",
+    "seconds": 3.07
+   },
+   "old_man_slow.sad.1epylk24w0": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "What on earth are you all doing out of bed?",
+    "seconds": 2.37
+   },
+   "old_man_slow.sad.1g73x0zvh9": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "No, madam. They are all fast asleep.",
+    "seconds": 3.09
+   },
+   "old_man_slow.sad.1jsvpol773": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "I heard that, Jenkins.",
+    "seconds": 1.37
+   },
+   "old_man_slow.sad.1kgd2geuzc": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Twelve beds. Eleven boys. Somebody is missing.",
+    "seconds": 3.64
+   },
+   "old_man_slow.sad.1p3pbb5rn9": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In the kitchen bin, Matron. Somebody had thrown it away.",
+    "seconds": 3.94
+   },
+   "old_man_slow.sad.1p7kx5ltf1": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Happy New Year, gentlemen. And now: lights out.",
+    "seconds": 3.14
+   },
+   "old_man_slow.sad.1pv5upeb00": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Who is running in my corridor?",
+    "seconds": 1.88
+   },
+   "old_man_slow.sad.1qup5273ff": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Somebody has moved the umbrella stand.",
+    "seconds": 2.01
+   },
+   "old_man_slow.sad.1szdnyuzis": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Sleep tight. And no talking.",
+    "seconds": 2.28
+   },
+   "old_man_slow.sad.1uhc5s2ra2": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In the old trunk, Matron. Until the end of term.",
+    "seconds": 3.02
+   },
+   "old_man_slow.sad.1ujylpyds4": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Who has been at the biscuits?",
+    "seconds": 1.71
+   },
+   "old_man_slow.sad.1v1pfqj221": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Somebody is out of bed.",
+    "seconds": 1.78
+   },
+   "old_man_slow.sad.1w1ugk8pas": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In the filing cabinet, Matron. Under J. For Jenkins.",
+    "seconds": 3.47
+   },
+   "old_man_slow.sad.1xa0kxmx8q": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "No wireless after ten!",
+    "seconds": 1.73
+   },
+   "old_man_slow.sad.1xy9h6no21": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Hm. The wind.",
+    "seconds": 1.53
+   },
+   "old_man_slow.sad.22z0vmb02": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Put that lamp out!",
+    "seconds": 0.97
+   },
+   "old_man_slow.sad.2pvz2q64": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Dormitory.",
+    "seconds": 1.05
+   },
+   "old_man_slow.sad.33ay133nn": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "I must have dreamt it.",
+    "seconds": 1.13
+   },
+   "old_man_slow.sad.8bgkin733": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "I put it in the icebox, Matron. Next to the cheese.",
+    "seconds": 3.73
+   },
+   "old_man_slow.sad.8syn637o3": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Who has a light on in there?",
+    "seconds": 1.35
+   },
+   "old_man_slow.sad.8whi9meo4": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In the oven, Matron. No boy has ever looked inside an oven.",
+    "seconds": 3.34
+   },
+   "old_man_slow.sad.awt6rpisn": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In the chest of drawers, Matron. In among the socks.",
+    "seconds": 3.52
+   },
+   "old_man_slow.sad.azqem9ii3": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In the sideboard, Matron. With the good spoons.",
+    "seconds": 3.38
+   },
+   "old_man_slow.sad.cmmqkcdc4": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Reading in bed, Jenkins? Give me that lamp.",
+    "seconds": 2.81
+   },
+   "old_man_slow.sad.gfm9y1oed": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Fast asleep at last. Good boy.",
+    "seconds": 2.53
+   },
+   "old_man_slow.sad.i21t508km": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In the deep freeze, Matron. In the garage, with the peas.",
+    "seconds": 4.04
+   },
+   "old_man_slow.sad.j09nhz503": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Who left a laundry basket in the corridor?",
+    "seconds": 2.49
+   },
+   "old_man_slow.sad.lpd561ggx": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Who blew out my candle?",
+    "seconds": 1.29
+   },
+   "old_man_slow.sad.p8gh0lljz": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Mice. Nothing but mice.",
+    "seconds": 2.18
+   },
+   "old_man_slow.sad.r4r88eemw": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "In a wardrobe, Matron. Upstairs, behind the coats.",
+    "seconds": 3.46
+   },
+   "old_man_slow.sad.s3kkaoyh0": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "There. All tucked in. Now sleep.",
+    "seconds": 3.12
+   },
+   "old_man_slow.sad.t0wsokevs": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Forty-one years. And not one of them could fold a shirt.",
+    "seconds": 3.74
+   },
+   "old_man_slow.sad.tnwm1godq": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "There is a draught in the east wing, Matron.",
+    "seconds": 2.26
+   },
+   "old_man_slow.sad.u6f7vqkvm": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Lights out, gentlemen. Lights out.",
+    "seconds": 2.46
+   },
+   "old_man_slow.sad.up4o7q7xo": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Is that you, Jenkins?",
+    "seconds": 1.43
+   },
+   "old_man_slow.sad.vov4h636m": {
+    "voice": "old_man_slow",
+    "how": "sad",
+    "text": "Mind the footstool. Always that footstool.",
+    "seconds": 3.07
+   },
+   "old_woman.calm.1nifut2tsc": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Hello, dear! It's your mother. Are you all warm enough? ... Hello?",
+    "seconds": 4.25,
+    "radio": "phone"
+   }
+  },
+  "bytes": 518161,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

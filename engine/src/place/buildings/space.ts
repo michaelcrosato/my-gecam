@@ -13,7 +13,7 @@ export interface WallWish {
   /** Free floor needed in front of it. */
   front?: number;
   /** May stand in front of a window although it is higher than the sill. */
-  cover?: boolean; edge?: Edge; loose?: boolean; /** Tries every place, not only the ninety best. */ all?: boolean;
+  cover?: boolean; edge?: Edge; loose?: boolean; /** Tries every place, not only the ninety best. */ all?: boolean; /** Somebody must get there from the doors, to use it: a strip behind the dining table may be free and still out of reach. */ reach?: boolean;
   /** Chance of its own, for what comes in later: the places that are looked for afterwards stay the same. */
   rng?: Random;
 }
@@ -276,13 +276,18 @@ export class Space {
       }
     }
     list.sort((p, q) => q.score - p.score);
-    for (const { s } of list.slice(0, o.all ? list.length : 90)) if (this.claim(s, { front: o.front ?? 0, low: o.loose })) return s;
+    for (const { s } of list.slice(0, o.all ? list.length : 90)) { const was = o.reach ? this.grid.slice() : null, { lost } = this; if (!this.claim(s, { front: o.front ?? 0, low: o.loose })) continue; if (!was || this.reached(s)) return s; this.grid = was; this.lost = lost; }
     return null;
+  }
+  /** Does somebody who comes in by a door get before it, near enough to put a hand on it? */
+  private reached(s: Spot): boolean {
+    if (!this.keys.length) return true; const { seen } = this.flood(...BODIES[1]), a = (180 - s.facing) * RAD, k = s.d / 2 + 0.35, i = Math.floor((s.x + Math.sin(a) * k - this.x0) / CELL), j = Math.floor((s.z + Math.cos(a) * k - this.z0) / CELL);
+    for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) if (i + c >= 0 && i + c < this.nx && j + b >= 0 && j + b < this.nz && seen[(j + b) * this.nx + i + c]) return true; return false;
   }
   /** The same for a game that puts something more into the finished room: it may stand on a rug, and a piece of floor 90 cm wide is enough for whoever is in there. What has been put there since counts. */
   more(w: number, d: number, h: number, o: WallWish): Spot | null {
     const { grid: g, real, home } = this, lay: number[] = []; for (let i = 0; i < g.length; i++) { if (g[i] === LOOSE) { lay.push(i); g[i] = FREE; } if (real?.[i] && g[i] === FREE) g[i] = THING; }
-    this.home = Math.min(home, 4); const s = this.wall(w, d, h, { ...o, all: true }); this.home = home; for (const i of lay) if (this.grid[i] === FREE) this.grid[i] = LOOSE; return s;
+    this.home = Math.min(home, 4); const s = this.wall(w, d, h, { ...o, all: true, reach: !!o.front }); this.home = home; for (const i of lay) if (this.grid[i] === FREE) this.grid[i] = LOOSE; return s;
   }
   /** Somewhere on the open floor; `turn` in degrees or at random. */
   floor(w: number, d: number, h: number, o: { near?: { x: number; z: number } | null; within?: number; facing?: number; loose?: boolean; tries?: number; keep?: boolean; edge?: boolean } = {}): Spot | null {

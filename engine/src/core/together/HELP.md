@@ -18,6 +18,7 @@ name: all there. Do not build it. (Most browsers show four controllers: with the
 build(g) {
   g.player.walk({ at: [0, 8], as: ['police_detective', 'police_patrol'], hits: 2 });      // brings everybody along, side by side, each in the next figure of the list
   g.players.forEach((p, i) => p.drive(cars[i]));                                          // but a car for each
+  for (const car of cars) g.player.boards(car);                                           // or they walk up to one and get in, whoever is there first; nobody rides along, so two of them need two
   g.player.usable(safe, { label: 'Open', use(who) { who.ui.tell('Empty'); } });           // whoever stands there gets the prompt; `who` has pressed. for: g.players[1] = only for him
   return { found: g.players.map(() => 0) };                                               // what each has: by g.player.n - 1
 },

@@ -31,6 +31,7 @@
    "man_gravel.calm.gjp0l003k": "man_gravel.calm.gjp0l003k.opus",
    "man_gravel.calm.hiyv1zobj": "man_gravel.calm.hiyv1zobj.opus",
    "man_gravel.calm.hkaw1m0oc": "man_gravel.calm.hkaw1m0oc.opus",
+   "man_gravel.calm.hrznld77x": "man_gravel.calm.hrznld77x.opus",
    "man_gravel.calm.iojp52ne8": "man_gravel.calm.iojp52ne8.opus",
    "man_gravel.calm.lu0npazd": "man_gravel.calm.lu0npazd.opus",
    "man_gravel.calm.mpxj07vi9": "man_gravel.calm.mpxj07vi9.opus",
@@ -252,6 +253,13 @@
     "how": "calm",
     "text": "No. No good. We go round.",
     "seconds": 2.48,
+    "radio": "intercom"
+   },
+   "man_gravel.calm.hrznld77x": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "She's getting heavy. Keep some power on.",
+    "seconds": 2.68,
     "radio": "intercom"
    },
    "man_gravel.calm.iojp52ne8": {
@@ -567,7 +575,7 @@
     "radio": "intercom"
    }
   },
-  "bytes": 503037,
+  "bytes": 511815,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

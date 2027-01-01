@@ -5,7 +5,7 @@
  */
 export class Far {
   private told: [call: string, args: unknown[]][] = [];
-  private open: { value: string | null; done: boolean; readonly ids: readonly string[] | null } | null = null;
+  private open: { value: string | null; done: boolean; lost?: boolean; readonly ids: readonly string[] | null } | null = null;
   constructor() { return new Proxy(this, { get: (t: any, k) => (k in t || typeof k === 'symbol' ? t[k] : HOLLOW.has(k) ? undefined : (...a: unknown[]) => t.tell_(k, a)) }); }
   /** What he was told since the last time. Functions do not travel. */
   take(): [call: string, args: unknown[]][] { const all = this.told; this.told = []; return all; }
@@ -14,6 +14,8 @@ export class Far {
   ask(...a: unknown[]): { readonly done: boolean; readonly value: string | null } { this.tell_('ask', a); this.open = { value: null, done: false, ids: a[1] && typeof a[1] === 'object' ? [...Object.keys(a[1]), ...(Array.isArray(a[1]) ? a[1] : [])] : null }; return this.open; }
   /** One of the choices; or '' when nobody will answer any more, or his time was up: its value is null then, as on his own screen. */
   answer(id: string): boolean { const q = this.open; if (!q || (id && q.ids && !q.ids.includes(id))) return false; q.value = id || null; q.done = true; this.open = null; return true; }
+  /** What he was asked has never got to him. He need not answer; and where others were asked the same, it is their answer that counts (core/everyone.ts). */
+  loses(): void { if (this.open) this.open.lost = true; this.answer(''); }
   /** In a round nobody ends a line for the others: it has been listened to when it has been said (index.ts). Were it over at once, all lines of an opening would be said at the same moment wherever another copy than the first player's has the rules. */
   listen(line: { readonly done: boolean }): { readonly done: boolean } { return line; }
   /** What the game itself offers at this moment, of each button the last word, with how much of its time it has been held, in twentieths; prompts for things to use come and go by themselves on his side. Whoever carries them to him forgets them before each step. */

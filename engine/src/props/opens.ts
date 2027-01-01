@@ -7,6 +7,7 @@ import type { Lamp } from '../light/lamps.ts';
 import { Look } from '../place/buildings/look.ts';
 import type { V3 } from '../place/buildings/mesh.ts';
 import { gatesOf } from '../vehicles/afoot.ts';
+import type { World } from '../world/index.ts';
 import type { Grip, Moving } from '../world/moving.ts';
 import { takeApart } from './apart.ts';
 import { Craft } from './craft.ts';
@@ -204,6 +205,8 @@ export class OpenPart implements Moving {
   end(): void { this.task = null; this.speed = 0; this.busy = false; this.hand = null; }
 }
 
+/** What the lamps of a house hang on. */
+interface Power { wire(lamp: Lamp): void; set(lamp: Lamp, on: boolean): void }
 /** Something with doors, drawers or a lid that really open. */
 export class Opening {
   readonly kind: string;
@@ -217,8 +220,8 @@ export class Opening {
   readonly solids: Object3D[] = [];
   gone = false;
   private readonly g: Game; private readonly wake: (o: Opening) => void; private readonly lamps: { lamp: Lamp; part: OpenPart }[] = []; private readonly uses: { remove(): void }[] = [];
-  constructor(g: Game, kind: string, v: Wanted & { at?: Place; facing: Facing; on?: Object3D; prompt: boolean; open: number }, wake: (o: Opening) => void, prefab: (id: string) => Prefab) {
-    this.g = g; this.kind = kind; this.wake = wake; const f = FURNITURE[kind]!, look = new Look(g), rng = g.rng.fork(`opens ${kind} ${v.seed}`), k = new Craft(look, rng, v.age), leaves = f.make(k, v), root = (this.object = k.made(kind)), like = f.like ? prefab(f.like) : null;
+  constructor(g: Game, kind: string, v: Wanted & { at?: Place; facing: Facing; on?: Object3D; scale: number; prompt: boolean; open: number }, wake: (o: Opening) => void, prefab: (id: string) => Prefab) {
+    this.g = g; this.kind = kind; this.wake = wake; const f = FURNITURE[kind]!, look = new Look(g), rng = g.rng.fork(`opens ${kind} ${v.seed}`), k = new Craft(look, rng, v.age), leaves = f.make(k, v), root = (this.object = k.made(kind)), like = f.like ? prefab(f.like) : null; root.scale.setScalar(v.scale); // before the world is told what is solid of it
     if (like) { const picks = Object.fromEntries([...Object.entries(f.holes ?? {}).map(([n, pick]) => [n, { pick, pivot: [0, 0, 0] as V3 }] as const), ...leaves.map((l) => [l.name, { pick: l.pick, pivot: pivotOf(l) }] as const)]); for (const [name, shells] of takeApart(like, kind, picks, f.gone)) { if (name[0] === '-') continue; const to = name ? this.under(root, name, picks[name]!.pivot) : root, l = leaves.find((x) => x.name === name), { as } = l ?? {}; for (const s of shells) { const m = new Mesh(s.geometry, s.material); m.name = f.like!; if (as && l!.swing) m.quaternion.setFromAxisAngle(a.set(...l!.swing.axis).normalize(), -as * l!.swing.degrees * RAD); else if (as && l!.slide) m.position.set(-l!.slide[0] * as, -l!.slide[1] * as, -l!.slide[2] * as); to.add(m); } } }
     const groups = leaves.map((l) => this.under(root, l.name, pivotOf(l)));
     // What moves is solid by itself, the rest as it stands there.
@@ -258,8 +261,9 @@ export class Opening {
   /** Shuts whatever stands open. */
   close(seconds?: number): Done { const all = this.parts.map((p) => p.close(seconds)) /* also one that has only just been told to open */; return { get done() { return all.every((x) => x.done); } }; }
   get isOpen(): boolean { return this.parts.some((p) => p.isOpen); }
-  /** Its lamps burn while their door is open. @internal */
-  lit(): void { for (const { lamp, part } of this.lamps) lamp.on = part.amount > 0.012; }
+  /** Its lamps burn while their door is open, and in a house only while it has power. @internal */
+  lit(mains?: Power): void { if (mains) { this.mains = mains; for (const { lamp } of this.lamps) mains.wire(lamp); } for (const { lamp, part } of this.lamps) { const on = part.amount > 0.012; if (this.mains) this.mains.set(lamp, on); else lamp.on = on; } }
+  private mains: Power | null = null;
   /** @internal */
   wakes(): void { this.wake(this); }
   /** Does somebody who plays stand where it is about to be? Then he makes a step back. @internal */
@@ -279,18 +283,18 @@ export class Opening {
 
 /** All there are in a run: steps those in which something moves. */
 export class Openings {
-  readonly all: Opening[] = []; private readonly awake = new Set<Opening>(); private readonly g: Game; private readonly prefab: (id: string) => Prefab; private look = 0;
+  readonly all: Opening[] = []; private readonly awake = new Set<Opening>(); private readonly g: Game; private readonly prefab: (id: string) => Prefab; private look = 0; /** How much the world had lost when it last looked whether all of them are still there. */ private lost = 0;
   constructor(g: Game, prefab: (id: string) => Prefab) { this.g = g; this.prefab = prefab; g.engine.use('openings', this, 4.6); }
   add(kind: string, o: OpensOptions = {}): Opening {
     if (Object.hasOwn(ALSO, kind)) kind = ALSO[kind]!; choose('props.opens', 'thing that opens', kind, FURNITURE, 'See ./gecam help props.');
-    const v = options('props.opens', o, { at: 'point?', facing: ['number|point', 180], on: 'object?', open: ['number', 0], locked: ['boolean', false], empty: ['boolean', false], age: ['number', 0.4], color: 'color?', width: 'positive?', height: 'positive?', prompt: ['boolean', true], seed: ['string', ''] }); if (!v.on && (o.at as unknown as { isObject3D?: boolean } | undefined)?.isObject3D) v.at = o.at; /* a place on a deck stays one (`boat.spot`), and it goes along */ const x = new Opening(this.g, kind, v, (q) => this.awake.add(q), this.prefab); this.all.push(x); return x;
+    const v = options('props.opens', o, { at: 'point?', facing: ['number|point', 180], on: 'object?', open: ['number', 0], locked: ['boolean', false], empty: ['boolean', false], age: ['number', 0.4], color: 'color?', width: 'positive?', height: 'positive?', scale: ['positive', 1], prompt: ['boolean', true], seed: ['string', ''] }); if (!v.on && (o.at as unknown as { isObject3D?: boolean } | undefined)?.isObject3D) v.at = o.at; /* a place on a deck stays one (`boat.spot`), and it goes along */ const x = new Opening(this.g, kind, v, (q) => this.awake.add(q), this.prefab); this.all.push(x); return x;
   }
   step(dt: number): void {
-    if (--this.look < 0) { this.look = 30; for (let i = this.all.length - 1; i >= 0; i--) { let top: Object3D = this.all[i]!.object; while (top.parent) top = top.parent; if (top !== this.g.scene) { const [x] = this.all.splice(i, 1); this.awake.delete(x!); x!.end(); } } } // taken away
+    const { lost } = this.g.world as World; if (--this.look < 0 || lost !== this.lost) { this.look = 30; this.lost = lost; for (let i = this.all.length - 1; i >= 0; i--) { let top: Object3D = this.all[i]!.object; while (top.parent) top = top.parent; if (top !== this.g.scene) { const [x] = this.all.splice(i, 1); this.awake.delete(x!); x!.end(); } } } // taken away
     if (follows(this.g)) { for (const x of this.all) x.step(dt); return; } for (const x of this.awake) if (!x.step(dt)) this.awake.delete(x);
   }
 }
-export interface OpensOptions { at?: Place; facing?: Facing; on?: Object3D; open?: number; locked?: boolean; empty?: boolean; age?: number; color?: string; width?: number; height?: number; prompt?: boolean; seed?: string }
+export interface OpensOptions { at?: Place; facing?: Facing; on?: Object3D; open?: number; locked?: boolean; empty?: boolean; age?: number; color?: string; width?: number; height?: number; /** As in `g.props.add`. */ scale?: number; prompt?: boolean; seed?: string }
 /** Plays a library sound if the game has it. */
 function sfx(g: Game, id: string, at: Vector3, gain: number, rate: number): void { const s = (g as unknown as { assets: { source: { items: Record<string, unknown> }; has(id: string): boolean } }).assets; if (s.source.items[id] && s.has(id)) try { g.sound.play(id, { at, gain, rate }); } catch { /* a game without a sound part */ } }
 export type { Surface };

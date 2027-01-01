@@ -2,7 +2,7 @@ import type { Seat } from './seats.ts';
 
 /** What this needs of a run: who plays, whose part that is, and to do something in somebody's name, or in nobody's. */
 export interface Round<T> { seats(): readonly Seat[]; part(s: Seat): T; as<R>(s: Seat | null, fn: () => R): R; /** Asks this again in every step, until it is true. */ until?(fn: () => boolean): void; /** Each has a crew that films him: whoever says "film the players" means everybody by his own. */ crews?: boolean }
-interface Asked { readonly done: boolean; readonly value?: string | null }
+interface Asked { readonly done: boolean; readonly value?: string | null; /** It has never got to him. */ readonly lost?: boolean }
 
 /**
  * Several play, each in front of a picture of his own, and the game says something to nobody in particular: `g.ui.goal('Find the car')` in build() or update(), `g.cam.glitch(0.6)`,
@@ -16,8 +16,8 @@ export function everyone<T extends object>(o: Round<T>): T {
   /** A question, or a list to choose from, on every screen. */
   const asked = (how: 'ask' | 'list', a: any[]): Asked => {
     const all = new Map(each((p, s) => [s, p[how](...a) as Asked] as const)); let first: Asked | undefined;
-    /** The first who has answered. Whoever looks takes the question away from the others. Somebody who has left meanwhile has answered nothing, unless nobody else is there. */
-    const said = (): Asked | undefined => { if (first) return first; const here = o.seats().filter((s) => all.has(s)); first = (here.length ? here : [...all.keys()]).map((s) => all.get(s)!).find((q) => q.done); if (first) each((p, s) => { if (all.get(s)?.done === false) p.answer(first!.value ?? ''); }); return first; };
+    /** The first who has answered. Whoever looks takes the question away from the others. Somebody who has left meanwhile, or whom it has never reached, has answered nothing, unless nobody else is there. */
+    const said = (): Asked | undefined => { if (first) return first; const here = o.seats().filter((s) => all.has(s) && !all.get(s)!.lost); first = (here.length ? here : [...all.keys()]).map((s) => all.get(s)!).find((q) => q.done); if (first) each((p, s) => { if (all.get(s)?.done === false) p.answer(first!.value ?? ''); }); return first; };
     o.until?.(() => !!said()); // and if the game never looks, the question must not stay on the screens of the others
     return { get done(): boolean { return !!said(); }, get value() { return said()?.value ?? null; } };
   };
