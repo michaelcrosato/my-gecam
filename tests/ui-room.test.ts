@@ -160,6 +160,12 @@ describe('where speech stands', { timeout: 900000 }, () => {
     }
   });
 
+  test('a browser that cannot hand the writing over for a moment stops nobody: the next picture tries again', async () => {
+    const h = await ready('tv', 'tape'); const r = (await S(h, `const Q = GPUQueue.prototype, was = Q.copyExternalImageToTexture, sheet = ui.sheet, sent = []; let left = 3, tried = 0; Q.copyExternalImageToTexture = function () { tried++; if (left-- > 0) throw new TypeError('Failed to copy content from external image.'); };
+      try { ui.goal('Follow the white marks'); for (let i = 0; i < 6; i++) { ui.t += 1 / 30; ui.frame(); sent.push(sheet.sent); } } finally { Q.copyExternalImageToTexture = was; } return { sent, tried, phase: s.phase };`)) as { sent: number[]; tried: number; phase: string };
+    assert.equal(r.phase, 'play'); assert.ok(r.tried >= 4, `it has given up after ${r.tried}`); assert.ok(r.sent[1] === r.sent[0] && r.sent.at(-1)! > r.sent[0]!, r.sent.join(' ')); await h.close();
+  });
+
   test('a second picture at the foot does not drive it up into the view: it stands beside that, in shorter rows if there is no room for the usual ones, and stays there when that goes', async () => {
     const SAID = 'Lovely evening for it. After me, then. Do try to keep up with me.'; let shorter = 0;
     for (const [shape, style] of [['tv', 'race'], ['tv', 'station'], ['old', 'race'], ['wide', 'tape'], ['flat', 'race']] as const) {

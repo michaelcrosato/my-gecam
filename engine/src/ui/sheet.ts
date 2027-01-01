@@ -117,6 +117,8 @@ export class Sheet {
   }
   /** The game has stopped drawing. */
   blank(): void { if (this.now === NOTHING && !this.kept) return; if (this.glass && this.kept) wipe(this.kept); this.glass = false; this.kept = this.witness = null; this.last.fill(0); this.seen.fill(0); this.now = this.steady = NOTHING; this.lay = FLAT; this.side = 0.5; this.low = false; }
+  /** How many times in a row the browser has not taken it. */
+  private refused = 0;
   /** Sends the sheet to the recorder, with a game's own drawing on top if it has one. `under` goes below everything, in our own units: paper in front of the lens. */
   send(own: boolean, under: ((c: Ink) => void) | null = null): void {
     let source = this.still; const { on, lay } = this, kept = this.glass ? null : (this.kept as OffscreenCanvas | null);
@@ -126,7 +128,8 @@ export class Sheet {
       c.drawImage(this.still, 0, 0);
       if (own && kept) { if (kept.width === on.samples) c.drawImage(kept, 0, 0); else { c.save(); this.units(c); c.drawImage(kept, lay.x, 2 * Math.round(lay.y / 2), W * lay.k, on.H * lay.k); c.restore(); } } // on even lines, or the two fields would differ
     }
-    this.device.queue.copyExternalImageToTexture({ source }, { texture: this.target, premultipliedAlpha: true }, [on.samples, on.H]);
+    // Short of memory for a moment, the browser cannot hand the sheet over and throws. The last one stays in the picture then, and the next picture tries again: no game has to stop for that.
+    try { this.device.queue.copyExternalImageToTexture({ source }, { texture: this.target, premultipliedAlpha: true }, [on.samples, on.H]); this.refused = 0; } catch (e) { if (++this.refused > 120) throw e; this.news = true; return; }
     this.sent++; this.news = false;
   }
 }
