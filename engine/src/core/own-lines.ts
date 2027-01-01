@@ -331,7 +331,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   ],
   'two sets': [
     ['engine.how.foot', 'On foot', 'Heading over a list of buttons: those for walking.', 20],
-    ['engine.how.wheel', 'At the wheel', 'Heading over a list of buttons: those for driving.', 20],
+    ['engine.how.wheel', 'At the wheel', 'Heading over a list of buttons: those for driving a car or steering a boat.', 20],
     ['engine.how.cockpit', 'In the cockpit', 'Heading over a list of buttons: those for flying.', 20],
     ['engine.how.always', 'Always', 'Heading over a list of buttons: those that work everywhere.', 20],
     ['engine.use.out', 'Get out', 'What a button does right now: leave the car or the aircraft.', 34],
@@ -352,7 +352,8 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.use.switch', 'Light switch', 'What a button does right now: switch the lamp on or off.', 34],
   ],
   furniture: [ // props/opens.ts
-    ...each('engine.use.', 'What a button does right now, to a piece of furniture that opens.', ['Open the fridge', 'Close the fridge', 'Open the freezer', 'Close the freezer', 'Open the cupboard', 'Close the cupboard', 'Open the drawer', 'Close the drawer', 'Open the oven', 'Close the oven', 'Open the washing machine', 'Close the washing machine', 'Open the window', 'Close the window', 'Open the curtain', 'Close the curtain', 'Open the locker', 'Close the locker', 'Open the lid', 'Close the lid', 'Open the flap', 'Close the flap', 'Open the big door', 'Close the big door', 'Raise the barrier', 'Lower the barrier', 'Open the box', 'Close the box', 'Switch the power on', 'Switch the power off', 'Raise the flag', 'Lower the flag'], 34),
+    ...each('engine.use.', 'What a button does right now, to a piece of furniture that opens.', ['Open the fridge', 'Close the fridge', 'Open the freezer', 'Close the freezer', 'Open the cupboard', 'Close the cupboard', 'Open the drawer', 'Close the drawer', 'Open the oven', 'Close the oven', 'Open the washing machine', 'Close the washing machine', 'Open the window', 'Close the window', 'Open the curtain', 'Close the curtain', 'Open the locker', 'Close the locker', 'Open the lid', 'Close the lid', 'Open the big door', 'Close the big door', 'Raise the barrier', 'Lower the barrier', 'Switch the power on', 'Switch the power off'], 34),
+    ...each('engine.use.', 'What a button does right now: the flap of a letter box or a mailbox.', ['Open the flap', 'Close the flap'], 34), ...each('engine.use.', 'What a button does right now: the metal box on the wall with the fuses and the main switch.', ['Open the box', 'Close the box'], 34), ...each('engine.use.', 'What a button does right now: the small red flag on an American mailbox, which says that there is a letter in it.', ['Raise the flag', 'Lower the flag'], 34),
   ],
   arrest: [
     ['engine.use.cuff', 'Cuff', 'What a button does right now, an order: put handcuffs on this person.', 34],

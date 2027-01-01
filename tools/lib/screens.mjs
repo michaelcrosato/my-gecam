@@ -102,7 +102,7 @@ export const AHEAD = async ({ at, keys = null, stop = '', sheet = false }) => {
   for (let n = 1, warm = 0, still = 0; !s.run.over; n++) {
     if (stop && eye.said.has(stop) && covered()) eye.put = true; if (eye.put && s.run.auto) { s.byItself = false; s.steer(); } // it is asked: from here on nobody touches anything
     const was = s.run.time, to = due(), seen = alone ? to < Infinity && covered() : to - was <= 0.7 && !covered(); if (was >= to && warm >= 40 && covered() === alone) return was; if ((to === Infinity && was > at + 20) || (alone && was >= to && !covered())) return null;
-    if (seen && !warm++) for (const x of e.panes) x.view.electronics.reset(); s.step();
+    if (seen && !warm++) for (const x of e.panes) x.view.electronics.reset(); s.step(); if (seen) s.screens?.frame(1 / 60); /* the page's own round, which the loop makes otherwise: it lays the buttons on the glass as soon as the game has asked for them */
     if (s.run.time > was) still = 0; else if (++still > (seen ? 45 : 10800)) return seen ? was : null; if (e.due) { if (seen) { await e.draw(); await e.idle(); } else e.pictureDebt -= 1; } if (n % 240 === 0) await new Promise((r) => setTimeout(r));
   }
   return null;

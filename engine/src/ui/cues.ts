@@ -1,6 +1,6 @@
-import { letters, show, tongue, width } from '../core/tongue.ts';
+import { letters, show, tongue, width as lettersIn } from '../core/tongue.ts';
 import { fit, type Ink, romText, romWide, type Size, W } from './lettering.ts';
-import { DECODER, DISPLAY, spell } from './rom.ts';
+import { BUILT, DECODER, DISPLAY, spell } from './rom.ts';
 import { STANDARD, type Space } from './space.ts';
 
 /** A caption decoder has 32 columns; captioners kept to about 30 so that nothing touched the edge of the tube. */
@@ -27,17 +27,17 @@ const READING = 15, SHORTEST = 1.3;
  * Pages end where sentences or clauses do, if that is anywhere near.
  */
 export function pages(text: string, set: Setting = DECODED): string[][] {
-  const { columns } = set, words = tongue.words(set.spell(text)).flatMap((w) => cut(w, columns)), n = words.length, wide = words.map((w) => width(w.t));
+  const columns = set.film && /^(?:bn|hi|mr|ne)/.test(tongue.lang) ? Math.round(set.columns * (/^bn/.test(tongue.lang) ? 0.95 /* its vowels are counted */ : 0.76)) /* a printed letter of these is a third wider than a Latin one */ : set.columns, words = tongue.words(set.spell(text)).flatMap((w) => cut(w, columns)), n = words.length, wide = words.map((w) => width(w.t));
   if (!n) return [];
   const length = (i: number, j: number): number => { let l = 0; for (let k = i; k < j; k++) l += wide[k] + (k < j - 1 && words[k].gap ? 1 : 0); return l; }, row = (i: number, j: number): string => words.slice(i, j).map((w, k) => w.t + (k < j - i - 1 ? w.gap : '')).join('');
   /** Best place to break words i..j into two rows; -1 when one row is enough, null when two are not. */
   const split = (i: number, j: number): number | null => {
     if (length(i, j) <= columns) return -1;
     let best: number | null = null, score = Infinity;
-    for (let k = i + 1; k < j; k++) { const a = length(i, k), b = length(k, j); if (a > columns || b > columns) continue; const s = Math.abs(a - b) - (/[,;:.!?，、；：。！？،؛؟]$/.test(words[k - 1].t) ? 7 : 0); if (s < score) { score = s; best = k; } }
+    for (let k = i + 1; k < j; k++) { const a = length(i, k), b = length(k, j); if (a > columns || b > columns) continue; const s = Math.abs(a - b) - (/[,;:.!?，、；：。！？،؛؟।]$/.test(words[k - 1].t) ? (/^(?:zh|ja)/.test(tongue.lang) ? 16 /* there one breaks at the sign first, and for equal length second */ : 7) : 0); if (s < score) { score = s; best = k; } }
     return best;
   };
-  const end = (j: number): number => (j === n || /[.!?。！？؟]["')”’」』）]*$/.test(words[j - 1].t) ? 0 : /[,;:，、；：،؛]$/.test(words[j - 1].t) ? 90 : 320), ideal = Math.min(length(0, n), columns * 1.7);
+  const end = (j: number): number => (j === n || /[.!?。！？؟।]["')”’」』）]*$/.test(words[j - 1].t) ? 0 : /[,;:，、；：،؛]$/.test(words[j - 1].t) ? 90 : 320), ideal = Math.min(length(0, n), columns * 1.7);
   const cost = new Array(n + 1).fill(Infinity) as number[], from = new Array(n + 1).fill(0) as number[];
   cost[0] = 0;
   for (let j = 1; j <= n; j++) for (let i = j - 1; i >= 0 && length(i, j) <= columns * 2 + 1; i--) { if (split(i, j) === null) continue; const short = Math.max(0, ideal - length(i, j)), c = cost[i] + 200 + short * short + end(j); if (c < cost[j]) { cost[j] = c; from[j] = i; } }
@@ -45,13 +45,23 @@ export function pages(text: string, set: Setting = DECODED): string[][] {
   for (let j = n; j > 0; j = from[j]) { const i = from[j], k = split(i, j)!; out.unshift(k < 0 ? [row(i, j)] : [row(i, k), row(k, j)]); }
   return out;
 }
-/** A word that is longer than a row, in pieces of whole letters. */
+/** How much of a row a text takes: its letters. The vowels that Bengali sets beside a consonant count as none and take half a one. */
+const width = (t: string): number => lettersIn(t) + (/\p{Script=Bengali}/u.test(t) ? 0.55 * (t.match(/\p{Mc}/gu)?.length ?? 0) : 0);
+/** In a Japanese phrase a row ends well behind a small word that ends one, に は が から, and badly before an ending or a letter no word begins with. */
+const GOOD = /\P{Script=Hiragana}(?:[がをにはともへでの]|から|まで|より|って)$/u, BAD = /^(?:[がをにはともへでのてただねよかなわぞんしせ]|ます|まし|ませ|です|でし|ない|なかっ|なら|から|まで|って|けど|そう|よう|しか|だけ|ばかり|など)[\p{P}\p{S}]*$|^[らりるれろんっゃゅょぁぃぅぇぉー\p{P}]/u;
+/** Where such a phrase is best parted, in letters from its start; 0: nowhere. */
+export function seamOf(t: string, columns: number): number {
+  const seg: string[] = []; for (const { segment: s, isWordLike } of new Intl.Segmenter('ja', { granularity: 'word' }).segment(t)) if (isWordLike || !seg.length) seg.push(s); else seg[seg.length - 1] += s;
+  let best = 0, least = 60, a = ''; for (let k = 1; k < seg.length; k++) { a += seg[k - 1]; if (width(a) > columns) break; const b = t.slice(a.length), s = (BAD.test(seg[k]!) ? 60 : 0) + (GOOD.test(a) ? 0 : 20) + (width(b) > columns ? 30 : 0) + Math.abs(width(a) - width(b)) / 2; if (s < least) { least = s; best = a.length; } } return best;
+}
+/** A word that is longer than a row, in pieces of whole letters; none begins with a full stop. */
 function cut(w: { t: string; gap: '' | ' ' }, columns: number): { t: string; gap: '' | ' ' }[] {
-  if (width(w.t) <= columns) return [w]; const out: { t: string; gap: '' | ' ' }[] = []; let t = '';
-  for (const l of letters(w.t)) { if (t && width(t + l) > columns) { out.push({ t, gap: '' }); t = ''; } t += l; } return [...out, { t, gap: w.gap }];
+  if (width(w.t) <= columns) return [w]; const at = /^ja/.test(tongue.lang) ? seamOf(w.t, columns) : 0; if (at) return [{ t: w.t.slice(0, at), gap: '' }, ...cut({ t: w.t.slice(at), gap: w.gap }, columns)];
+  const out: { t: string; gap: '' | ' ' }[] = []; let t: string[] = [];
+  for (const l of letters(w.t)) { if (t.length && width(t.join('') + l) > columns) { const last = /^\p{P}/u.test(l) && t.length > 1 ? [t.pop()!] : []; out.push({ t: t.join(''), gap: '' }); t = last; } t.push(l); } return [...out, { t: t.join(''), gap: w.gap }];
 }
 /** Seconds a page has to stand to be read. */
-export const readingTime = (rows: readonly string[]): number => Math.max(SHORTEST, rows.join(' ').length / READING + 0.5);
+export const readingTime = (rows: readonly string[]): number => { const t = rows.join(' '); return Math.max(SHORTEST, Math.max(t.length, lettersIn(t)) / READING + 0.5); }; // a Japanese or Chinese character takes as long as two letters
 
 interface Cue { who: string | null; /** What was said, as the game has it. */ of: string; rows: string[][]; until: number[]; from: number; /** When the voice is through with it. */ heard: number; aside: boolean }
 
@@ -98,7 +108,7 @@ export class Cues {
     if (o.seconds) until[until.length - 1] = Math.max(at, this.t + o.seconds + 0.45);
     // In another language the words are others and the time is the same.
     const said = show('say', text), name = named ? show('who', who!) : who; let shown = { rows, until };
-    if (said !== text || name !== who) { const more = pages(named ? `${name}: ${said}` : said, this.set), all = until[until.length - 1] - this.t, long = more.map((r) => width(r.join(' '))), sum = long.reduce((a, b) => a + b, 0); let to = this.t; if (more.length) shown = { rows: more, until: long.map((n) => (to += (all * n) / sum)) }; }
+    if (said !== text || name !== who) { const more = pages(named ? `${name}${tongue.colon}${said}` : said, this.set), all = until[until.length - 1] - this.t, long = more.map((r) => width(r.join(' '))), sum = long.reduce((a, b) => a + b, 0); let to = this.t; if (more.length) shown = { rows: more, until: long.map((n) => (to += (all * n) / sum)) }; }
     this.list = this.list.filter((c) => c.who !== who || who === null); // the same mouth: the new line replaces the old
     this.list.push({ who, of: text, ...shown, from: this.t, heard: o.seconds ? this.t + o.seconds : shown.until.at(-1)! /* nobody speaks: it is there to be read */, aside: who === null });
     if (!o.noise) this.spoke = { who, at: until[until.length - 1] };
@@ -129,7 +139,7 @@ export function paintCues(c: Ink, rows: readonly string[], bottom: number, mid =
   rows.forEach((r, i) => {
     // The decoder writes into columns: a shorter row starts on a whole cell.
     const left = mid - (wide * cell) / 2 + Math.floor((wide - long[i]) / 2) * cell, y = top + i * pitch;
-    c.fillStyle = '#030303'; c.fillRect(left - cell * 0.8, y, (long[i] + 1.6) * cell, pitch);
+    c.fillStyle = '#030303'; c.fillRect(left - cell * 0.8, y, (long[i] + 1.6) * cell, pitch + (i === rows.length - 1 && BUILT.test(r) ? 2 : 0)); // the feet of Bengali and Hindi letters stand on its edge otherwise
     romText(c, size, r, left, y + 2, { edge: null, fill: '#ececec' });
   });
 }
@@ -150,10 +160,10 @@ export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = 
 }
 
 /** Subtitles of a 16 mm print: small, slightly warm letters with a thin dark edge, no box. Two lines end at 455, or begin at 30 where the foot of the picture is an instrument panel. */
-const TYPE = 24, LEAD = 25, THIRD = 4 / 3;
+const TYPE = 24, THIRD = 4 / 3, /** From row to row. Devanagari and Bengali build up and down: their books set a quarter more. */ lead = (): number => (/^(?:hi|mr|ne|bn)/.test(tongue.lang) ? 30 : 25);
 export const PRINT = { top: 30, bottom: 455, high: 41 } as const;
 /** How much room two rows of it take. */
-export const printHeight = (large = false): number => Math.round(PRINT.high * (large ? THIRD : 1)) + 4;
+export const printHeight = (large = false): number => Math.round((PRINT.high + lead() - 25) * (large ? THIRD : 1)) + 4;
 const measured = (c: Ink, row: string, wide: number, k: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE * k, wide, { min: 20 * k, track: 0.014, word: 0.08 });
 /** From where to where these rows reach, set between two edges. */
 export function printReach(c: Ink, rows: readonly string[], at: { from: number; to: number }, large = false): { from: number; to: number } { c.save(); const half = Math.max(0, ...rows.map((r) => measured(c, r, at.to - at.from, large ? THIRD : 1).width)) / 2, mid = (at.from + at.to) / 2; c.restore(); return { from: mid - half, to: mid + half }; }
@@ -162,7 +172,7 @@ export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly 
   const k = large ? THIRD : 1;
   c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
   rows.forEach((r, i) => {
-    const f = measured(c, r, at.to - at.from, k), y = top ? PRINT.top + foot + (17 + i * LEAD) * k : foot - (rows.length - 1 - i) * LEAD * k;
+    const f = measured(c, r, at.to - at.from, k), y = top ? PRINT.top + foot + (17 + i * lead()) * k : foot - (rows.length - 1 - i) * lead() * k;
     c.save(); c.translate((at.from + at.to) / 2 - f.width / 2, y); if (aside[i]) c.transform(1, 0, -0.21, 1, 0, 0); c.scale(f.squeeze, 1);
     c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.4 * k; c.strokeText(r, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(r, 0, 0);
     c.restore();

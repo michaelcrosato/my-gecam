@@ -8,6 +8,7 @@ import { CardGone, crowded, report } from '../core/report.ts';
 import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import { type Way, waysFor } from '../core/together.ts';
 import { type Kind, languageName, show, tongue, width } from '../core/tongue.ts';
+import { lacks } from './lettering.ts';
 import { sure } from '../input/menu.ts';
 import { type ActionDef, actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, gamepads, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, NAMED, presets, PS, setsOf, watched } from '../input/index.ts';
 import { art, tally, type Card, endingOf, escape, plain } from './art.ts';
@@ -19,7 +20,7 @@ import { badge } from './captions.ts';
 import { Clicks } from './clicks.ts';
 import { FreeCamera } from './free.ts';
 import { separateHands } from './hands.ts';
-import { Hud, ownPress, spoken } from './hud.ts';
+import { Hud, keepTogether, ownPress, spoken } from './hud.ts';
 import { Couch, wayWords } from './join.ts';
 import { mic } from './mic.ts';
 import { checkScreens, Drawn, rowsOf, type Where } from './own-pages.ts';
@@ -112,7 +113,7 @@ export class GameScreens implements Screens {
     this.look = lookOf({ spec: s.spec }); this.reel = new Reel(takesOf(s.spec, s.assets.source.scenes));
     this.hud = Hud.of(canvas, this.input); if (this.bare !== null) { this.hud.bare = this.bare === 'all' ? 'all' : 'most'; const css = document.createElement('style'); css.textContent = '#stage,#stage *{cursor:none!important}#stage>:not(canvas,.veil){display:none!important}'; document.head.append(css); }
     this.takes();
-    stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading'; if (!english()) stage.dataset['words'] = 'told';
+    stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading'; if (!english()) stage.dataset['words'] = 'told'; if (lacks('broadcast', languageName(tongue.lang))) stage.dataset['face'] = 'device';
     stage.append(this.layer, tongue.guide(this.veil));
     this.veil.classList.add('on'); // until the title stands the page's own screen lies over all this (core/loading.ts)
     this.sign('PLAY ▶'); this.hud.onPause = (by) => this.couch.stop(by); this.hud.onSound = (w) => this.sound(w);
@@ -266,7 +267,7 @@ export class GameScreens implements Screens {
     const ways = this.couch.ways, first = ways.length ? 'way0' : this.manual()[0]?.id ?? 'settings', least = Math.max(2, Math.min(...ways.map((w) => w.min))), most = Math.max(...ways.map((w) => w.max));
     // By the browser's own Back where he came from there: else its next Back would lead into this game again.
     const leave = (): false => {
-      const bare = (a: string): string => a.split(/[?#]/)[0]!, to = new URL(this.home, location.href).href; try { sessionStorage.setItem(HAND, this.input.device); } catch { /* then its prompts begin as they always do */ }
+      const bare = (a: string): string => a.split(/[?#]/)[0]!, back = new URL(this.home, location.href), asked = new URLSearchParams(location.search).get('lang'); if (asked) back.searchParams.set('lang', asked); /* the page he came from had named the language, and gets it back, also where this game has not got it */ const to = back.href; try { sessionStorage.setItem(HAND, this.input.device); } catch { /* then its prompts begin as they always do */ }
       if (document.referrer && bare(document.referrer) === bare(to) && history.length > 1) history.go(-1 - (history.state?.deep ?? 0)); else location.href = to; return false; // past the steps a phone's Back is caught with (input/touch.ts)
     };
     this.main = this.open({ className: 'title-menu', root: foot, onBack: this.home ? leave : () => false, items: [
@@ -311,7 +312,7 @@ export class GameScreens implements Screens {
     if (!row.querySelector('.press')) { const p = document.createElement('span'); p.className = 'press'; row.append(p); }
     const at = this.s.lastPlace.now, says = this.over ? (touch ? 'This save cannot be read. Tap again to replace it' : 'This save cannot be read. Press {uiAccept} again to replace it')
       : at ? tongue.line(touch ? 'Go on from {place}' : 'Press {uiAccept} to go on from {place}', { place: amid(at.name) }) : touch ? 'Tap to start' : 'Press {uiAccept} to start';
-    for (const p of this.screen!.querySelectorAll('.press')) p.innerHTML = own(says).replace('{uiAccept}', () => actionGlyphs(this.input, 'uiAccept'));
+    for (const p of this.screen!.querySelectorAll('.press')) p.innerHTML = own(says).replace(/\{uiAccept\}([\p{Po}\p{Pe}]*)/u, (_, sign: string) => (sign ? `<span class="with">${actionGlyphs(this.input, 'uiAccept')}${sign}</span>` : actionGlyphs(this.input, 'uiAccept'))); // a comma stays at the button
     const odd = (this.odd = this.input.unsupportedPad);
     this.screen?.querySelector('.odd')?.remove();
     if (odd) this.screen?.append(div('odd', own(tongue.line('The browser does not know this controller: {name}', { name: odd.replace(/\s*\(.*$/, '') }))));
@@ -399,8 +400,8 @@ export class GameScreens implements Screens {
   private languages(): void { const m = this.open({ title: 'Language', className: 'page languages', items: [...tongue.languages.map((l) => ({ id: `lang-${l}`, label: languageName(l), onSelect: () => (l === tongue.lang ? m.close() : tongue.choose(l)) }))] }); if (tongue.languages.includes(tongue.lang)) m.model.focus(`lang-${tongue.lang}`); }
   /** A page to read, closed by any of the usual buttons. `html` is asked again when he takes something else into his hands, or has changed its buttons or their pictures. */
   private sheet(name: string, html: () => string, cls: string, heads?: Kind): void {
-    const m = this.open({ title: name, heads, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html());
-    const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
+    const m = this.open({ title: name, heads, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html()), holds = (): void => { for (const p of body.querySelectorAll<HTMLElement>('.words p')) keepTogether(p); }; holds();
+    const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); holds(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
     body.dataset['noswipe'] = '';
     m.el.querySelector('.menu-list')!.before(body);
     // Either stick, the arrows and the wheel turn the page; the menu itself has only one item. While there is more below the edge, the page says so.

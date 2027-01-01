@@ -1,11 +1,12 @@
 // node lab/make.mjs   The start page as 52in1.com/lab has it: PACKAGE/games/gecam/, one folder with the page, its footage and the finished games, and PACKAGE/covers/gecam/.
-// Before it: ./gecam package for BACKLOT and each of the seven games, ./gecam build games/interview, node lab/film.mjs. Then, over there: pnpm ingest <this folder>/PACKAGE
+// Its words in ten other languages: lab/words/<code>.json (node lab/words.mjs). Before it: ./gecam package for BACKLOT and each of the seven games, ./gecam build games/interview, node lab/film.mjs. Then, over there: pnpm ingest <this folder>/PACKAGE
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 import { loadingScreen, stagesOf, TEXT } from '../tools/lib/loading.mjs';
 import { encodePng } from '../tools/lib/png.mjs';
 import { glyph } from '../engine/src/input/glyphs.ts';
 import { DISPLAY, dots, romSVG } from '../engine/src/ui/rom.ts';
+import { blocks } from './words.mjs';
 
 const HERE = import.meta.dirname, ROOT = path.join(HERE, '..'), RAW = path.join(HERE, 'out/raw'), OUT = path.join(HERE, 'PACKAGE/games/gecam'), COVERS = path.join(HERE, 'PACKAGE/covers/gecam');
 const GAMES = { backlot: 'tape', 'night-ferry': 'tape', 'lights-out': 'tape', 'big-feet': 'station', wangan: 'race', kestrel: 'film', warrant: 'evidence', tape4: 'tape' }, WHO = { model: 'Claude Opus 5.6', effort: 'max', harness: 'Claude Code' };
@@ -39,7 +40,8 @@ for (const f of fs.readdirSync(RAW).filter((x) => x.endsWith('.mkv') && !x.inclu
 // ---- the page
 const fonts = ['broadcast', 'hand', 'typewriter', 'race', 'gothic-jp', 'film']; for (const f of fonts) fs.copyFileSync(path.join(ROOT, 'library/fonts', `${f}.woff2`), path.join(OUT, 'fonts', `${f}.woff2`));
 const css = read('page/page.css').replace('{{loading-css}}', () => loadingScreen({ title: '', text: TEXT, stages: stagesOf(), id: '' }).css.trim()), js = read('page/page.js').replace('{{glyphs}}', () => JSON.stringify({ cross: glyph('cross'), a: glyph('cross', 'xbox'), enter: glyph('Enter', 'playstation', 'Enter') }));
-const html = read('page/index.html').replace('{{css}}', () => css).replace('{{js}}', () => js).replace('{{loading}}', () => loads.join('\n')).replace(/\{\{rom:([^}]*)\}\}/g, (_, t) => romSVG(t)).replace(/\{\{(\w+)\}\}/g, (_, k) => ({ ...WHO, saves: saves.join(', ') })[k] ?? stop(`{{${k}}} in the page`));
+const words = blocks(); if (words.missing.length) console.log(`The start page is not whole in every language, and shows English there: ${words.missing.slice(0, 12).join('; ')}${words.missing.length > 12 ? ` and ${words.missing.length - 12} more` : ''}. node lab/words.mjs says what to do.`);
+const html = read('page/index.html').replace('{{words}}', () => words.html).replace('{{css}}', () => css).replace('{{js}}', () => js).replace('{{loading}}', () => loads.join('\n')).replace(/\{\{rom:([^}]*)\}\}/g, (_, t) => romSVG(t)).replace(/\{\{(\w+)\}\}/g, (_, k) => ({ ...WHO, saves: saves.join(', ') })[k] ?? stop(`{{${k}}} in the page`));
 if (saves.length > 16 || saves.join(', ').length > 300) stop(`hub:saves would have ${saves.length} names in ${saves.join(', ').length} letters: 52in1 takes 16 in 300`);
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 

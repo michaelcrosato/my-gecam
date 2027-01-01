@@ -265,7 +265,7 @@ export function sure(input: Input<any>, id: string, label: string, then: () => v
 }
 
 // ---- ready-made settings ---------------------------------------------------------------------------------------------------
-const pct = (v: number): string => `${Math.round(v * 100)}%`;
+const pct = (v: number): string => tongue.percent(v);
 export type Assist = 'aim' | 'fire' | 'throttle' | 'gears';
 /** One press for on and one for off, or for as long as the button is down, or either: for what one does for a while. The player's choice, for each of these actions. */
 function holdOrPress(input: Input<any>, names: readonly string[]): MenuItem[] {
@@ -372,7 +372,7 @@ export const MENU_CSS = `
 .menu-help{display:flex;gap:1.2em}
 .menu-help button{all:unset;display:flex;align-items:center;gap:.4em;cursor:pointer;min-height:44px}
 .menu-help .glyph{height:1.7em}
-.menu-arrow{font-size:1.6em;line-height:1}[dir=rtl] .menu-arrow{transform:scaleX(-1)}
+.menu-arrow{font-size:1.6em;line-height:1}
 .menu.free{background:none;padding:0;touch-action:none}
 .menu.free .menu-list{position:absolute;inset:0;width:auto;overflow:visible;pointer-events:none}
 .menu-item.at{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:#131418cc;border:.1em solid #f6f4ee88}

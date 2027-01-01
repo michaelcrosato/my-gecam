@@ -1,4 +1,4 @@
-import { letters, show, tongue, unspaced, width } from '../core/tongue.ts';
+import { letters, show, SPACES, tongue, unspaced, width } from '../core/tongue.ts';
 import type { Input } from '../input/index.ts';
 import { type Control, controlsFor, controlsForAll, NAMED } from '../input/prompts.ts';
 import { PRINT, printHeight } from './cues.ts';
@@ -6,7 +6,7 @@ import { paintPlate, type Plate, plate, type Print } from './keys.ts';
 import { BUILT, FACE, type Face, fontOf, type Ink, isJapanese, type Paint, romText, romWide, type Size } from './lettering.ts';
 import { paintBox } from './network.ts';
 import { AIR, faceOf, meets, type Rect, type Room } from './room.ts';
-import { DISPLAY, flow } from './rom.ts';
+import { DISPLAY, flow, gapOf } from './rom.ts';
 import type { Space } from './space.ts';
 import type { Style } from './style.ts';
 
@@ -48,7 +48,7 @@ export type Hands = Input<any> | readonly Input<any>[];
 /** Splits a text where a row may end, and puts the buttons of the device in hand where it names actions; for several those of each, with a stroke between them. */
 export function tokensOf(input: Hands, text: string): Token[] {
   const all = [input].flat() as Input<any>[];
-  return text.trim().split(/\s+/).filter(Boolean).flatMap((part): Token[] => {
+  return text.trim().split(SPACES).filter(Boolean).flatMap((part): Token[] => {
     if (!part.includes('{')) return words(part); const out: Token[] = [], loose = unspaced(part); let at = 0;
     // What touches a button stays with it. Writing without spaces touches everywhere: there only a full stop stays, and a bracket that opens before it.
     const add = (bits: readonly Bit[]): void => { const last = out.at(-1), end = last?.bits.at(-1), [b] = bits; if (last && (!loose || (isWord(b) && !/[\p{L}\p{N}]/u.test(b.word)) || (isWord(end!) && /[(\[「『【《（“‘]$/.test(end.word)))) last.bits.push(...bits); else out.push({ bits: [...bits], tight: !!last }); };
@@ -66,7 +66,7 @@ function wordsOf(input: Hands, l: Line): Token[] {
 function pieceOf(whole: Token[], n: number, pieces: number): Token[] {
   const all = whole.flatMap((t): Token[] => { const [b] = t.bits; return t.bits.length === 1 && isWord(b) && unspaced(b.word) ? apart(b.word).map((word, i) => ({ bits: [{ ...b, word }], tight: i > 0 || !!t.tight })) : [t]; }), of = Math.min(pieces, all.length);
   const upTo = [0]; for (const t of all) upTo.push(upTo.at(-1)! + 1 + t.bits.reduce((k, b) => k + (isWord(b) ? width(b.word) : 1), 0)); const sum = upTo.at(-1)!, keyed = (t: Token): boolean => t.bits.some((b) => !isWord(b)), cuts = [0];
-  const price = (j: number): number => { const { word = '' } = all[j - 1].bits.at(-1) as { word?: string }; return /[.!?。！？؟]$/.test(word) ? 0 : /[,;:、，；：،؛]$/.test(word) ? 0.05 : keyed(all[j - 1]) || keyed(all[j]) ? 0.25 : 0.15; };
+  const price = (j: number): number => { const { word = '' } = all[j - 1].bits.at(-1) as { word?: string }; return /[.!?。！？؟।]$/.test(word) ? 0 : /[,;:、，；：،؛]$/.test(word) ? 0.05 : keyed(all[j - 1]) || keyed(all[j]) ? 0.25 : 0.15; };
   for (let i = 1; i < of; i++) { let best = 0, least = Infinity; for (let j = cuts[i - 1] + 1; j < all.length; j++) { const cost = Math.abs(upTo[j] / sum - i / of) + price(j); if (cost < least) { least = cost; best = j; } } cuts.push(best || all.length); }
   return all.slice(cuts[Math.min(n, of - 1)], cuts[n + 1] ?? all.length);
 }
@@ -159,18 +159,18 @@ interface Laid { w: number; h: number; /** Everything that stands there. */ line
 interface Sized { bits: { x: number; bit: Bit; plate?: Plate }[]; w: number; key: boolean; /** Air before it, unless it begins a row. */ gap: number }
 /** Breaks tokens into rows no longer than `most`, and not between a button and the words it belongs to. */
 function lay(c: Ink, hand: Hand, pad: Pad, title: Token[], text: Token[], most: number): Laid {
-  const { gap, pitch, tall } = hand, room = most - pad[0] - pad[2], close = 3, line = [...title, ...text].flatMap((t) => t.bits.map((b) => (isWord(b) ? b.word : ''))).join(' '), back = flow(line) === 'rtl';
+  const { gap, pitch, tall } = hand, air = hand.fixed ? gapOf(SMALL.rom, [...title, ...text].flatMap((t) => t.bits.map((b) => (isWord(b) ? b.word : ''))).join(' '), SMALL.dx, SMALL.dy) : gap, room = most - pad[0] - pad[2], close = 3, line = [...title, ...text].flatMap((t) => t.bits.map((b) => (isWord(b) ? b.word : ''))).join(' '), back = flow(line) === 'rtl';
   /** From right to left, but keys that belong together lie as they do on the keyboard. */
   const mirror = (bits: readonly Bit[]): Bit[] => { const runs: Bit[][] = []; for (const b of bits) if (!isWord(b) && runs.length && !isWord(runs.at(-1)![0])) runs.at(-1)!.push(b); else runs.push([b]); return runs.reverse().flat(); };
   const sized = (t: Token): Sized[] => {
     let x = 0; const bits = (back ? mirror(t.bits) : t.bits).map((bit) => { const p = isWord(bit) ? null : plate(bit, hand.print), at = { x, bit, ...(p ? { plate: p } : {}) }; x += (p ? p.w : hand.wide(c, (bit as { word: string }).word, line)) + close; return at; }), w = x - close, one = t.bits[0];
     if (w > room && t.bits.length === 1 && isWord(one)) { const l = apart(one.word); if (l.length > 1) return l.flatMap((word, i) => sized({ bits: [{ ...one, word }], tight: i > 0 || !!t.tight })); }
-    return [{ bits, w, key: t.bits.some((b) => !isWord(b)), gap: t.tight ? 0 : gap }];
+    return [{ bits, w, key: t.bits.some((b) => !isWord(b)), gap: t.tight ? 0 : air }];
   };
   const long = (p: readonly Sized[]): number => p.reduce((n, t, i) => n + t.w + (i ? t.gap : 0), 0);
   const fold = (all: Sized[]): Sized[][] => {
     // A button, the short word before it and the one after it are one piece, if that does not get too long.
-    const pieces: Sized[][] = []; for (const [i, t] of all.entries()) { const last = pieces.at(-1), kept = last && (all[i - 1].key || (t.key && all[i - 1].w < gap * 8)) && long([...last, t]) < room * 0.62; if (kept) last.push(t); else pieces.push([t]); }
+    const pieces: Sized[][] = []; for (const [i, t] of all.entries()) { const last = pieces.at(-1), before = all[i - 1]?.bits.at(-1)?.bit, names = t.key && !!before && isWord(before) && /[:：]$/.test(before.word) /* "Torch: [F]": that button belongs to this word, and not to the next one */, kept = last && (all[i - 1].key || (t.key && all[i - 1].w < gap * 8) || names) && long([...last, t]) < room * (names ? 0.9 : 0.62); if (kept) last.push(t); else pieces.push([t]); }
     // As few rows as there can be; of all ways to do that the one with rows of about the same length, rather broken where a sentence or a clause ends.
     const n = pieces.length, upTo = [0]; for (const p of pieces) upTo.push(upTo.at(-1)! + p[0].gap + long(p)); const wide = (i: number, j: number): number => upTo[j] - upTo[i] - pieces[i][0].gap; let few = 1; for (let i = 0, j = 1; j <= n; j++) if (j > i + 1 && wide(i, j) > room) { few++; i = j - 1; } if (few < 2) return [pieces.flat()];
     const ends = (j: number): boolean => { const { bit } = pieces[j - 1].at(-1)!.bits.at(-1)!; return j === n || (isWord(bit) && /[.,;:!?。、，；：！？،؛؟]$/.test(bit.word)); }, row = (i: number, j: number): number => { const w = wide(i, j) / room; return (w <= 1 ? w * w : j - i > 1 ? Infinity : 4) + (ends(j) ? 0 : 0.12); };
@@ -199,7 +199,7 @@ const NARROW = 45;
 export const PATIENCE = 3;
 const LOST = { offer: 40, hint: 1, tip: 5, goal: 2 }, ON_OWN = 45;
 /** What a held button needs under its line. Air above and below a message, or it would read as one more of the camera's own readings; air beside a prompt, or it would read as one row with the date. */
-const BAR = 11, APART = 15, SIDE = 16;
+const BAR = 11, APART = 15, SIDE = 26 /* more than between a key and its word, or nobody sees which belongs to which */;
 interface Stands { key: string; x: number; y: number; /** Which of its shapes it has. */ n: number; /** It has given way once already: more than that nobody who reads can be asked for. */ moved: boolean; /** The take it got its place in. */ take: number }
 interface Found { x: number; y: number; n: number; /** It lies on what the game has drawn. */ own: boolean; cost: number }
 

@@ -9,12 +9,12 @@ export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 const two = (n: number): string => String(n).padStart(2, '0');
 
 /** "OCT.22 1994", and where months have no names but numbers, 1994.10.22, as cameras for Japan and China wrote it. */
-const dated = (y: number, mo: number, d: number): string => { const name = tongue.month(mo - 1); return /\d/.test(name) ? `${y}.${two(mo)}.${two(d)}` : `${name}.${String(d).padStart(2)} ${y}`; };
+const dated = (y: number, mo: number, d: number): string => { const name = tongue.month(mo - 1); return /\d/.test(name) ? `${y}.${two(mo)}.${two(d)}` : /^(?:ar|fa|ur)/.test(tongue.lang) ? `${d} ${name} ${y}` : !/^en/.test(tongue.lang) && name.toLowerCase() === tongue.month(mo - 1, true).toLowerCase() ? `${name} ${d} ${y}` /* a stop says that something is missing, and of MAI there is nothing */ : `${name}.${String(d).padStart(2)} ${y}`; };
 /** What each machine writes, line by line. `lines` are in the player's language already; `lights` is the L of a police recorder: blue lights are on. */
 export function stampRows(style: StampStyle, time: string, o: { lines?: readonly string[]; lights?: boolean } = {}): string[] {
   const m = /^(\d+)-(\d+)-(\d+) (\d+):(\d+)(?::(\d+))?/.exec(time);
   if (!m) return [...(o.lines ?? [])];
-  const [y, mo, d, h, mi, s] = m.slice(1).map((v) => +(v ?? 0)), clock = `${two(h)}:${two(mi)}:${two(s)}`, date = `${two(mo)}-${two(d)}-${two(y % 100)}`, own = o.lines ?? [];
+  const [y, mo, d, h, mi, s] = m.slice(1).map((v) => +(v ?? 0)), clock = `${two(h)}:${two(mi)}:${two(s)}`, date = [...tongue.order].map((k) => two(k === 'm' ? mo : k === 'd' ? d : y % 100)).join('-') /* as the label of the tape has it: 02-09 is the ninth of February in one country and the second of September in the next */, own = o.lines ?? [];
   switch (style) {
     case 'camcorder': return [...own, tongue.day24 ? `${two(h)}:${two(mi)}` : `${h < 12 ? 'AM' : 'PM'}${String(h % 12 || 12).padStart(3)}:${two(mi)}`, dated(y, mo, d)];
     case 'dashcam': return [...own, `M ${clock}`, `${o.lights === false ? ' ' : 'L'}${date}`];

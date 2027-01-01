@@ -10,8 +10,8 @@ import { PEOPLE, type Key, type Slip, type Traveller } from './people.ts';
 const NIGHTS: [Key, Slip][] = [['hallett', 'trunk'], ['amory', 'trade'], ['pell', 'date'], ['pell', 'trunk'], ['hallett', 'trade'], ['amory', 'date'], ['amory', 'trunk'], ['pell', 'trade'], ['hallett', 'date']];
 
 /** What a later start must know. `slip`: what gives the liar away tonight. `odd`: 0 or 1, which questions and trunks it is. `call`: after whose car the office speaks of the coat again, if the liar has gone aboard by then.
- *  `next`: the car that comes now; as many as there are cars: the ferry has gone. `spent`: seconds at the barrier, in which the skiff has taken in water. */
-interface Night { order: Key[]; liar: Key; slip: Slip; odd: number; call: number; held: Key[]; passed: Key[]; next: number; spent: number }
+ *  `next`: the car that comes now; as many as there are cars: the ferry has gone. `spent`: seconds at the barrier, in which the skiff has taken in water. `time`: seconds since the tape began. */
+interface Night { order: Key[]; liar: Key; slip: Slip; odd: number; call: number; held: Key[]; passed: Key[]; next: number; spent: number; time: number }
 
 /** Where the skiff may lie: out of the harbour and then to the right, straight on, to the left. */
 const ADRIFT: [number, number][] = [[-105, 300], [45, 345], [150, 285]];
@@ -61,7 +61,8 @@ export default game({
     const others = g.rng.shuffle((['hallett', 'amory', 'pell'] as Key[]).filter((key) => key !== liar)), mixed = g.rng.shuffle<Key>([liar, ...others]), aim = g.rng.int(0, 2), later = g.rng.int(0, 1);
     const order: Key[] = scene === 'drivers' ? mixed : g.seed === 1 ? ['tibbs', others[0], liar, others[1]] : mixed.toSpliced(g.rng.int(2, 3), 0, 'tibbs');          // later he comes late: then what he has seen can turn a decision over
     const from = g.from as Night | null;
-    const night: Night = from ? { ...from, held: [...from.held], passed: [...from.passed] } : { order, liar, slip, odd, call: order.indexOf(liar) + (g.seed === 1 ? 0 : later), held: [], passed: [], next: 0, spent: 0 };
+    const night: Night = from ? { ...from, held: [...from.held], passed: [...from.passed], time: from.time ?? 0 /* a place kept by an older build has none */ } : { order, liar, slip, odd, call: order.indexOf(liar) + (g.seed === 1 ? 0 : later), held: [], passed: [], next: 0, spent: 0, time: 0 };
+    if (from?.time) g.sky.time = new Date(Date.UTC(1988, 10, 19, 21, 32, Math.round(from.time))).toISOString().slice(0, 19).replace('T', ' ');          // whoever goes on finds the clock where it was
     if (scene && scene !== 'drivers' && !from) {
       for (const key of night.order) (key === night.liar && g.args.held ? night.held : night.passed).push(key);
       night.next = night.order.length; night.spent = 240;
@@ -103,8 +104,9 @@ export default game({
       if (t.key === 'tibbs') for (const [px, py, pz, f] of [[-0.42, 0.78, 1.2, 5], [0.3, 0.78, 1.25, 175], [-0.05, 1.19, 1.2, 92], [0.35, 0.78, 2.1, 90]]) g.props.add('lobster_pot', { on: t.car.object, at: [px, py, pz], facing: f });
       t.trunk = new THREE.Object3D(); t.trunk.position.set(0, t.key === 'amory' ? 0.85 : 0.6, t.key === 'amory' ? 2.35 : 1.95); t.car.object.add(t.trunk);
       t.state = 'coming';
-      g.player.usable(t.p, { label: 'Talk to the driver', reach: 3.2, when: () => s.front === t && !s.busy, use: () => { g.run(() => talk(t)); } });
-      g.player.usable(t.trunk, { label: t.key === 'tibbs' ? 'Look at the load' : 'Look in the trunk', reach: 3.1, when: () => s.front === t && t.asked.has('trunk') && !s.busy, use: () => { g.run(() => look(t)); } });
+      g.player.usable(t.p, { label: 'Talk to the driver', reach: 3.2, when: (who) => s.front === t && !s.busy && !(t.asked.has('trunk') && !t.asked.has('seen') && who.position.z < t.car.position.z - 1.2), use: () => { g.run(() => talk(t)); } });
+      const corner = (x: number) => { const o = new THREE.Object3D(); o.position.copy(t.trunk.position).add(new THREE.Vector3(x, 0.1, 0.35)); t.car.object.add(o); return o; };          // whoever stands beside the open lid has the pillar before the middle of it
+      for (const at of [t.trunk, corner(-0.75), corner(0.75)]) g.player.usable(at, { label: t.key === 'tibbs' ? 'Look at the load' : 'Look in the trunk', reach: at === t.trunk ? 3.1 : 1.9, when: () => s.front === t && t.asked.has('trunk') && !s.busy, use: () => { g.run(() => look(t)); } });
       // she may change her mind, both ways, as long as the ferry is there
       const still = () => s.stage === 'barrier' && t.car.parked && !s.busy;
       g.player.usable(t.car.object, { label: `Let ${who.name} go after all`, reach: 4.8, when: () => still() && t.state === 'bay' && t.car.position.z < 20, use: () => { g.run(() => release(t)); } });
@@ -167,7 +169,7 @@ export default game({
       if (!full) o.bay = 'Hold this car in the bay';
       o.wait = 'Not yet';
       s.busy = true;
-      const pick = g.ui.ask(!t.asked.has('papers') ? 'You have not seen any papers. Let it through?' : full ? `${t.who.name}: let through? The bay is full.` : `${t.who.name}: let through, or hold?`, o);
+      const pick = g.ui.ask(full ? `${t.who.name}: let through? The bay is full.` : !t.asked.has('papers') ? 'You have not seen any papers. Let it through?' : `${t.who.name}: let through, or hold?`, o);
       s.asking = 'gate'; s.since = g.time; yield pick; s.asking = null; s.busy = false;
       if (pick.value !== 'go' && pick.value !== 'bay') return;
       g.input.rumble({ strong: 0.3, weak: 0.5, seconds: 0.15 }); g.log(`${t.key}: ${pick.value}${t.lies ? ' (the liar)' : ''}`); t.state = pick.value;
@@ -266,11 +268,12 @@ export default game({
       g.run(function* () { for (;;) { yield 30; if (s.stage !== 'close') return; g.ui.tell('Switch off the lights, in the booth'); } });
       yield () => !booth.on; yield 2.8;
     }
-    g.player.usable(booth.pull, { label: 'Switch off the lights', reach: 2.4, when: () => s.stage === 'close' && booth.on, use() { booth.on = false; g.ui.goal(''); g.sound.play('switch_light', { at: booth.pull }); } });
+    for (const at of [booth.pull, booth.house]) g.player.usable(at, { label: 'Switch off the lights', reach: at === booth.pull ? 2.4 : 3.2,          // at its door and all round it: nobody who is told "in the booth" looks for a window first
+      when: () => s.stage === 'close' && booth.on, use() { booth.on = false; g.ui.goal(''); g.sound.play('switch_light', { at: booth.pull }); } });
 
     function* voice() {
       s.stage = 'voice'; booth.on = false; s.calledAt = g.time; s.out = adrift();
-      g.checkpoint('The voice on the radio', { ...night, next: cars.length } satisfies Night);
+      g.checkpoint('the voice on the radio', { ...night, next: cars.length, time: night.time + g.time } satisfies Night);
       const { p } = s.out, lost = (text: string) => p.say(text, { radio: 'far', must: true });
       const hiss = g.sound.play('radio_static', { gain: 0.4 }); yield 1.5;
       if (!from) { yield lost(real.lines.first); yield doyle('This is Port Alder. Who is that?'); }              // who comes back from a loss has heard that
@@ -280,7 +283,7 @@ export default game({
       g.ui.goal('Take the rescue boat at the jetty');
       yield abel('I can see a lamp, out past the bell buoy. Take the boat, Doyle!');
       if (caught()) { yield lou.say(real.told[aim], { radio: true, must: true }); g.ui.tell(WHERE[aim]); } else g.ui.tell('Look for a lamp, past the bell');
-      g.run(function* () { yield 40; if (!g.player.vehicle && s.stage === 'voice') yield abel('The jetty, Doyle! Behind the life ring!'); });
+      g.run(function* () { for (const wait of [4, 35]) { yield wait; if (g.player.vehicle || s.stage !== 'voice') return; if (g.player.position.distanceTo(launch.position) > 14) yield abel('The jetty, Doyle! Behind the life ring!'); } });          // by night nobody sees it from the booth
       g.run(function* () { yield () => s.out!.skiff.flooded > 0.6; if (launch.position.distanceTo(p.position) > 60) yield lost(real.lines.seats); });
       yield () => g.player.vehicle === launch || s.out!.skiff.flooded > 0.95;
     }
@@ -310,12 +313,14 @@ export default game({
       yield () => near() < 15 || skiff.flooded > 0.95;
       // the skiff has had enough
       s.stage = 'water'; p.doing = null; shout(real.lines.going);
-      yield () => sea.swims(p); g.ui.goal(real.reach);
+      yield () => sea.swims(p); if (g.player.vehicle) g.ui.goal(real.reach);
       g.player.boards(launch, { in: 'Take the wheel', out: 'Let go of the wheel', when: () => s.stage === 'water' && near() > 7 });
       g.run(function* () {                                          // she lets go and throws the anchor out: else the boat runs on, and nobody swims that fast
+        if (!g.player.vehicle) { yield () => !!g.player.vehicle || s.stage !== 'water'; if (s.stage === 'water') g.ui.goal(real.reach); }          // she is still ashore
         while (s.stage === 'water') {
           yield () => !g.player.vehicle || s.stage !== 'water'; if (s.stage !== 'water') return;
-          launch.moored = true; s.side = beside(); g.ui.goal(s.side < 0 ? 'Look over the left side' : 'Look over the right side');
+          launch.moored = true; s.side = beside(); yield () => near() < 5 || !!g.player.vehicle || s.stage !== 'water'; if (s.stage !== 'water') return; if (g.player.vehicle) continue;
+          g.ui.goal(s.side < 0 ? 'Look over the left side' : 'Look over the right side');
           g.run(function* () {                                      // he is down there below the rail: once he is alongside, her eyes go to him, and then they are hers again
             yield () => near() < 2.7 || !!g.player.vehicle || s.stage !== 'water'; if (g.player.vehicle || s.stage !== 'water') return;
             s.eyes = p.joint('head'); yield 1.8; if (s.stage === 'water') s.eyes = null;
@@ -388,7 +393,7 @@ export default game({
     },
   },
 
-  resume: (g, { s }) => (s.stage === 'aboard' || s.stage === 'over' ? null : { ...s.night, next: s.stage === 'barrier' ? s.night.next : s.cars.length }),
+  resume: (g, { s }) => (s.stage === 'aboard' || s.stage === 'over' ? null : { ...s.night, next: s.stage === 'barrier' ? s.night.next : s.cars.length, time: s.night.time + g.time }),
 
   update(g, { s, points, list }) {
     const dt = 1 / 60, { ferry, out } = s;

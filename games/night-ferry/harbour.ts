@@ -136,12 +136,12 @@ export function harbour(g: Game) {
   // ---- the barrier, the booth, the lamps. `at` of the gate is the middle of its free way: the yellow post stands at x 2.9, the thin one at -2.9
   const gate = g.props.opens('boom_gate', { at: [0, -9], facing: 0, width: 5.6, prompt: false });
   const post = new THREE.Object3D(); put(post, 3, 1.1, -9, { solid: false });
-  g.props.add('guard_booth', { at: [7.4, -6.6], facing: 270 });
+  const house = g.props.add('guard_booth', { at: [7.4, -6.6], facing: 270 });
   const bulb = g.light.lamp({ kind: 'bulb', lm: 2200, kelvin: 2700, at: [7.4, 2.35, -6.6] }), pull = new THREE.Object3D(); put(pull, 5.8, 1.3, -6.6, { solid: false });
   const [mine] = [[4.9, -12.6, 270], [-14, -14.5, 180], [15.6, 16.6, 90], [-7, 18.3, 90], [5.5, -44, 270]].map(([x, z, f]) => g.props.add('street_lamp_arm', { at: [x, z], facing: f, lit: true }));
   const work = g.props.add('work_light', { at: [5.2, -14.6], facing: [0, -16.6], lit: true });
   /** All the light at the barrier goes by one switch in the booth. */
-  const lights = [bulb, ...mine.userData.lamps, ...work.userData.lamps] as { on: boolean }[], booth = { pull, stand: [4.6, -6.6] as [number, number], get on() { return lights[0].on; }, set on(v) { for (const l of lights) l.on = v; } };
+  const lights = [bulb, ...mine.userData.lamps, ...work.userData.lamps] as { on: boolean }[], booth = { house, pull, stand: [4.6, -6.6] as [number, number], get on() { return lights[0].on; }, set on(v) { for (const l of lights) l.on = v; } };
 
   // ---- the bay: a shed of corrugated iron with a lamp over its door, and Lou, who looks after whoever is held
   put(box(15, 5, 8, g.props.material('metal_corrugated')), -19, 2.5, -19.5); put(box(15.6, 0.2, 8.8, paint('#2b2a28')), -19, 5.1, -19.4);

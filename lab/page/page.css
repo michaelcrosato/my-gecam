@@ -5,13 +5,14 @@
 @font-face{font-family:Race;src:url(fonts/race.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Gothic;src:url(fonts/gothic-jp.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Film;src:url(fonts/film.woff2) format("woff2");font-display:swap}
-:root{--blue:#1a27a6;--ink:#f1eee4;--deep:#111a78;color-scheme:dark;
+:root{--sans:Broadcast,"Helvetica Neue",Arial,sans-serif;--hand:Hand,"Marker Felt","Segoe Print",cursive;--typed:Typewriter,"Courier New",monospace;--race:Race,"Arial Black",Arial,sans-serif;--film:Film,Palatino,Georgia,serif;
+ --blue:#1a27a6;--ink:#f1eee4;--deep:#111a78;color-scheme:dark;
  /* The picture is 4:3 and as high as the window; what is left beside it is the menu. --u: a hundredth of the window's height, less in a narrow column. */
  --pw:min(133.34dvh,100vw - max(300px,25vw));--cw:calc(100vw - var(--pw));--u:max(6.6px,min(1dvh,var(--cw)/45));--pad:calc(var(--u)*4)}
 *{box-sizing:border-box;margin:0;padding:0}
 html{background:var(--blue);-webkit-text-size-adjust:100%;scrollbar-width:none;overscroll-behavior:none}
 html::-webkit-scrollbar{display:none}
-body{overflow-x:clip;font:400 max(calc(var(--u)*2.15),15.5px)/1.34 Broadcast,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--blue);-webkit-tap-highlight-color:transparent}
+body{overflow-x:clip;font:400 max(calc(var(--u)*2.15),15.5px)/1.34 var(--sans);color:var(--ink);background:var(--blue);-webkit-tap-highlight-color:transparent}
 ul{list-style:none}button{font:inherit;color:inherit;background:none;border:0;text-align:start;width:100%}i{font-style:normal}a{color:inherit}
 
 #tv{position:fixed;inset:0 0 0 auto;width:var(--pw);overflow:hidden;background:var(--blue);touch-action:pan-y}
@@ -48,36 +49,36 @@ section p{max-width:36em;text-wrap:pretty;margin-bottom:calc(var(--u)*2.4)}
 .six{position:absolute;right:1em;top:calc(var(--u)*.6);width:calc(var(--u)*6.3);height:calc(var(--u)*6.3);border-radius:50%;display:grid;place-items:center;font:italic 400 calc(var(--u)*4.4)/1 Broadcast;color:var(--blue);background:var(--ink);padding-right:.12em}
 .station.on .six{color:#fff;background:linear-gradient(#3a62d8,#101f70);box-shadow:inset 0 0 0 calc(var(--u)*.5) #fff,0 calc(var(--u)*.3) 0 #050a2c}
 
-.race .name{font:400 calc(var(--u)*4.05)/1 Race;letter-spacing:-.01em;position:relative}
+.race .name{font:400 calc(var(--u)*4.05)/1 var(--race);letter-spacing:-.01em;position:relative}
 .race::before{background:#0a0a0c}.race .tag{left:1.1em;top:calc(var(--u)*-.8);z-index:1;display:flex;font:400 calc(var(--u)*1.75)/1.4 Gothic;transform:skewX(-12deg)}
 .tag b{font-weight:400;padding:0 .5em}.tag b:first-child{background:#f2c81e;color:#0a0a0c}.tag b+b{background:#c4152c}
 .race.on .name{padding-top:calc(var(--u)*1);-webkit-text-stroke:calc(var(--u)*.55) #c4152c;paint-order:stroke fill}.race.on .about{color:#f5d633;transform:skewX(-10deg)}
 
-.film .name{font:400 calc(var(--u)*3.3)/1.08 Film;letter-spacing:.05em}.film .about{font-family:Film;line-height:1.22}
+.film .name{font:400 calc(var(--u)*3.3)/1.08 var(--film);letter-spacing:.05em}.film .about{font-family:var(--film);line-height:1.22}
 .film::before{background:#17120d}.film.on{color:#f3ecdb}.film.on .about{border-top:max(1px,calc(var(--u)*.14)) solid #f3ecdb80;padding-top:calc(var(--u)*.25);margin-top:calc(var(--u)*-.25)}
 
-.evidence .name{font:400 calc(var(--u)*6)/1 Typewriter;letter-spacing:-.04em}.evidence .about{font-family:Typewriter;letter-spacing:-.045em}
+.evidence .name{font:400 calc(var(--u)*6)/1 var(--typed);letter-spacing:-.04em}.evidence .about{font-family:var(--typed);letter-spacing:-.045em}
 .evidence::before{background:#e6ddc9;box-shadow:inset 0 0 0 calc(var(--u)*.5) #e6ddc9,inset 0 0 0 calc(var(--u)*.75) #b3202a;transform:rotate(.7deg);inset:calc(var(--u)*-.6) 0 calc(var(--u)*-.2)}
-.evidence::after{content:"EVIDENCE";position:absolute;visibility:hidden;left:calc(var(--u)*.7);right:calc(var(--u)*.7);top:calc(var(--u)*.05);background:#b3202a;color:#f3eee0;font-size:calc(var(--u)*1.5);line-height:1.35;letter-spacing:.3em;text-align:center;text-indent:.3em;transform:rotate(.7deg)}
+.evidence::after{content:var(--evidence,"EVIDENCE");position:absolute;visibility:hidden;left:calc(var(--u)*.7);right:calc(var(--u)*.7);top:calc(var(--u)*.05);background:#b3202a;color:#f3eee0;font-size:calc(var(--u)*1.5);line-height:1.35;letter-spacing:.3em;text-align:center;text-indent:.3em;transform:rotate(.7deg)}
 .evidence.on{color:#1d1e22}.evidence.on .name{padding-top:calc(var(--u)*1.5)}
 
-.hi8 .name{font:400 calc(var(--u)*8.2)/1 Hand;letter-spacing:.02em}.hi8 .about{font:400 calc(var(--u)*3)/1 Hand;letter-spacing:.02em}
+.hi8 .name{font:400 calc(var(--u)*8.2)/1 var(--hand);letter-spacing:.02em}.hi8 .about{font:400 calc(var(--u)*3)/1 var(--hand);letter-spacing:.02em}
 .hi8::before{background:linear-gradient(#20356d calc(var(--u)*1.5),#d8472c 0 calc(var(--u)*1.85),#e9a23a 0 calc(var(--u)*2.2),#ebe5d5 0);border-radius:calc(var(--u)*.8);transform:rotate(-.8deg);inset:calc(var(--u)*-1.1) 0 calc(var(--u)*-.2)}
 .hi8::after{content:"Hi8";position:absolute;visibility:hidden;left:1.2em;top:calc(var(--u)*-.95);font-size:calc(var(--u)*1.35);line-height:1.2;color:#ebe5d5;transform:rotate(-.8deg)}
 .hi8.on{color:#1b2550}.hi8.on .name{padding-top:calc(var(--u)*.9)}
 
 /* The tape of a harbour office: typed on the label that came with the cassette, and its number in the corner. */
-.office .name{font:400 calc(var(--u)*4.5)/1.1 Typewriter;letter-spacing:-.05em}.office .about{font-family:Typewriter;letter-spacing:-.045em}.office .no{visibility:hidden}
+.office .name{font:400 calc(var(--u)*4.5)/1.1 var(--typed);letter-spacing:-.05em}.office .about{font-family:var(--typed);letter-spacing:-.045em}.office .no{position:absolute;visibility:hidden}
 .office::before{background:linear-gradient(#0d5f63 calc(var(--u)*1.7),#e9eef0 0 calc(var(--u)*2),#0d5f63 0 calc(var(--u)*2.3),#eef1ec 0);border-radius:calc(var(--u)*.35);transform:rotate(-.5deg);inset:calc(var(--u)*-1.1) 0 calc(var(--u)*-.2)}
-.office.on{color:#10282b}.office.on .name{padding-top:calc(var(--u)*1.5)}.office.on .no{visibility:visible;position:absolute;right:calc(var(--u)*1);top:calc(var(--u)*1.9);font:400 calc(var(--u)*3)/1.15 Typewriter;letter-spacing:-.05em;padding:0 calc(var(--u)*.6);border:max(1px,calc(var(--u)*.16)) solid #10282b}
+.office.on{color:#10282b}.office.on .name{padding-top:calc(var(--u)*1.5)}.office.on .no{visibility:visible;position:absolute;right:calc(var(--u)*1);top:calc(var(--u)*1.9);font:400 calc(var(--u)*3)/1.15 var(--typed);letter-spacing:-.05em;padding:0 calc(var(--u)*.6);border:max(1px,calc(var(--u)*.16)) solid #10282b}
 
 /* New Year's Eve after the lights have gone: what one can read by a candle. */
-.candle .name{font:400 calc(var(--u)*8)/1 Hand;letter-spacing:.02em}.candle .about{font:400 calc(var(--u)*3)/1 Hand;letter-spacing:.02em}
+.candle .name{font:400 calc(var(--u)*6.5)/1 var(--hand);letter-spacing:.02em}.candle .about{font:400 calc(var(--u)*3)/1 var(--hand);letter-spacing:.02em}
 .candle::before{background:radial-gradient(ellipse at 84% 38%,#fff3c4 0,#ffc35c calc(var(--u)*1.1),#a8591b calc(var(--u)*3.4),#3b1d0c calc(var(--u)*12),#120a07 calc(var(--u)*26));border-radius:calc(var(--u)*.35);inset:calc(var(--u)*-.9) 0 calc(var(--u)*-.2)}
 .candle.on{color:#ffe3a6}
 
 /* The slate of a film studio: chalk on black, the clapper over it, and the line of code below as it stands on every slate in there. */
-.slate .name{font:400 calc(var(--u)*7.6)/1 Hand;letter-spacing:.05em}.slate .about{font:400 calc(var(--u)*2.05)/1.35 Typewriter;letter-spacing:-.05em}
+.slate .name{font:400 calc(var(--u)*7.6)/1 var(--hand);letter-spacing:.05em}.slate .about{font:400 calc(var(--u)*2.05)/1.35 var(--typed);letter-spacing:-.05em}
 .slate::before{background:repeating-linear-gradient(115deg,#f1eee4 0 calc(var(--u)*1.7),#15171a 0 calc(var(--u)*3.4)) 0 0/100% calc(var(--u)*1.5) no-repeat,#1b1f23;border-radius:calc(var(--u)*.35);transform:rotate(.6deg);inset:calc(var(--u)*-1.2) 0 calc(var(--u)*-.3)}
 .slate.on{color:#f1eee4}.slate.on .name{padding-top:calc(var(--u)*.7)}.slate.on .about{color:#e9c34a}
 
@@ -86,7 +87,7 @@ section p{max-width:36em;text-wrap:pretty;margin-bottom:calc(var(--u)*2.4)}
 #do a{display:flex;align-items:center;gap:.6em;min-height:1.7em;font-size:1.12em;text-decoration:none;cursor:pointer;pointer-events:auto}#do a svg{height:1.7em;width:auto;flex:none}
 #more{width:auto;padding:.3em;margin-right:-.3em;cursor:pointer;pointer-events:auto}#more svg{display:block;height:calc(var(--u)*2.6);width:auto;transform:rotate(90deg)}
 #do .off{visibility:hidden}[data-by=touch] #more{display:none}
-[data-by=touch] #do{padding-top:calc(var(--u)*1.6)}[data-by=touch] #do:has(a.off){background:none}[data-by=touch] #do a{flex:1;justify-content:center;white-space:nowrap;min-height:54px;background:var(--ink);color:#0b0f3c}
+[data-by=touch] #do{padding-top:calc(var(--u)*1.6)}[data-by=touch] #do:has(a.off){background:none}[data-by=touch] #do a{flex:1;justify-content:center;text-align:center;text-wrap:balance;line-height:1.15;padding:.3em .8em;min-height:54px;background:var(--ink);color:#0b0f3c}
 
 /* Held upright: the picture above, the menu below it. */
 @media (max-aspect-ratio:1/1){
@@ -108,6 +109,15 @@ section p{max-width:36em;text-wrap:pretty;margin-bottom:calc(var(--u)*2.4)}
 @media (min-aspect-ratio:1/1) and (min-height:501px) and (max-height:720px){:root{--u:max(6px,min(.92dvh,var(--cw)/45))}#menu{padding-top:max(calc(var(--u)*3.5),44px)}}
 /* A phone lying down: no room for more than the menu. */
 @media (max-height:500px) and (min-aspect-ratio:1/1){:root{--pad:16px}#menu{padding-top:16px}[data-by=touch] #do a{min-height:46px}}
+
+/* Another language. Letters that our own faces lack come from the device, figures and all, and those that are built or joined are never spaced apart. */
+[data-face=device]{--sans:"Helvetica Neue",Arial,sans-serif;--hand:"Marker Felt","Segoe Print",cursive;--typed:"Courier New",monospace;--race:"Arial Black",Arial,sans-serif;--film:Palatino,Georgia,serif}[data-face=device] .tape .name{font-weight:700}[data-face=device] .race .name{font-style:italic;font-weight:900}
+:is([lang=ar],[lang=hi],[lang=bn],[lang=ja],[lang=zh-Hans]){--typed:var(--sans);--hand:var(--sans)}:is([lang=ar],[lang=hi],[lang=bn]) :is(h1,h2,.name,.about,.evidence::after){letter-spacing:0!important}
+:is([lang=ar],[lang=hi],[lang=bn]) :is(.candle,.slate,.hi8) .name{font-size:calc(var(--u)*6)}/* their tails go far down, into the line below */
+:is(h1,h2) b{display:block;font:700 calc(var(--u)*4.7)/1.18 var(--sans);letter-spacing:.02em}h2 b{font-size:calc(var(--u)*3.6)}:is(h1,h2) svg{max-width:100%}
+:lang(ja){word-break:auto-phrase;line-break:strict}html:not([lang=en]) :is(.station,.film) .name{white-space:normal;text-wrap:balance}html:not([lang=en]) .station .name{margin-inline-end:calc(var(--u)*9.6)}html:not([lang=en]) .office .name{margin-inline-end:calc(var(--u)*5.5)}
+[dir=rtl] .six{right:auto;left:1em}[dir=rtl] .office.on .no{right:auto;left:calc(var(--u)*1)}[dir=rtl] .race .tag{left:auto;right:1.1em}[dir=rtl] .hi8::after{left:auto;right:1.2em}[dir=rtl] .candle::before{scale:-1 1}
+.tongue{display:flex;align-items:center;gap:.7em}.tongue select{font:inherit;color:inherit;background:var(--deep);border:0;padding:.4em .7em;min-height:44px}
 
 /* On the way into a game its own first screen stands here already (tools/lib/loading.mjs). */
 .gone #tv,.gone #menu{visibility:hidden}

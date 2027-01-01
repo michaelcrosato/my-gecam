@@ -42,6 +42,8 @@ Assets.loader('font', async (item, get) => {
 interface Shown { id: number; style: CaptionStyle; title: string; sub: string; length: number; t: number; phase: number; done: boolean; at: Plate | null }
 interface Shout { id: number; text: string; color: BannerColor; length: number; t: number; phase: number; done: boolean; at: Placed | null }
 
+/** Air between two readings that share a row: a letter of it, or "349" and "0%" are one number. */
+const ASIDE = 14;
 /** What it costs to leave something out, or to write over something: speech is worth most, a running order least. */
 const LOST = { speech: 60, over: 50, own: 35, banner: 30, board: 14, name: 12, gauge: 3, line: 3, rows: 2 };
 /** What steps back where there is not enough room for everything: the running order, a name's second line, the whole name, readings, the board. With `own` a game's own drawing is written over. */
@@ -64,6 +66,11 @@ const LOOK = 0.25, SCENE = 30;
 /** Units a board takes with its longest rows on the left and the clock on the right. */
 const BOARD = 480;
 
+/** By what letters one tells those apart who share a screen: the first of each, and where two begin alike the one in which they differ as well. AZ and AM for AZUL and AMARELO, VM and VD for VERMELHO and VERDE, R for ROJO. */
+export function initials(names: readonly string[]): string[] {
+  const all = names.map((n) => letters(n.replace(/^ال(?=\p{L}{2})/u, '').replace(/^[اأإآ](?=\p{L}{2})/u, '') /* in Arabic every colour begins with the article, and that looks like a 1 */).filter((c) => /[\p{L}\p{N}]/u.test(c)));
+  return all.map((l, i) => { const like = all.filter((m, j) => j !== i && m[0] === l[0]); if (!like.length) return l[0] ?? ''; const k = l.findIndex((c, n) => n > 0 && like.every((m) => m[n] !== c)); return k > 0 ? `${l[0]}${l[k]}${/\p{N}/u.test(l[k]!) ? ':' : ''}` /* U1:80, or UNIT 1 has 180 */ : l.slice(0, 4).join(''); });
+}
 /** Everything written on the screen: in the picture, where the tape softens it, and over it, where the player needs it sharp. */
 export class Ui implements UiPart {
   readonly hud: Hud;
@@ -101,7 +108,7 @@ export class Ui implements UiPart {
   /** What a reading says. Whoever shares this screen has one of his own as soon as it differs from the others': "R80 B100". */
   private says(x: Ui['gauges'][number]): string | number | null {
     if (!shared(this.g)) return x.read() ?? null; const all = playersOf(this.g), each = all.map((p) => inNameOf(this.g, p, () => x.read() ?? null)); if (!x.apart && each.every((v) => v === each[0])) return each[0]!;
-    x.apart = each; if (each.every((v) => v === null || v === '')) return null; const say = (v: string | number | null): string => (v === null || v === '' ? '-' : typeof v === 'number' && (x.bar || (x.bar === undefined && v >= 0 && v <= 1 && !Number.isInteger(v))) && !x.range ? `${Math.round(v * 100)}` : typeof v === 'number' ? String(Math.round(v)) : v); return each.map((v, i) => `${letters(show('who', all[i]!.name)).find((c) => /[\p{L}\p{N}]/u.test(c)) ?? ''}${say(v)}`).join(' ');
+    x.apart = each; if (each.every((v) => v === null || v === '')) return null; const say = (v: string | number | null): string => (v === null || v === '' ? '-' : typeof v === 'number' && (x.bar || (x.bar === undefined && v >= 0 && v <= 1 && !Number.isInteger(v))) && !x.range ? `${Math.round(v * 100)}` : typeof v === 'number' ? String(Math.round(v)) : v); const signs = initials(all.map((p) => show('who', p.name))); return each.map((v, i) => `${signs[i]}${say(v)}`).join(' ');
   }
   private board: (() => Board | null) | null = null;
   private boardLook: BoardLook = 'race';
@@ -198,7 +205,12 @@ export class Ui implements UiPart {
   private rest<T extends Done>(until: T): T { if (shared(this.g) && !until.done) { this.wake(true); const all = playersOf(this.g).map((p) => p.input as Input<any>).filter((i) => i !== this.hud.input); for (const i of all) i.pushUi(); this.resting = { until, all }; } return until; }
   private wake(now = false): void { const r = this.resting; if (!r || !(now || r.until.done)) return; this.resting = null; for (const i of r.all) i.popUi(); }
   /** The prompt for something the player can do right now. Call it every step while it is possible; `held` 0..1 fills it up. */
-  offer(action: string, label: string, held?: number): void { if (!this.g.demo && label !== '') this.hud.offer(action, label, held === undefined ? null : Math.min(1, Math.max(0, held)), this.whose); }
+  offer(action: string, label: string, held?: number): void;
+  /** @internal `hand`: it is the player's own hand that says what it would do, with a door or a drawer. */ offer(action: string, label: string, held: number | undefined, hand: boolean): void;
+  offer(action: string, label: string, held?: number, hand = false): void { if (label === '') return; if (!hand) this.game.set(`${this.whose?.n ?? 0} ${action}`, this.g.time); if (!this.g.demo) this.hud.offer(action, label, held === undefined ? null : Math.min(1, Math.max(0, held)), this.whose); }
+  /** What the game itself has offered last, and when: a drawer beside it neither writes over that nor takes the press. */
+  private readonly game = new Map<string, number>();
+  /** @internal Does the game itself offer something on this button right now? */ offers(action: string): boolean { return [this.whose?.n ?? 0, 0 /* to everybody at this screen */].some((n) => { const t = this.g.time - (this.game.get(`${n} ${action}`) ?? -9); return t >= 0 && t < 0.03; }); }
   ask(question: string, choices: Record<string, string>, o: { seconds?: number } = {}): Done & { readonly value: string | null } {
     const v = options('ui.ask', o, { seconds: 'positive?' }), all = Object.keys(choices ?? {}); let ids = all;
     if (typeof question !== 'string') fail('ui.ask', `the question is ${JSON.stringify(question)}`, "g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
@@ -636,14 +648,15 @@ export class Ui implements UiPart {
     let right: boolean | null = net ? false : null; const raced = !net && this.look.style === 'race', column = raced ? Math.max(0, ...gauges.filter((x) => !ofCamera(x)).map((x) => raceLabel(c, x))) : 0;
     // On a phone the cards lie on all this: one that is being read is not pushed about by a reading that comes or steps down. That goes round it, and the banner too, if there is another place for them.
     const card = this.hud.inside ? null : this.hud.reading, round = <T>(find: () => T | null): T | null => { if (!card) return find(); room.taken.push(card); const at = find(); room.taken.splice(room.taken.indexOf(card), 1); return at ?? find(); };
+    const mine: Rect[] = [], beside = <T>(find: () => T): T => { room.taken.push(...mine); const at = find(); room.taken.length -= mine.length; return at; }; // that air is kept from the other readings, and not from the counter of the camera: on a phone there is none to give away
     if (!(net && board?.replay)) for (const x of gauges) {
-      const race = raced && !ofCamera(x), wide = net ? paintReading(c, null, x, x, 0, 0, false) : race ? paintRaceGauge(c, null, x, x, 0, 0, false, false, column) : paintGauge(null, x, x, 0, 0, false, fill), high = net ? READING_PITCH - 3 : race ? RACE_PITCH - 4 : GAUGE_PITCH - 6;
-      const place = (r: boolean): number | null => (net && r ? null : room.sink(r ? on.right - wide : on.left, r ? on.right : on.left + wide, high, head, on.at(330), { hard, air: 4 })), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room; for something small they rather step down than over
+      const race = raced && !ofCamera(x), wide = net ? paintReading(c, null, x, x, 0, 0, false) : race ? paintRaceGauge(c, null, x, x, 0, 0, false, false, column) : paintGauge(null, x, x, 0, 0, false, fill, on.right - on.left), high = net ? READING_PITCH - 3 : race ? RACE_PITCH - 4 : GAUGE_PITCH - 6;
+      const place = (r: boolean): number | null => (net && r ? null : beside(() => room.sink(r ? on.right - wide : on.left, r ? on.right : on.left + wide, high, head, on.at(330), { hard, air: 4 }))), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room; for something small they rather step down than over
       const amid = l === null && q === null && edges.left > on.left ? round(() => room.sink(edges.left, edges.left + wide, high, head, on.at(330), { hard, air: 4 })) : null; // on a phone held sideways, where the thumbs have both sides
       if (l === null && q === null && amid === null) { lost += LOST.gauge; continue; }
       const there: boolean = amid === null && ( (right ??= l === null || (q !== null && (x.side === 'right' || q < l - 50))) ? q !== null : l === null), y = (amid ?? round(() => place(there)))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
-      if (net) paintReading(c, c, x, x, at + 2, y, this.dark); else if (race) paintRaceGauge(c, c, x, x, there ? on.right : at, y, there, this.dark, column); else if (!(x.hot && this.dark)) paintGauge(c, x, x, there ? on.right : at, y, there, fill);
-      room.take(net ? 'reading' : 'gauge', at, y, at + wide, y + high);
+      if (net) paintReading(c, c, x, x, at + 2, y, this.dark); else if (race) paintRaceGauge(c, c, x, x, there ? on.right : at, y, there, this.dark, column); else if (!(x.hot && this.dark)) paintGauge(c, x, x, there ? on.right : at, y, there, fill, on.right - on.left);
+      room.take(net ? 'reading' : 'gauge', at, y, at + wide, y + high); mine.push({ what: 'gauge', x0: at - ASIDE, y0: y, x1: at + wide + ASIDE, y1: y + high });
     }
 
     // ---- the banner, in what is left between them

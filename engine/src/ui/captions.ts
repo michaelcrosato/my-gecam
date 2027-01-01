@@ -39,12 +39,12 @@ const homeLine = (sub: string, wide: number): number => (sub ? 296 - (homeRows(s
 const styles: Record<CaptionStyle, Look> = {
   // Early-90s local news: name in white, programme or job in yellow, a rule in the station's red, everything with a hard shadow.
   news: { into: 0.28, out: 0.28, foot: [434, 428], head: 334, paint(c, { title, sub, station }, from, to) {
-    const left = from + LEFT, bx = to - 92, by = 384, name = tongue.upper(title), space = bx - 42 - left, a = fit(c, name, 'broadcast', 45, space, { min: 33, track: 0.035, word: 0.16 });
-    shadowText(c, name, left, 369, '#ededec', 5, a.squeeze);
+    const left = from + LEFT, bx = to - 92, by = 384, name = tongue.upper(title), space = bx - 42 - left, a = fit(c, name, 'broadcast', 45, space, { min: 33, track: 0.035, word: 0.16 }), at = (wide: number): number => (tongue.dir === 'rtl' ? left + space - wide : left); // where one begins to read both rows stand below each other
+    shadowText(c, name, at(a.width), 369, '#ededec', 5, a.squeeze);
     const bar = c.createLinearGradient(0, 378, 0, 388); bar.addColorStop(0, '#ea2a50'); bar.addColorStop(1, '#a30f34');
     c.fillStyle = '#060606'; c.fillRect(left + 1, 386, bx - left, 8);
     c.fillStyle = bar; c.fillRect(left - 2, 378, bx - left, 10);
-    let { squeeze } = a; if (sub) { const b = fit(c, sub, 'broadcast', 37, space, { min: 28, track: 0.03, word: 0.16 }); shadowText(c, sub, left, 424, '#ecc62c', 5, b.squeeze); squeeze = Math.min(squeeze, b.squeeze); }
+    let { squeeze } = a; if (sub) { const b = fit(c, sub, 'broadcast', 37, space, { min: 28, track: 0.03, word: 0.16 }); shadowText(c, sub, at(b.width), 424, '#ecc62c', 5, b.squeeze); squeeze = Math.min(squeeze, b.squeeze); }
     badge(c, bx, by, 38, station);
     return { x0: left - 3, x1: bx + 44, squeeze };
   } },
@@ -59,29 +59,29 @@ const styles: Record<CaptionStyle, Look> = {
   } },
   // Film titles: a bookish serif that comes and goes slowly.
   documentary: { into: 0.9, out: 0.9, foot: [419, 416], head: 342, paint(c, { title, sub }, from, to) {
-    const x = from + LEFT + 6; let far = 0, squeeze = 1;
-    const put = (t: string, size: number, y: number, track: number): void => { const f = fit(c, t, 'film', size, to - from - 140, { min: size * 0.72, track, word: 0.08 }); c.save(); c.translate(x, y); c.scale(f.squeeze, 1); c.filter = 'blur(0.55px)'; c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 7; c.shadowOffsetX = 1; c.shadowOffsetY = 2; c.fillStyle = '#efe9da'; c.fillText(t, 0, 0); c.restore(); far = Math.max(far, f.width); squeeze = Math.min(squeeze, f.squeeze); };
+    const x = from + LEFT + 6, set = (t: string, size: number, track: number): ReturnType<typeof fit> => fit(c, t, 'film', size, to - from - 140, { min: size * 0.72, track, word: 0.08 }), wide = tongue.dir === 'rtl' ? Math.max(set(title, 40, 0.01).width, sub ? set(sub, 29, 0.02).width : 0) : 0; let far = 0, squeeze = 1;
+    const put = (t: string, size: number, y: number, track: number): void => { const f = set(t, size, track); c.save(); c.translate(x + (wide ? wide - f.width : 0), y); c.scale(f.squeeze, 1); c.filter = 'blur(0.55px)'; c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 7; c.shadowOffsetX = 1; c.shadowOffsetY = 2; c.fillStyle = '#efe9da'; c.fillText(t, 0, 0); c.restore(); far = Math.max(far, f.width); squeeze = Math.min(squeeze, f.squeeze); };
     put(title, 40, sub ? 374 : 404, 0.01);
     if (sub) put(sub, 29, 411, 0.02);
     return { x0: x - 7, x1: x + far + 9, squeeze };
   } },
   // Motorsport television and car videos: fast, slanted, loud. Japanese text gets the heavy outlined gothic.
   race: { into: 0.16, out: 0.12, foot: [424, 392], head: 326, slides: true, paint(c, { title, sub }, from, to) {
-    const jp = isJapanese(title), left = from + LEFT, room = to - from; let far = 0, squeeze = 1;
+    const jp = isJapanese(title), from0 = from + LEFT, room = to - from, back = tongue.dir === 'rtl', low = (): ReturnType<typeof fit> => fit(c, sub, isJapanese(sub) ? 'gothic' : 'broadcast', isJapanese(sub) ? 30 : 29, room - 140, { min: 23, track: 0.02, word: 0.1 }); let left = from0, far = 0, squeeze = 1, end = 0;
     if (jp) {
       const f = fit(c, title, 'gothic', 50, room - 100, { min: 34, track: 0.02 }); far = f.width + 18; squeeze = f.squeeze;
       c.save(); c.translate(left, 372); c.transform(1, 0, -0.12, 1, 0, 0); ringText(c, title, 0, 0, '#f4f4f0', [['#0a0a0a', 17], ['#c4152c', 10]], f.squeeze); c.restore();
     } else {
-      const name = tongue.upper(title), f = fit(c, name, 'race', 34, room - 210, { min: 24, track: 0.01, word: 0.05 }), w = f.width + 58, back = tongue.dir === 'rtl'; far = w - 5; squeeze = f.squeeze;
+      const name = tongue.upper(title); let f = fit(c, name, 'race', 34, room - 210, { min: 24, track: 0.01, word: 0.05 }); const w = f.width + 58; if (back && sub) { left += Math.max(0, low().width - f.width - 22); f = fit(c, name, 'race', 34, room - 210, { min: 24, track: 0.01, word: 0.05 }); } /* both rows begin at the right, the second a little further out, as they do from left to right */ end = left + f.width + 26; far = left - from0 + w - 5; squeeze = f.squeeze;
       c.fillStyle = '#0b0b0e'; slab(c, left - 14, 338, w, 42);
       c.fillStyle = '#f2c81e'; slab(c, back ? left + w - 30 : left - 14, 338, 16, 42); // where one begins to read
       c.save(); c.translate(left + (back ? 16 : 14), 371); c.scale(f.squeeze, 1); c.fillStyle = '#f2f2ee'; c.fillText(name, 0, 0); c.restore();
     }
     if (sub) {
-      const own = isJapanese(sub), f = fit(c, sub, own ? 'gothic' : 'broadcast', own ? 30 : 29, room - 140, { min: 23, track: 0.02, word: 0.1 }), y = 414;
-      c.save(); c.translate(left + (jp ? 0 : 4), y); if (!own) c.transform(1, 0, -0.2, 1, 0, 0); ringText(c, sub, 0, 0, '#f5d633', [['#0a0a0a', 10]], f.squeeze); c.restore(); far = Math.max(far, f.width + 16); squeeze = Math.min(squeeze, f.squeeze);
+      const own = isJapanese(sub), f = low(), y = 414, x = back && end ? end - f.width : from0 + (jp ? 0 : 4);
+      c.save(); c.translate(x, y); if (!own) c.transform(1, 0, -0.2, 1, 0, 0); ringText(c, sub, 0, 0, '#f5d633', [['#0a0a0a', 10]], f.squeeze); c.restore(); far = Math.max(far, x - from0 + f.width + 12); squeeze = Math.min(squeeze, f.squeeze);
     }
-    return { x0: left - 24, x1: left + far, squeeze };
+    return { x0: from0 - 24, x1: from0 + far, squeeze };
   } },
   // The title function of a home camcorder: its own block letters in one of eight colours.
   home: { centred: true, into: 0, out: 0, foot: [414, 402], head: (title, sub, wide) => { const big = homeBig(title, wide); return homeLine(sub, wide) - (homeRows(title, big, wide).length - 1) * (big ? 78 : 42); }, paint(c, { title, sub }, from, to) {

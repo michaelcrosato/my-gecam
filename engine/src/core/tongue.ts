@@ -110,7 +110,7 @@ export class Tongue {
     this.source = block('game-lines') ?? {}; this.own = spoken(this.source.language) ? this.source.language : 'en'; this.asked = asked !== null;
     this.languages = [this.own, ...(all && typeof all === 'object' && !Array.isArray(all) ? Object.keys(all).filter((k) => { const l = own(all[k], 'lines'); return k !== this.own && spoken(k) && !!l && typeof l === 'object' && !Array.isArray(l); }) : [])];
     this.lang = asked && FAKES.includes(asked) ? asked : this.pick([asked, saved, ...browser]); this.dir = RTL.test(this.lang) ? 'rtl' : 'ltr'; this.same = this.lang === this.own; this.table = Object.fromEntries(Object.entries(own(own(all, this.lang), 'lines') ?? {}).filter(([id, l]) => fits(l, own(this.source.lines, id)))); this.spelled = own(own(all, this.lang), 'names');
-    const { plain, open } = (this.book = { plain: new Map(), open: [], names: new Map((Array.isArray(this.source.names) ? this.source.names : []).filter((n) => typeof n === 'string').map((n) => [n, n])) } as Book); this.big = this.called = null; this.forms.clear(); this.made.clear(); this.kept.clear(); this.missing.clear();
+    const { plain, open } = (this.book = { plain: new Map(), open: [], names: new Map((Array.isArray(this.source.names) ? this.source.names : []).filter((n) => typeof n === 'string').map((n) => [n, n])) } as Book); this.big = this.called = null; this.nameful = undefined; this.forms.clear(); this.made.clear(); this.kept.clear(); this.missing.clear();
     const lines = this.source.lines; if (!lines || typeof lines !== 'object') return;
     for (const [id, line] of Object.entries(lines)) if (usable(line)) for (const [form, t] of typeof line === 'string' ? [['', line]] : Object.entries(line)) {
       const text = ours(t), names = [...t.matchAll(BLANK)].map((m) => m[1]!), told = this.forms.has(t); if (!told) this.forms.set(t, id);
@@ -146,7 +146,7 @@ export class Tongue {
     const key = `${kind}|${text}`, had = this.kept.get(key); if (had !== undefined && (had !== text || !this.made.has(text))) return had; // looked for in vain once, and made by `line` since: look again
     let out = text;
     if (CLOCK.test(text)) out = this.value(text, this.lang);
-    else if (wordy(text)) { const hit = this.find(kind, text); if (hit) { this.missing.delete(key); if (this.watch) this.meets(hit); if (!this.same) out = this.fill(hit); } else if (this.missing.size < 400) this.missing.set(key, { kind, text, stack: this.watch ? (new Error().stack ?? '') : '' }); }
+    else if (wordy(text)) { const hit = this.find(kind, text); if (hit) { this.missing.delete(key); if (this.watch) this.meets(hit); if (!this.same) out = this.fill(hit); } else if (this.missing.size < 400) this.missing.set(key, { kind, text, stack: this.watch ? (new Error().stack ?? '') : '' }); } else if (!this.same && this.book.names.has(text.trim())) out = this.fill({ list: [text.trim()] }); // a single letter on a letter box: no word, and still a name of the list
     this.kept.set(key, out); if (this.kept.size > 3000) this.kept.delete(this.kept.keys().next().value!);
     return out;
   }
@@ -205,10 +205,10 @@ export class Tongue {
     for (let j = 1; j <= n; j++) { best[j] = null; for (let i = 0; i < j; i++) { const had = best[i], now = best[j]; if (!had || (now && now!.length <= had.length + 1)) continue; const p = this.one(kind, parts.slice(i, j).join(', ')); if (p !== null) best[j] = [...had, p]; } }
     const list = best[n]; return list && list.length > 1 && list.some((p) => typeof p === 'object') ? { list } : null;
   }
-  private one(kind: Kind, t: string, blank = ''): Piece | null { return this.byName(t, blank) ? t : this.match(kind, t) ?? (wordy(t) ? this.name(t) : t); }
-  private match(kind: Kind, t: string): One | null {
-    const made = this.made.get(t); if (made) return made; const { plain, open } = this.book, all = plain.get(t); if (all) return all.find((l) => l.id.startsWith(`${kind}.`)) ?? all[0]!;
-    for (const o of open) { const m = o.re.exec(t), values = m?.slice(1).map((v, i) => this.piece(v, o.names[i])); if (values?.every((v) => v !== null)) return { id: o.id, values: Object.fromEntries(o.names.map((n, i) => [n, values[i]!])) }; }
+  private one(kind: Kind, t: string, blank = ''): Piece | null { return this.byName(t, blank) ? t : this.match(kind, t, blank) ?? (wordy(t) ? this.name(t) : t); }
+  private match(kind: Kind, t: string, blank = ''): One | null {
+    const made = this.made.get(t); if (made) return made; const { plain, open } = this.book, all = plain.get(t); if (all) return all.find((l) => l.id.startsWith(`${kind}.`)) ?? all.find((l) => l.id.startsWith(FITS[blank] ?? '-')) ?? all.find((l) => !l.id.startsWith('dev.')) ?? all[0]!; // "Light" in a blank for what a button does is the lamp, and not the setting between low and heavy; and what only the dev mode says has no translation. "From {place}" wants the words of the checkpoint, in the case that goes with it
+    for (const o of open) { const m = o.re.exec(t), values = m?.slice(1).map((v, i) => this.piece(v, /^engine\.hud\.hold/.test(o.id) ? 'use' : o.names[i])); if (values?.every((v) => v !== null)) return { id: o.id, values: Object.fromEntries(o.names.map((n, i) => [n, values[i]!])) }; }
     return null;
   }
   /**
@@ -222,12 +222,16 @@ export class Tongue {
   /** The words of a line in the player's language. A line that nobody has translated, or that is empty or no text, stays in the game's own. */
   fill(what: Found): string {
     if (what.loud) { const { loud, ...low } = what; return raised(this.fill(low as Found), (p) => this.upper(p)); }
-    if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(what.by ?? (/^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', ')); // no "and": the English has none
+    if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(what.by ?? (/^zh\b/.test(this.lang) && what.list.some((w) => typeof w === 'object' && 'values' in w && Object.keys(w.values).length > 0) ? '\uff0c' /* \u3001 stands between things of one kind, and not between two statements */ : /^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', ')); // no "and": the English has none
     const { id, values } = what, fake = FAKES.includes(this.lang), theirs = own(this.table, id), done = usable(theirs), lang = done ? this.lang : this.own, line = done ? theirs : own(this.source.lines, id); if (!usable(line)) return id;
     let t = typeof line === 'string' ? line : pickForm(line, Number(typeof values['count'] === 'string' ? values['count'].replace(/,/g, '') : values['count'] ?? 0), lang); if (fake) t = disguise(this.lang, t, own(this.source.max, id));
-    const put = (tag: string, k: string): string => (!Object.hasOwn(values, k) ? tag : k === 'number' ? String(values[k]) : this.value(values[k]!, lang)); // "No. {number}" counts nothing
+    const put = (tag: string, k: string, at?: number, from?: string): string => {
+      if (!Object.hasOwn(values, k)) return tag; if (k === 'number') return done ? this.digits(String(values[k])) : String(values[k]); /* "No. {number}" counts nothing */ const v = this.value(values[k]!, lang);
+      return k === 'what' && done && !/^(?:de|lb)\b/.test(lang) && typeof at === 'number' && /[:\uff1a][\s\u00a0\u202f]*$/.test(from!.slice(0, at)) && !/^\P{Ll}{2}/u.test(v) ? v.charAt(0).toLocaleLowerCase(lang) + v.slice(1) : v; /* "Left thumb: move", and not as on a button of its own */
+    };
     t = this.dir === 'rtl' ? t.replace(FIGURES, (run) => { const v = run.replace(BLANK, put); return v === run ? run : `\u2068${v}\u2069`; }) : t.replace(BLANK, put); // set apart, so that a Latin name or a number cannot scramble the sentence round it
-    if (what.worn) { if (what.worn !== 'stop') t = t.replace(/\p{L}/u, (c) => this.upper(c)); if (what.worn !== 'capital' && !/\p{Sentence_Terminal}$/u.test(t)) t += BROAD.test(t.at(-1) ?? '') ? '\u3002' : '.'; }
+    if (what.worn) { if (what.worn !== 'stop') t = t.replace(/\p{L}/u, (c) => this.upper(c)); if (what.worn !== 'capital' && !/\p{Sentence_Terminal}$/u.test(t)) t += BROAD.test(t.at(-1) ?? '') ? '\u3002' : /^(?:hi|bn|mr|ne)\b/.test(this.lang) ? '\u0964' : '.'; }
+    if (done) for (const [of, small] of CLINGS) if (of.test(this.lang)) t = t.replace(small, '$1\u00a0');
     return ours(!done && !fake && this.dir === 'rtl' && !RTL.test(this.own) ? `\u2068${t}\u2069` : t); // an English line in the middle of Arabic keeps its order
   }
   /** The text again that `find` was given, in the game's own language. Another copy has sent it as a line and what stands in its blanks; from here it goes on like any other the game says. */
@@ -242,6 +246,17 @@ export class Tongue {
   }
   /** Whoever plays from another machine has a name that is in no list: with it in the book a sentence about him is found. */
   meet(names: readonly string[]): void { for (const n of names) if (n && !this.book.names.has(n)) this.book.names.set(n, n); this.big = this.called = null; this.kept.clear(); }
+  /** A figure that stands by itself, a score, as this language writes it: Bengali has digits of its own, and two kinds of them on one card look careless. */
+  figure(t: string): string { return this.same || !NUMBER.test(t) ? t : this.value(t, this.lang); }
+  /** A day in short, as somebody writes it on a label: 02/09/96 where the games come from, 09.02.96 or 96/02/09 elsewhere. */
+  day(year: number, month: number, day: number): string { const two = (n: number): string => String(n % 100).padStart(2, '0'); return /^en/.test(this.lang) ? `${two(month)}/${two(day)}/${two(year)}` : new Intl.DateTimeFormat(this.lang, { year: '2-digit', month: '2-digit', day: '2-digit', timeZone: 'UTC', calendar: 'gregory' }).format(Date.UTC(year, month - 1, day)); }
+  /** In which order a day is written with figures alone: 'mdy' where the games come from, 'dmy' or 'ymd' elsewhere. */
+  get order(): string { return /^en/.test(this.lang) ? 'mdy' : new Intl.DateTimeFormat(this.lang, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC', calendar: 'gregory' }).formatToParts(0).map((p) => (/^(?:year|month|day)$/.test(p.type) ? p.type[0] : '')).join(''); }
+  /** A share of a whole, 0 to 1, as this language writes it: 85%, 85 %. */
+  percent(v: number): string { return this.same ? `${Math.round(v * 100)}%` : new Intl.NumberFormat(this.lang, { style: 'percent', maximumFractionDigits: 0 }).format(v); }
+  /** A text of figures and signs, "+22%", in the digits of this language. */
+  digits(t: string): string { if (this.same) return t; const ten = (this.ten[this.lang] ??= [...new Intl.NumberFormat(this.lang, { useGrouping: false }).format(9876543210)].reverse()); return ten[0] === '0' ? t : t.replace(/\d/g, (d) => ten[+d]!); }
+  private readonly ten: Record<string, string[]> = {};
   /** What goes into a blank: another line, a number or a clock as the player writes it, or a name, spelled as the translation spells it. */
   private value(v: Piece, lang: string): string {
     if (typeof v === 'object') return this.fill(v); const t = String(v), clock = CLOCK.exec(t);
@@ -254,9 +269,9 @@ export class Tongue {
   /** The time of day as an American tape shows it, "4:35 PM"; on the screen every language shows its own. `minutes` since midnight. */
   clock(minutes: number): string { const m = ((Math.floor(minutes) % 1440) + 1440) % 1440, h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }
   /** Month (0 to 11) or day of the week (0 = Sunday) as a camera writes it into the picture: OCT, SUN. Test languages keep it short: a date is no place for brackets. */
-  month(n: number): string { return this.stamped({ month: 'short' }, Date.UTC(2000, n, 1)); }
+  month(n: number, whole = false): string { return this.stamped({ month: whole ? 'long' : 'short' }, Date.UTC(2000, n, 1)); }
   weekday(n: number): string { return this.stamped({ weekday: 'short' }, Date.UTC(2000, 0, 2 + n)); }
-  private stamped(o: Intl.DateTimeFormatOptions, at: number): string { const t = new Intl.DateTimeFormat(this.lang, { ...o, calendar: 'gregory', timeZone: 'UTC' }).format(at); return this.upper(this.lang === 'en-XA' ? accents(t) : t).replace(/\.$/, ''); }
+  private stamped(o: Intl.DateTimeFormatOptions, at: number): string { const t = new Intl.DateTimeFormat(this.lang, { ...o, calendar: 'gregory', timeZone: 'UTC' }).format(at); return this.upper(this.lang === 'en-XA' ? accents(t) : t).replace(/[.\u0970]$/, ''); }
 
   /** The words in this part of the page run the player's way. Where the part stands is not for this to say: from left to right nothing is touched. */
   guide<T extends HTMLElement>(el: T): T { if (this.dir === 'rtl') el.dir = 'rtl'; return el; }
@@ -273,13 +288,25 @@ export class Tongue {
    */
   words(t: string, cut = false): { t: string; gap: '' | ' ' }[] {
     const out: { t: string; gap: '' | ' ' }[] = [];
-    for (const w of t.split(/\s+/).filter(Boolean)) {
+    for (const w of t.split(SPACES).filter(Boolean)) {
       if (!UNSPACED.test(w) || (!cut && this.same && this.own === 'en')) { out.push({ t: w, gap: ' ' }); continue; }
-      const seg: string[] = []; for (const { segment: s, isWordLike } of new Intl.Segmenter(this.lang, { granularity: 'word' }).segment(w)) if ((isWordLike || !seg.length || OPENING.test(s)) && !(seg.length && OPENING.test(seg.at(-1)!))) seg.push(s); else seg[seg.length - 1] += s;
+      const ja = /^ja/.test(this.lang), zh = /^zh/.test(this.lang), seg: string[] = [], whole = this.named(), by = new Intl.Segmenter(this.lang, { granularity: 'word' });
+      // A name of the list is one word, and the polite お of お名前 belongs to what follows it.
+      for (const p of whole ? w.split(whole) : [w]) if (p) for (const { segment: s, isWordLike } of whole?.test(p) ? [{ segment: p, isWordLike: true }] : by.segment(p)) if ((isWordLike || !seg.length || OPENING.test(s)) && !(seg.length && (OPENING.test(seg.at(-1)!) || (ja && /^[おご]$/.test(seg.at(-1)!) && /^\p{Script=Han}/u.test(s))))) seg.push(s); else seg[seg.length - 1] += s;
+      // The browser cuts off what a Japanese word ends in, and a figure from what it counts: nobody breaks a row there.
+      for (let i = 1; i < seg.length; ) { const a = seg[i - 1]!, b = seg[i]!; if (a.length + b.length <= 12 && !/[\p{P}\p{S}]$/u.test(a) && ((ja && ((/^[\u3041-\u309f\u30fc]/.test(b) && !/^[おご]\p{Script=Han}/u.test(b)) || ONE_SIGN.test(`${a}|${b}`) || SHORT.test(`${a}|${b}`))) || (zh && /^(?:[了的着过吗呢吧啊们儿]|\p{Script=Han}[\p{P}\p{S}]+)$/u.test(b)) /* 吗？ 号。 and nothing more */ || /\p{Nd}$/u.test(a))) seg.splice(i - 1, 2, a + b); else i++; }
       seg.forEach((s, i) => out.push({ t: s, gap: i < seg.length - 1 ? '' : ' ' }));
     }
     return out;
   }
+  /** The names of the list as this language spells them, where nobody writes spaces; null without any. */
+  private named(): RegExp | null {
+    if (this.nameful !== undefined) return this.nameful; const all = (Array.isArray(this.source.names) ? this.source.names : []).map((n) => own(this.spelled, String(n))).filter((n): n is string => typeof n === 'string' && n.length > 1 && UNSPACED.test(n)).sort((a, b) => b.length - a.length);
+    return (this.nameful = all.length ? new RegExp(`(${all.map(escaped).join('|')})`) : null);
+  }
+  private nameful: RegExp | null | undefined;
+  /** Between whoever speaks and what he says: "Sam: ", in French "Sam : ", in Chinese and Japanese "サム：". */
+  get colon(): string { return /^fr/.test(this.lang) ? '\u00a0: ' : /^(?:zh|ja)/.test(this.lang) ? '：' : ': '; }
   /** Rows of a broken text in one again, with a space between them where that writing has one. */
   joined(rows: readonly string[]): string { return rows.reduce((a, b) => (a ? `${a}${UNSPACED.test(a.at(-1) ?? '') && UNSPACED.test(b.charAt(0)) ? '' : ' '}${b}` : b), ''); }
 }
@@ -287,7 +314,19 @@ export class Tongue {
 const FIGURES = /(?:[+\u2212-]|\d+[:.,/])*\{\w+\}(?:[:.,/\u00d7-]?(?:\{\w+\}|\d+))*%?/g;
 /** What may stand between two texts that are looked up one by one; tools/lib/speakers.mjs (SEAM) takes the lists of a game apart the same way. */
 const SEAMS = /(\s*\n\s*|\s+[\p{P}\p{S}]+\s+|[;:]\s+)/u;
-const SHOUTS = /\p{Lu}{2}/u, UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, OPENING = /^[([\u300c\u300e\u3010\u300a\uff08\u201c\u2018]+$/;
+/** Of several lines with the same English text a blank of this name wants the one of this group. */
+const FITS: Readonly<Record<string, string>> = { what: 'action.', action: 'action.', place: 'checkpoint.', use: 'use.' /* "Hold: open the door" */ };
+/** One Chinese character alone on either side of a seam: 免許|証, 滑走|路, that is the last of the word before it, or the first of the next. */
+const ONE_SIGN = /(?:^|\P{Script=Han})\p{Script=Han}\|\p{Script=Han}|\p{Script=Han}\|\p{Script=Han}(?!\p{Script=Han})/u;
+/** One or two katakana beside more of them, ロブス|ター: a piece of one word; longer ones may part. */
+const SHORT = /(?:^|[^\u30a1-\u30fa\u30fc])[\u30a1-\u30fa\u30fc]{1,2}\|[\u30a1-\u30fa\u30fc]|[\u30a1-\u30fa\u30fc]\|[\u30a1-\u30fa\u30fc]{1,2}(?![\u30a1-\u30fa\u30fc])/;
+/** Where a row may end. Not at a space that holds: French sets one before ? ! : ; and inside « », and JavaScript's \s takes it for any other. */
+export const SPACES = /[^\S\u00a0\u202f]+/g;
+/** Small words that belong to the next one: no row ends with the Russian в, к, с, не, на, nor with the Arabic "in", "from", "no". */
+const CLINGS: readonly (readonly [RegExp, RegExp])[] = [[/^(?:ru|uk|be|pl|cs|sk)\b/, /(?<![^\s(«„])(\p{L}|[Нн][аеи]|[Пп]о|[Дд]о|[Ии]з|[Оо][тб]|[Зз]а|[СсВвКк]о) (?=\S)/gu], [/^ar\b/, /(?<![^\s(«])((?:و|ف)?(?:في|من|عن|على|إلى|إن|أن|لا|ما|لم|لن|هل|قد|يا|أو|مع|كم|بلا|هذا|هذه|ذلك|تلك|بعد|قبل|عند)) (?=\S)/gu]];
+/** Writings in which nobody sets spaces between words. */
+export const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const SHOUTS = /\p{Lu}{2}/u, OPENING = /^[([\u300c\u300e\u3010\u300a\uff08\u201c\u2018]+$/;
 /** Is some of it in a writing that puts no spaces between its words? */
 export const unspaced = (t: string): boolean => UNSPACED.test(t);
 const rules = new Map<string, Intl.PluralRules>();

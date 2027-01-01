@@ -43,7 +43,7 @@ export default game({
     d.on = (what, live, moves) => { bell(ears, d, l, what, live); if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n, at: g.time }; if (what === 'taken') taken(g, s, moves); if (what === 'missed') missed(g, s, live, moves); };
     for (const duck of l.ducks) g.player.usable(duck, { label: 'Film the duck', reach: 3.2, when: () => !s.ducks.has(duck), use() { s.ducks.add(duck); g.sound.play('camcorder_beep', { gain: 0.5 }); g.log('duck', s.ducks.size); g.ui.tell(s.ducks.size < l.ducks.length ? `A wooden duck, number ${s.ducks.size} of ${l.ducks.length}.` : 'All the ducks. Nobody has ever done that.'); } });
     g.ui.draw((c, _t, p) => sign(() => board(s, c, p)), { whole: true, every: 0.1 });
-    if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => `${s.shots.done} of ${s.shots.all}`, { label: 'Wanted' }); wanted(g, s); if (!g.demo) g.run(begins(g, s)); } return s;
+    if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => (held(s) ? '' /* the slate hangs in its place */ : `${s.shots.done} of ${s.shots.all}`), { label: 'On tape' }); wanted(g, s); if (!g.demo) g.run(begins(g, s)); } return s;
   },
   update(g, s) {
     const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
@@ -89,9 +89,11 @@ function* wrap(g: Game, s: State): Generator<any, void, any> {
 
 /** So long it is held into the picture, seconds: after that one wants to see faces, and it hung before them. */
 const SLATE = 6;
+/** Is the slate in the picture now? */
+const held = (s: State): boolean => !!s.slate && s.d.g.time - s.slate.at < SLATE + 0.4 && s.d.current?.take.scene.title === s.slate.title;
 /** Black board and chalk: what is being shot, and the line of code that does it. In the picture, so it is on the tape as well. */
 function board(s: State, c: OffscreenCanvasRenderingContext2D, p: { width: number; left: number; right: number; top: number }): void { // on a phone held upright where there is room for it, below REC and what is wanted
-  const b = s.slate, off = b ? Math.max(0, (s.d.g.time - b.at - SLATE) / 0.4) : 1; if (!b || off >= 1 || !s.d.current || s.d.current.take.scene.title !== b.title) return; const code = b.code.replace(/^yield /, ''), most = Math.min(p.right - p.left - (p.width < 500 ? 0 : 175), 460), t = `Take ${b.take}`; c.font = `22px ${FACE.typewriter}`; const w = Math.min(most, Math.max(230, c.measureText(code).width + 22)), h = code ? 78 : 50, at = p.width < 500 ? s.d.g.ui.room(w, h, 'tl') : null, x = at?.x ?? p.left, y = at?.y ?? p.top - off * off * (p.top + h); if (at) c.globalAlpha = 1 - off;
+  if (!held(s)) return; const b = s.slate!, off = Math.max(0, (s.d.g.time - b.at - SLATE) / 0.4), code = b.code.replace(/^yield /, ''), most = Math.min(p.right - p.left - (p.width < 500 ? 0 : 175), 460), t = `Take ${b.take}`; c.font = `22px ${FACE.typewriter}`; const w = Math.min(most, Math.max(230, c.measureText(code).width + 22)), h = code ? 78 : 50, at = p.width < 500 ? s.d.g.ui.room(w, h, 'tl') : null, x = at?.x ?? p.left, y = at?.y ?? p.top - 8 /* so that a hint right below it does not touch it */ - off * off * (p.top + h); if (at) c.globalAlpha = 1 - off;
   c.fillStyle = '#14161ae0'; c.fillRect(x, y, w, h); for (let i = 0; i < 9; i += 2) { c.fillStyle = '#e9e6dc'; c.beginPath(); const u = w / 9, v = x + i * u; c.moveTo(v, y); c.lineTo(v + u, y); c.lineTo(v + u - 7, y + 10); c.lineTo(Math.max(x, v - 7), y + 10); c.fill(); }
   const chalk = (t: string, u: number, v: number, font: string, color: string, wide: number, right = false): void => { c.font = font; c.fillStyle = color; c.textAlign = right ? 'right' : 'left'; c.fillText(t, u, v, wide); }; // by hand on a board: it is part of the picture, like every sign here
   chalk(b.title, x + 10, y + 36, `24px ${FACE.hand}`, '#f3f0e6', w - 96); chalk(t, x + w - 10, y + 36, `22px ${FACE.hand}`, '#f3f0e6', 80, true); if (code) chalk(code, x + 10, y + 65, `22px ${FACE.typewriter}`, '#e8c55a', w - 20); c.textAlign = 'left'; c.globalAlpha = 1;

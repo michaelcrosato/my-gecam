@@ -1,6 +1,6 @@
 import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
-import { type Kind, show, tongue } from '../core/tongue.ts';
+import { type Kind, show, tongue, UNSPACED } from '../core/tongue.ts';
 import { glyph } from '../input/glyphs.ts';
 import { iconOf } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, padStyle, Prompts, pressWord, say, swipeAway, wayOf } from '../input/index.ts';
@@ -36,24 +36,29 @@ export function spoken(who: Input<any> | readonly Input<any>[], text: string): s
   const [input] = [who].flat() as [Input<any>]; if (input.device !== 'touch') return say(who, text);
   return escape(text).replace(NAMED, (_, name: string, way = '') => { const a = input.need(name, null, 'ui.tell'), label = show('action', a.def.label ?? a.name), to = way && onGlass(input, name, way, 'ui.tell'), pic = to ? glyph(to) : iconOf(a.name, a.def); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
 }
+/** Evens out the rows of a text in which a button and its words hold together, which a browser must not do (css.ts): the narrowest box in which it has no more rows than in the widest. */
+function even(box: HTMLElement, text: HTMLElement): void {
+  const high = text.clientHeight; let wide = box.offsetWidth, least = wide * 0.5; if (!(high > 0) || high < parseFloat(getComputedStyle(text).fontSize) * 2.4) return; // one row
+  for (let i = 0; i < 6; i++) { const mid = (wide + least) / 2; box.style.width = `${mid}px`; if (text.clientHeight > high || [text, box].some((e) => e.scrollWidth > e.clientWidth)) least = mid; else wide = mid; } box.style.width = `${Math.ceil(wide)}px`;
+}
 /**
  * Makes a box as narrow as its longest line: a browser leaves it as wide as the unbroken text would have been. Measured from the edge
  * of the text, not from its ink: the pictures of buttons have air around them, and without that the last word would not fit any more.
  */
 function hug(box: HTMLElement, text: HTMLElement): void {
-  box.style.width = '';
+  box.style.width = ''; const pieces = !!text.querySelector('.kept'); if (pieces) even(box, text);
   const r = document.createRange(), s = getComputedStyle(text), at = text.getBoundingClientRect().left + (text === box ? parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth) : 0); r.selectNodeContents(text);
   let right = -Infinity, left = Infinity; for (const q of r.getClientRects()) { right = Math.max(right, q.right); left = Math.min(left, q.left); }
   const inner = text === box ? text.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) : text.clientWidth, needs = (tongue.dir === 'rtl' ? at + inner - left : right - at) + parseFloat(s.fontSize) * 0.12; // from right to left it is the left edge that rows leave open
-  if (right > at && needs < inner) box.style.width = `${Math.ceil(box.offsetWidth - inner + needs) + 1}px`;
+  if (right > at && (needs < inner || pieces)) box.style.width = `${Math.ceil(box.offsetWidth - inner + needs) + 1}px`;
 }
 /** A button's picture never stands alone at the end of a line: the word before it and the first ones after it stay with it. */
-function keepTogether(el: HTMLElement): void {
+export function keepTogether(el: HTMLElement): void {
   for (const pic of el.querySelectorAll<HTMLElement>('.prompt, .touch-pic')) {
     if (pic.closest('.kept')) continue;
     const box = document.createElement('span'), before = pic.previousSibling, after = pic.nextSibling; box.className = 'kept'; pic.replaceWith(box); box.append(pic);
-    if (before instanceof Text) { const m = /(\S{1,9}\s*)$/.exec(before.data); if (m) { before.data = before.data.slice(0, -m[1].length); box.prepend(m[1]); } }
-    if (after instanceof Text) { const m = /^\s*\S+(?:\s+\S{1,7}(?=\s|$))?/.exec(after.data); if (m && m[0].length <= 18) { after.data = after.data.slice(m[0].length); box.append(m[0]); } }
+    if (before instanceof Text) { const m = /(\S{1,9}\s*)$/.exec(before.data), own = m && (UNSPACED.test(m[1]) ? (tongue.words(before.data.trimEnd().slice(-40)).at(-1)?.t ?? '') + /\s*$/.exec(before.data)![0] /* without spaces that would be half a sentence */ : m[1]); if (own && before.data.endsWith(own)) { before.data = before.data.slice(0, -own.length); box.prepend(own); } }
+    if (after instanceof Text) { const next = after.nextSibling, free = next instanceof HTMLElement && next.matches('.prompt, .touch-pic') && !UNSPACED.test(after.data) ? after.data.replace(/\S+$/, '') /* what touches the next button belongs to that one, as the Arabic و does */ : after.data, m = /^\s*\S+(?:\s+\S{1,7}(?=\s|$))?(?=$|[^\S\u00a0\u202f])/.exec(free); /* it ends where a row may end: a word that clings to the next one would pull that along, out of the box */ const own = m && (UNSPACED.test(m[0]) ? /^\s*/.exec(after.data)![0] + (tongue.words(after.data.trimStart().slice(0, 40))[0]?.t ?? '') : m[0]); if (own && own.length <= 18 && after.data.startsWith(own)) { after.data = after.data.slice(own.length); box.append(own); } }
   }
 }
 /** The finger or mouse button that opened a menu is still down; letting it go must not choose whatever came up under it. */
@@ -365,7 +370,9 @@ export class Hud {
     this.dropOffers(); asked.menu = menu; this.open = asked;
     if (o.search) {
       const f = document.createElement('input'); f.className = 'menu-find'; f.type = 'text'; f.autocomplete = 'off'; f.spellcheck = false; f.enterKeyHint = 'go'; f.placeholder = show('answer', o.hint ?? 'Type what you are looking for'); listEl.before(f);
-      f.addEventListener('input', () => { const t = f.value.trim(); menu.only(t ? o.search!(t) : null); }); f.addEventListener('keydown', (e) => { if (e.isComposing) return; const way = { ArrowDown: 'down', ArrowUp: 'up' }[e.key] as 'down' | 'up' | undefined; if (way) menu.model.move(way); else if (e.key === 'Enter') menu.select(); else if (e.key === 'Escape') { if (f.value) { f.value = ''; menu.only(null); } else menu.back(); } else if (e.key === 'Tab') menu.back() /* often the key that has opened it, and nobody writes it */; else return; e.preventDefault(); });
+      // What stands there in another language is looked for in that language; the game itself knows only its own words.
+      const fold = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), seen = tongue.lang === tongue.own ? [] : rows.map((r) => [r.id, fold(`${show('answer', r.label)} ${r.note ? show('answer', r.note) : ''}`)] as const), here = (t: string): string[] => { const w = fold(t).split(/\s+/); return seen.filter(([, s]) => w.every((x) => s.includes(x))).map(([id]) => id); };
+      f.addEventListener('input', () => { const t = f.value.trim(); menu.only(t ? [...new Set([...here(t), ...o.search!(t)])] : null); }); f.addEventListener('keydown', (e) => { if (e.isComposing) return; const way = { ArrowDown: 'down', ArrowUp: 'up' }[e.key] as 'down' | 'up' | undefined; if (way) menu.model.move(way); else if (e.key === 'Enter') menu.select(); else if (e.key === 'Escape') { if (f.value) { f.value = ''; menu.only(null); } else menu.back(); } else if (e.key === 'Tab') menu.back() /* often the key that has opened it, and nobody writes it */; else return; e.preventDefault(); });
       f.addEventListener('pointerdown', (e) => e.stopPropagation());
     }
     this.opens(); if (o.at && rows.some((r) => r.id === o.at)) menu.model.focus(o.at); this.dirty = true; return asked;
@@ -405,7 +412,7 @@ export class Hud {
     const l = this.leaf; if (!l) return;
     l.at = at; l.of = of;
     const { input } = this, { device } = input, key = device === 'touch' ? glyph('tap') : spoken(input, device === 'kbm' && this.usual ? '{interact}' : '{uiAccept}');
-    l.el.firstElementChild!.innerHTML = `${key}<span>${escape(show('engine', at < of ? 'Next sheet' : 'Put it away'))}</span>${of > 1 ? `<i dir="ltr">${at} / ${of}</i>` : ''}`;
+    l.el.firstElementChild!.innerHTML = `${key}<span>${escape(show('engine', at < of ? 'Next sheet' : 'Put it away'))}</span>${of > 1 ? `<i dir="ltr">${tongue.digits(`${at} / ${of}`)}</i>` : ''}`;
   }
   /** Somebody speaks while a sheet is up: the line shrinks to the button alone and makes room for the words. */
   set brief(on: boolean) { this.stage.dataset['says'] = on ? 'yes' : 'no'; }

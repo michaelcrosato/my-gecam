@@ -64,7 +64,7 @@ const matrix = (code: number): number[] | null => { const s = COLUMNS[code - 32]
 export const MATRIX: Rom = { w: 6, h: 9, top: 1, pen: [1, 1], glyphs: {}, icons: { ...Object.fromEntries(COLUMNS.map((_, i) => [String.fromCharCode(32 + i), matrix(32 + i)!])), '·': rows(9, (y) => (y === 4 ? run(2, 2) : 0)) } };
 
 /** Accents as small pictures, a dot of theirs as wide as the pen: above a letter, and below it. */
-const ABOVE: Readonly<Record<string, readonly string[]>> = { '\u0301': ['..#', '.#.'], '\u0300': ['#..', '.#.'], '\u0302': ['.#.', '#.#'], '\u030c': ['#.#', '.#.'], '\u0303': ['.##', '##.'], '\u0308': ['#.#'], '\u030a': ['.#.', '#.#', '.#.'], '\u0306': ['#.#', '###'], '\u0304': ['###'], '\u0307': ['.#.'], '\u030b': ['#.#', '#.#'], '\u0309': ['.##', '.#.'] };
+const ABOVE: Readonly<Record<string, readonly string[]>> = { '\u0301': ['..#', '.#.'], '\u0300': ['#..', '.#.'], '\u0302': ['.#.', '#.#'], '\u030c': ['#.#', '.#.'], '\u0303': ['.##.#', '#.##.'] /* five dots: with three the tape made an acute of it, NÁO for NÃO */, '\u0308': ['#.#'], '\u030a': ['.#.', '#.#', '.#.'], '\u0306': ['#.#', '###'], '\u0304': ['###'], '\u0307': ['.#.'], '\u030b': ['#.#', '#.#'], '\u0309': ['.##', '.#.'] };
 const BELOW: Readonly<Record<string, readonly string[]>> = { '\u0327': ['.#', '#.'], '\u0328': ['#.', '.#'], '\u0323': ['#'], '\u0326': ['.#', '#.'] };
 /** Letters with a stroke through them, and those that stand on their heads. */
 const CROSSED: Readonly<Record<string, string>> = { Ł: 'L', Ø: 'O', Đ: 'D', Ħ: 'H' }, TURNED: Readonly<Record<string, string>> = { '¿': '?', '¡': '!' };
@@ -83,8 +83,9 @@ function accented(rom: Rom, ch: string): number[] | null {
       if (y < 0) y = Math.round((top + end) / 2); if (foot) { for (let i = y; i < end; i++) out[i] = out[i + 1]!; out[end--] = 0; } else { for (let i = y; i > top; i--) out[i] = out[i - 1]!; out[top++] = 0; }
     }
   };
-  const put = (mark: readonly string[], x: number, y: number): number => { for (const row of mark) for (let j = 0; j < high; j++, y++) if (y >= 0 && y < rom.h) [...row].forEach((c, i) => { if (c === '#') out[y]! |= run(x + i * dot, x + i * dot + dot - 1); }); return y; };
-  const middle = (mark: readonly string[]): number => Math.round((rom.w - dot - mark[0]!.length * dot) / 2) + (rom.w > 14 ? 1 : 0), tall = (list: readonly string[], of: typeof ABOVE): number => list.reduce((n, m) => n + of[m]!.length * high, 0);
+  // One row to each dot of a mark: two would take a quarter of the letter's height, and QUéDATE looks like a small letter in a word of capitals.
+  const put = (mark: readonly string[], x: number, y: number): number => { for (const row of mark) { if (y >= 0 && y < rom.h) [...row].forEach((c, i) => { if (c === '#') out[y]! |= run(x + i * dot, x + i * dot + dot - 1); }); y++; } return y; };
+  const middle = (mark: readonly string[]): number => Math.round((rom.w - dot - mark[0]!.length * dot) / 2) + (rom.w > 14 ? 1 : 0), tall = (list: readonly string[], of: typeof ABOVE): number => list.reduce((n, m) => n + of[m]!.length, 0);
   if (up.length) { const need = tall(up, ABOVE) + 1; shorter(Math.max(0, need - top), false); let y = top - need; for (const m of [...up].reverse()) y = put(ABOVE[m]!, middle(ABOVE[m]!), y); }
   if (down.length) { const gap = down[0] === '\u0323' ? 1 : 0; shorter(Math.max(0, tall(down, BELOW) - (rom.h - 1 - end) + gap), true); let y = end + 1 + gap; for (const m of down) y = put(BELOW[m]!, m === '\u0328' ? rom.w - 3 - 2 * dot : middle(BELOW[m]!), y); }
   if (crossed) { const flat = ch === 'Đ' || ch === 'Ħ', mid = (top + end) / 2; for (let i = 0; i < (ch === 'Đ' ? 3 : 6) * dot; i++) { const y = Math.round(flat ? mid : mid + (3 * dot - i) * (high > 1 ? 1 : 0.5)); for (let j = 0; j < high; j++) if (y + j >= 0 && y + j < rom.h) out[y + j]! |= run(Math.min(rom.w - 2, i + (ch === 'Ø' ? 1 : 0)), Math.min(rom.w - 2, i + (ch === 'Ø' ? 1 : 0))); } }
@@ -118,17 +119,19 @@ export function dots(rom: Rom, ch: string): readonly number[] | null {
 }
 
 /** Is there a letter in it that this generator cannot write: Chinese, Arabic, Cyrillic? Then the whole line is drawn with the device's own font (lettering.ts), because half a line of each looks broken. */
-export const foreign = (rom: Rom, text: string): boolean => { for (const c of tongue.upper(text.normalize('NFC'))) if (c > '~' && /[\p{L}\p{M}]/u.test(c) && !dots(rom, c)) return true; return false; };
+export const foreign = (rom: Rom, text: string): boolean => { for (const c of tongue.upper(text.normalize('NFC')).replace(/[ŒÆ]/g, '') /* those it writes as two letters */) if (c > '~' && /[\p{L}\p{M}\p{Nd}]/u.test(c) && !dots(rom, c)) return true; return false; };
 /** What a generator can show of a text: capitals, plain quotation marks and dashes; what it does not know becomes a gap. A text in a writing it does not have at all stays as it is, for `foreign`. */
-export function spell(rom: Rom, text: string): string {
-  const flat = tongue.upper(text.normalize('NFC')).replace(/[\u200b-\u200f\u2066-\u2069]/g, '').replace(/[‘’`´]/g, "'").replace(/[“”„]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/Æ/g, 'AE').replace(/Œ/g, 'OE').replace(/×/g, 'X');
-  if (foreign(rom, flat)) return flat; let out = '';
-  for (const c of flat) out += c === ' ' || dots(rom, c) ? c : ' ';
+/** `line`: the whole line of which this is a word. In one that is drawn with the device's own letters every sign stays what it is: a comma after a button, Chinese quotation marks. */
+export function spell(rom: Rom, text: string, line = text): string {
+  const own = tongue.upper(text.normalize('NFC')).replace(/[\u200b\u200e\u200f\u2066-\u2069]/g, ''); if (foreign(rom, line)) return own; // with its joiners: Bengali and Hindi build letters of them
+  const flat = own.replace(/[‘’`´]/g, "'").replace(/«\s*|\s*»|[“”„]/g, '"').replace(/[–—−\u2010\u2011]/g, '-').replace(/…/g, '...').replace(/Æ/g, 'AE').replace(/Œ/g, 'OE').replace(/×/g, 'X');
+  let out = '';
+  for (const c of flat.replace(/[\u200c\u200d]/g, '')) out += /[ \u00a0\u202f]/.test(c) /* a space that holds goes on holding */ || dots(rom, c) ? c : ' ';
   return out;
 }
 
 /** Which way a text runs: one with Arabic or Hebrew letters from right to left. Numbers and Latin names keep their order in it by themselves. */
-export const flow = (text: string): CanvasDirection => (/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(text) ? 'rtl' : 'ltr');
+export const flow = (text: string): CanvasDirection => (/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(text) || (tongue.dir === 'rtl' && !/\p{L}/u.test(text) && /\d\u2069?[.,:;!?\u060c\u061b\u061f]+$/.test(text)) /* "4:" in an Arabic row: the colon belongs to the sentence and not to the figure */ ? 'rtl' : 'ltr');
 
 export interface Runs { x: number; y: number; n: number }
 /** A line of text as horizontal runs of dots, in dots from its top left corner. */
@@ -143,16 +146,24 @@ export function runs(rom: Rom, text: string): Runs[] {
   return out;
 }
 
+/** Writings whose letters are built together, Devanagari, Bengali, Arabic, Thai: nothing may come between them. */
+export const BUILT = /(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
+const fine = (text: string, high: number): boolean => high < 30 && BUILT.test(text); /* letters built of small loops, in a small cell: bold they fill up, and व reads as य */
 /** The device's own letters for a writing no generator has, in a cell so many lines high; and how wide a cell is for its height. */
-const strangeFont = (high: number): string => `700 ${high * 0.84}px "Helvetica Neue", Arial, sans-serif`, WIDE = 0.58;
+const strangeFont = (high: number, text: string): string => `${fine(text, high) ? 400 : 700} ${high * 0.84}px "Helvetica Neue", Arial, sans-serif`, WIDE = 0.58;
+const SPARE = 2; /* lines above and below its cell that such a small line may use: a row of captions is 30 lines high and its cell 26 */
+/** How far up and down these writings reach: every word of them, every row and every caption gets one size and one line to stand on, or the line that runs through at its head would jump from word to word. */
+const REACH: readonly (readonly [RegExp, string, 'small'?])[] = [[/\p{Script=Devanagari}/u, 'र्टिँकुृ'], [/\p{Script=Bengali}/u, 'র্টিঁকুৃ'], [/\p{Script=Arabic}/u, 'أإجيعلآ', 'small' /* only where letters may grow: two rows of a caption in two sizes */]];
 let pen: OffscreenCanvasRenderingContext2D | null = null;
 const met = new Map<string, { wide: number; k: number; base: number }>(), laid = new Map<string, { list: Runs[]; wide: number }>();
 /** How such a line stands in a cell `high` lines high: its width, how much smaller it gets where accents or tails would not fit, and the line it stands on. */
 function meet(text: string, high: number): { wide: number; k: number; base: number } {
   const key = `${high} ${text}`, had = met.get(key); if (had) return had; pen ??= new OffscreenCanvas(8, 8).getContext('2d')!;
-  pen.font = strangeFont(high); pen.direction = flow(text); const m = pen.measureText(text), up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent, k = Math.min(1, high / Math.max(1, up + down)), out = { wide: m.width * k, k, base: Math.min(high - down * k, Math.max(up * k, high * 0.79)) };
+  pen.font = strangeFont(high, text); pen.direction = flow(text); const m = pen.measureText(text), far = REACH.find(([of, , small]) => of.test(text) && (!small || fine(text, high))), all = far && pen.measureText(far[1]), up = Math.max(m.actualBoundingBoxAscent, all?.actualBoundingBoxAscent ?? 0), down = Math.max(m.actualBoundingBoxDescent, all?.actualBoundingBoxDescent ?? 0), small = fine(text, high), room = high + (small ? 2 * SPARE : 0), k = Math.min(small ? 1.3 : 1, room / Math.max(1, up + down)), out = { wide: m.width * k, k, base: Math.min(room - down * k, Math.max(up * k, room * (small ? 0.7 : 0.79))) };
   met.set(key, out); if (met.size > 400) met.delete(met.keys().next().value!); return out;
 }
+/** The room between two words of such a line: a cell of the generator is twice what these writings leave. */
+export const gapOf = (rom: Rom, text: string, dx: number, dy: number): number => (REACH.some(([of]) => of.test(text)) ? meet(' ', rom.h * dy).wide * stretch(rom, dx, dy) : rom.w * dx);
 /** How much wider than usual the dots of a generator are set here. */
 const stretch = (rom: Rom, dx: number, dy: number): number => (rom.w * dx) / (WIDE * rom.h * dy);
 /** "PLAY ▶": the signs of a deck are its own in every language, and stand behind the word. */
@@ -169,9 +180,12 @@ export function strange(rom: Rom, text: string, dx: number, dy: number, dense: n
     const word = strange(rom, s[1]!, dx, dy, dense), kx = dx * dense, back = flow(s[1]!) === 'rtl', at = back ? 0 : word.wide + 0.6 * rom.w * kx, by = back ? 1.6 * rom.w * kx : 0;
     const out = { list: [...word.list.map((r) => ({ ...r, x: r.x + by })), ...runs(rom, s[2]!).flatMap((r) => Array.from({ length: dy }, (_, i) => ({ x: at + r.x * kx, y: r.y * dy + i, n: r.n * kx })))], wide: word.wide + 1.6 * rom.w * kx }; laid.set(key, out); return out; // never mirrored: it says which way the tape runs
   }
-  const { wide, k, base } = meet(text, high), W = Math.ceil(wide * across) + 8, c = new OffscreenCanvas(W, high).getContext('2d', { willReadFrequently: true })!, list: Runs[] = [];
-  c.font = strangeFont(high); c.direction = flow(text); c.textAlign = 'left'; c.setTransform(across * k, 0, 0, k, 4, base); c.fillText(text, 0, 0);
-  const { data: d } = c.getImageData(0, 0, W, high), on = (x: number, y: number): boolean => x < W && d[(y * W + x) * 4 + 3]! > 117; for (let y = 0; y < high; y++) for (let x = 0; x < W; x++) if (on(x, y)) { const from = x; while (on(x + 1, y)) x++; list.push({ x: from - 4, y, n: x - from + 1 }); }
+  const { wide, k, base } = meet(text, high), W = Math.ceil(wide * across) + 8, small = fine(text, high), over = small ? SPARE : 0, H = high + 2 * over, c = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!, list: Runs[] = [];
+  c.font = strangeFont(high, text); c.direction = flow(text); c.textAlign = 'left'; const least = small ? 90 : 117; c.setTransform(across * k, 0, 0, k, 4, base); c.fillText(text, 0, 0);
+  const { data: d } = c.getImageData(0, 0, W, H), ink = (x: number, y: number): number => (x < W && y >= 0 && y < H ? d[(y * W + x) * 4 + 3]! : 0), solid = (x: number, y: number): boolean => ink(x, y) > least;
+  /** A stroke one line high stands in only one of the two fields, and every other picture is without it: म reads as ग. It gets the line above or below it as well, whichever has more of it. */
+  const lone = (x: number, y: number): boolean => small && solid(x, y) && !solid(x, y - 1) && !solid(x, y + 1), on = (x: number, y: number): boolean => solid(x, y) || (lone(x, y - 1) && ink(x, y) >= ink(x, y - 2)) || (lone(x, y + 1) && ink(x, y) > ink(x, y + 2));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (on(x, y)) { const from = x; while (on(x + 1, y)) x++; list.push({ x: from - 4, y: y - over, n: x - from + 1 }); }
   const out = { list, wide: wide * across }; laid.set(key, out); if (laid.size > 60) laid.delete(laid.keys().next().value!); return out;
 }
 

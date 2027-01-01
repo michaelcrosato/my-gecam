@@ -94,9 +94,9 @@ export function paintBug(c: Ink, station: string, y: number, end: number): void 
 export function paintLowerThird(c: Ink, title: string, sub: string, station: string, x: number, w: number): { x0: number; x1: number; squeeze: number } {
   const m = /^#\s?(\S{1,3})\s+(.+)$/.exec(title), y = 338, h = sub ? 86 : 60, a = m ? 98 : 0, [net] = letters(station), room = w - a - 32, sign = station ? net : '', name = tongue.upper(m ? m[2] : title), low = tongue.upper(sub);
   paintBox(c, x, y, w, h, null);
-  if (m) { c.fillStyle = YELLOW; c.fillRect(x, y, a - 8, h); write(c, m[1], x + (a - 8) / 2, y + h / 2 + 21, { size: 60, face, color: BLACK, align: 'center', width: a - 20, edge: 'none' }); }
-  write(c, name, x + a + 16, y + (sub ? 44 : 43), { size: 44, face, color: YELLOW, width: room });
-  let free = room; if (sub) { const n = sign ? write(c, sign, x + w - 14, y + 74, { size: 24, face, color: YELLOW, align: 'right' }) : 0; free = room - n - 14; write(c, low, x + a + 16, y + 74, { size: 28, face, color: WHITE, width: free }); }
+  const back = tongue.dir === 'rtl'; if (m) { const at = back ? x + w - a + 8 : x; c.fillStyle = YELLOW; c.fillRect(at, y, a - 8, h); write(c, m[1], at + (a - 8) / 2, y + h / 2 + 21, { size: 60, face, color: BLACK, align: 'center', width: a - 20, edge: 'none' }); }
+  const from = back ? x + w - a - 16 : x + a + 16, align = back ? 'right' : 'left'; write(c, name, from, y + (sub ? 44 : 43), { size: 44, face, color: YELLOW, width: room, align });
+  let free = room; if (sub) { const n = sign ? write(c, sign, back ? x + 14 : x + w - 14, y + 74, { size: 24, face, color: YELLOW, align: back ? 'left' : 'right' }) : 0; free = room - n - 14; write(c, low, from, y + 74, { size: 28, face, color: WHITE, width: free, align }); }
   const narrow = (t: string, size: number, wide: number): number => (t ? fit(c, t, face, size, wide, { min: size * 0.7, track: 0.02, word: 0.1 }).squeeze : 1);
   return { x0: x, x1: x + w + 6, squeeze: Math.min(narrow(name, 44, room), narrow(low, 28, free)) };
 }
